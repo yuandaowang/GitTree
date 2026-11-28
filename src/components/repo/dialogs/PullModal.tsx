@@ -1,0 +1,93 @@
+import { useState } from 'react';
+import { useRepoStore } from '../../../stores/useRepoStore';
+import { Download, X } from 'lucide-react';
+
+export function PullModal() {
+  const { activeModal, setActiveModal, doPull, executingCmd, branches } = useRepoStore();
+  const [remote] = useState('origin');
+  const [rebase, setRebase] = useState(false);
+
+  if (activeModal !== 'pull') return null;
+
+  const currentBranch = branches.find((b) => b.isCurrent)?.name || '';
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const ok = await doPull(remote, currentBranch, rebase);
+    if (ok) setActiveModal(null);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+      <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden flex flex-col">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-800">
+          <h2 className="text-sm font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
+            <Download className="w-4 h-4 text-blue-600" />
+            <span>Pull Remote Changes</span>
+          </h2>
+          <button
+            onClick={() => setActiveModal(null)}
+            className="p-1 rounded-md text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="p-5 space-y-4 text-xs">
+          <div>
+            <label className="font-semibold text-gray-700 dark:text-gray-300 block mb-1">
+              Remote
+            </label>
+            <input
+              type="text"
+              readOnly
+              value={remote}
+              className="w-full h-8 px-3 bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-600 dark:text-gray-400"
+            />
+          </div>
+
+          <div>
+            <label className="font-semibold text-gray-700 dark:text-gray-300 block mb-1">
+              Branch to pull
+            </label>
+            <input
+              type="text"
+              readOnly
+              value={currentBranch}
+              className="w-full h-8 px-3 bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-600 dark:text-gray-400 font-mono"
+            />
+          </div>
+
+          <label className="flex items-center gap-2 cursor-pointer pt-1">
+            <input
+              type="checkbox"
+              checked={rebase}
+              onChange={(e) => setRebase(e.target.checked)}
+              className="rounded border-gray-300 text-teal-600"
+            />
+            <span className="text-gray-700 dark:text-gray-300">
+              Rebase instead of merge (`git pull --rebase`)
+            </span>
+          </label>
+
+          <div className="flex justify-end gap-2 pt-3 border-t border-gray-100 dark:border-gray-800">
+            <button
+              type="button"
+              onClick={() => setActiveModal(null)}
+              className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 text-gray-600 hover:bg-gray-100 font-medium"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={executingCmd}
+              className="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-semibold flex items-center gap-1.5 disabled:opacity-50"
+            >
+              <span>{executingCmd ? 'Pulling...' : 'Pull'}</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
