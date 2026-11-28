@@ -1,4 +1,4 @@
-use crate::git::{GitCli, GitPool, GitReader};
+use crate::git::{graph::GraphNode, GitCli, GitGraph, GitPool, GitReader};
 use crate::importer::BitGitImporter;
 use crate::models::{
     normalize_labels, AppSettings, BranchInfo, CommitInfo, DiffFile, FileChange, GitExecResult,
@@ -302,6 +302,64 @@ pub async fn git_stash(
 pub async fn git_stash_pop(repo_path: String, index: usize) -> Result<GitExecResult, String> {
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || GitCli::stash_pop(&path, index))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn get_commit_graph(
+    repo_path: String,
+    limit: usize,
+    skip: usize,
+) -> Result<Vec<GraphNode>, String> {
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || GitGraph::build_graph(&path, limit, skip))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn git_create_branch(
+    repo_path: String,
+    branch_name: String,
+    checkout: bool,
+) -> Result<GitExecResult, String> {
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || {
+        if checkout {
+            GitCli::checkout(&path, &branch_name, true)
+        } else {
+            GitCli::run_git(&path, &["branch", &branch_name], std::time::Duration::from_secs(10))
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn git_delete_branch(
+    repo_path: String,
+    branch_name: String,
+    force: bool,
+) -> Result<GitExecResult, String> {
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || GitCli::delete_branch(&path, &branch_name, force))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn git_delete_tag(repo_path: String, tag_name: String) -> Result<GitExecResult, String> {
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || GitCli::delete_tag(&path, &tag_name))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn git_stash_drop(repo_path: String, index: usize) -> Result<GitExecResult, String> {
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || GitCli::stash_drop(&path, index))
         .await
         .map_err(|e| e.to_string())
 }

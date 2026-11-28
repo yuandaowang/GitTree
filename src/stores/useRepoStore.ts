@@ -33,6 +33,17 @@ interface RepoState {
   tags: TagInfo[];
   stashes: StashInfo[];
   commits: CommitInfo[];
+  graphNodes: import('../types').GraphNode[];
+  selectedCommitId: string | null;
+  setSelectedCommitId: (id: string | null) => void;
+
+  checkoutBranch: (branchName: string) => Promise<boolean>;
+  createBranch: (branchName: string, checkout?: boolean) => Promise<boolean>;
+  deleteBranch: (branchName: string, force?: boolean) => Promise<boolean>;
+  createTag: (tagName: string, message?: string) => Promise<boolean>;
+  deleteTag: (tagName: string) => Promise<boolean>;
+  popStash: (index?: number) => Promise<boolean>;
+  dropStash: (index: number) => Promise<boolean>;
 
   // Commit Form
   commitSummary: string;
@@ -95,6 +106,142 @@ export const useRepoStore = create<RepoState>((set, get) => ({
   tags: [],
   stashes: [],
   commits: [],
+  graphNodes: [],
+  selectedCommitId: null,
+  setSelectedCommitId: (selectedCommitId) => set({ selectedCommitId }),
+
+  checkoutBranch: async (branchName: string) => {
+    const { currentRepoPath } = get();
+    if (!currentRepoPath) return false;
+    try {
+      const res = await tauriApi.gitCheckout(currentRepoPath, branchName, false);
+      if (res.success) {
+        toast.success(`Switched to branch "${branchName}"`);
+        await get().loadRepoData();
+        return true;
+      } else {
+        toast.error(`Checkout failed: ${res.stderr}`);
+        return false;
+      }
+    } catch (e: any) {
+      toast.error(`Checkout error: ${e}`);
+      return false;
+    }
+  },
+
+  createBranch: async (branchName: string, checkout = true) => {
+    const { currentRepoPath } = get();
+    if (!currentRepoPath) return false;
+    try {
+      const res = await tauriApi.gitCreateBranch(currentRepoPath, branchName, checkout);
+      if (res.success) {
+        toast.success(`Branch "${branchName}" created`);
+        await get().loadRepoData();
+        return true;
+      } else {
+        toast.error(`Create branch failed: ${res.stderr}`);
+        return false;
+      }
+    } catch (e: any) {
+      toast.error(`Create branch error: ${e}`);
+      return false;
+    }
+  },
+
+  deleteBranch: async (branchName: string, force = false) => {
+    const { currentRepoPath } = get();
+    if (!currentRepoPath) return false;
+    try {
+      const res = await tauriApi.gitDeleteBranch(currentRepoPath, branchName, force);
+      if (res.success) {
+        toast.success(`Branch "${branchName}" deleted`);
+        await get().loadRepoData();
+        return true;
+      } else {
+        toast.error(`Delete branch failed: ${res.stderr}`);
+        return false;
+      }
+    } catch (e: any) {
+      toast.error(`Delete branch error: ${e}`);
+      return false;
+    }
+  },
+
+  createTag: async (tagName: string, message?: string) => {
+    const { currentRepoPath } = get();
+    if (!currentRepoPath) return false;
+    try {
+      const res = await tauriApi.gitCreateTag(currentRepoPath, tagName, message);
+      if (res.success) {
+        toast.success(`Tag "${tagName}" created`);
+        await get().loadRepoData();
+        return true;
+      } else {
+        toast.error(`Create tag failed: ${res.stderr}`);
+        return false;
+      }
+    } catch (e: any) {
+      toast.error(`Create tag error: ${e}`);
+      return false;
+    }
+  },
+
+  deleteTag: async (tagName: string) => {
+    const { currentRepoPath } = get();
+    if (!currentRepoPath) return false;
+    try {
+      const res = await tauriApi.gitDeleteTag(currentRepoPath, tagName);
+      if (res.success) {
+        toast.success(`Tag "${tagName}" deleted`);
+        await get().loadRepoData();
+        return true;
+      } else {
+        toast.error(`Delete tag failed: ${res.stderr}`);
+        return false;
+      }
+    } catch (e: any) {
+      toast.error(`Delete tag error: ${e}`);
+      return false;
+    }
+  },
+
+  popStash: async (index = 0) => {
+    const { currentRepoPath } = get();
+    if (!currentRepoPath) return false;
+    try {
+      const res = await tauriApi.gitStashPop(currentRepoPath, index);
+      if (res.success) {
+        toast.success('Stash applied and dropped');
+        await get().loadRepoData();
+        return true;
+      } else {
+        toast.error(`Stash pop failed: ${res.stderr}`);
+        return false;
+      }
+    } catch (e: any) {
+      toast.error(`Stash pop error: ${e}`);
+      return false;
+    }
+  },
+
+  dropStash: async (index: number) => {
+    const { currentRepoPath } = get();
+    if (!currentRepoPath) return false;
+    try {
+      const res = await tauriApi.gitStashDrop(currentRepoPath, index);
+      if (res.success) {
+        toast.success('Stash dropped');
+        await get().loadRepoData();
+        return true;
+      } else {
+        toast.error(`Stash drop failed: ${res.stderr}`);
+        return false;
+      }
+    } catch (e: any) {
+      toast.error(`Stash drop error: ${e}`);
+      return false;
+    }
+  },
 
   commitSummary: '',
   setCommitSummary: (commitSummary) => set({ commitSummary }),
@@ -118,12 +265,13 @@ export const useRepoStore = create<RepoState>((set, get) => ({
 
     set({ loadingFiles: true });
     try {
-      const [files, branches, tags, stashes, commits] = await Promise.all([
+      const [files, branches, tags, stashes, commits, graphNodes] = await Promise.all([
         tauriApi.getStatusFiles(currentRepoPath),
         tauriApi.getBranches(currentRepoPath),
         tauriApi.getTags(currentRepoPath),
         tauriApi.getStashes(currentRepoPath),
         tauriApi.getCommits(currentRepoPath, 150, 0),
+        tauriApi.getCommitGraph(currentRepoPath, 150, 0),
       ]);
 
       set({
@@ -132,6 +280,7 @@ export const useRepoStore = create<RepoState>((set, get) => ({
         tags,
         stashes,
         commits,
+        graphNodes,
         loadingFiles: false,
       });
 

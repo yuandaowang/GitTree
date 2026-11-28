@@ -74,6 +74,17 @@ export interface CommitInfo {
   parentIds: string[];
 }
 
+export interface GraphEdge {
+  fromLane: number;
+  toLane: number;
+}
+
+export interface GraphNode {
+  commit: CommitInfo;
+  lane: number;
+  edges: GraphEdge[];
+}
+
 export type FileStatusKind = 'modified' | 'added' | 'deleted' | 'renamed' | 'untracked';
 
 export interface FileChange {

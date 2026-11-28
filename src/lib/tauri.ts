@@ -35,6 +35,8 @@ export const tauriApi = {
   getStashes: (repoPath: string) => invoke<StashInfo[]>('get_stashes', { repoPath }),
   getCommits: (repoPath: string, limit?: number, skip?: number) =>
     invoke<CommitInfo[]>('get_commits', { repoPath, limit: limit ?? 100, skip: skip ?? 0 }),
+  getCommitGraph: (repoPath: string, limit?: number, skip?: number) =>
+    invoke<import('../types').GraphNode[]>('get_commit_graph', { repoPath, limit: limit ?? 150, skip: skip ?? 0 }),
   getStatusFiles: (repoPath: string) => invoke<FileChange[]>('get_status_files', { repoPath }),
   getFileDiff: (repoPath: string, filePath: string, staged: boolean) =>
     invoke<DiffFile>('get_file_diff', { repoPath, filePath, staged }),
@@ -56,12 +58,20 @@ export const tauriApi = {
     invoke<GitExecResult>('git_commit', { repoPath, message, amend: amend ?? false }),
   gitCheckout: (repoPath: string, target: string, isNew?: boolean) =>
     invoke<GitExecResult>('git_checkout', { repoPath, target, isNew: isNew ?? false }),
+  gitCreateBranch: (repoPath: string, branchName: string, checkout?: boolean) =>
+    invoke<GitExecResult>('git_create_branch', { repoPath, branchName, checkout: checkout ?? true }),
+  gitDeleteBranch: (repoPath: string, branchName: string, force?: boolean) =>
+    invoke<GitExecResult>('git_delete_branch', { repoPath, branchName, force: force ?? false }),
   gitCreateTag: (repoPath: string, tagName: string, message?: string) =>
     invoke<GitExecResult>('git_create_tag', { repoPath, tagName, message }),
+  gitDeleteTag: (repoPath: string, tagName: string) =>
+    invoke<GitExecResult>('git_delete_tag', { repoPath, tagName }),
   gitStash: (repoPath: string, message?: string, includeUntracked?: boolean) =>
     invoke<GitExecResult>('git_stash', { repoPath, message, includeUntracked: includeUntracked ?? true }),
   gitStashPop: (repoPath: string, index?: number) =>
     invoke<GitExecResult>('git_stash_pop', { repoPath, index: index ?? 0 }),
+  gitStashDrop: (repoPath: string, index?: number) =>
+    invoke<GitExecResult>('git_stash_drop', { repoPath, index: index ?? 0 }),
 
   // Settings & OS
   getSettings: () => invoke<AppSettings>('get_settings'),

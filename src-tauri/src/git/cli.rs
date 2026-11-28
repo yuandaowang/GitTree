@@ -144,8 +144,22 @@ impl GitCli {
         Self::run_git(repo_path, &args, Duration::from_secs(15))
     }
 
+    pub fn delete_branch(repo_path: &Path, branch_name: &str, force: bool) -> GitExecResult {
+        let flag = if force { "-D" } else { "-d" };
+        Self::run_git(repo_path, &["branch", flag, branch_name], Duration::from_secs(10))
+    }
+
+    pub fn delete_tag(repo_path: &Path, tag_name: &str) -> GitExecResult {
+        Self::run_git(repo_path, &["tag", "-d", tag_name], Duration::from_secs(10))
+    }
+
     pub fn stash_pop(repo_path: &Path, index: usize) -> GitExecResult {
         let target = format!("stash@{{{index}}}");
         Self::run_git(repo_path, &["stash", "pop", &target], Duration::from_secs(15))
+    }
+
+    pub fn stash_drop(repo_path: &Path, index: usize) -> GitExecResult {
+        let target = format!("stash@{{{index}}}");
+        Self::run_git(repo_path, &["stash", "drop", &target], Duration::from_secs(15))
     }
 }
