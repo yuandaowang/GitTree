@@ -1,8 +1,11 @@
 import { useState, useEffect } from 'react';
+import { listen } from '@tauri-apps/api/event';
 import { useWorkspaceStore } from './stores/useWorkspaceStore';
+import { useRepoStore } from './stores/useRepoStore';
 import { TabBar } from './components/layout/TabBar';
 import { Dashboard } from './components/dashboard/Dashboard';
 import { RepoWorkspace } from './components/repo/RepoWorkspace';
+import { SettingsModal } from './components/settings/SettingsModal';
 import { Toaster } from 'react-hot-toast';
 
 export default function App() {
@@ -10,9 +13,13 @@ export default function App() {
     tabs,
     activeTabId,
     setActiveTab,
+    closeTab,
     projects,
     loadProjects,
+    loadSettings,
+    settings,
     refreshAllProjects,
+    refreshSingleProjectByPath,
     toggleTheme,
     selectAll,
     clearSelection,
@@ -20,10 +27,41 @@ export default function App() {
   } = useWorkspaceStore();
 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
+  // Initial load + settings
   useEffect(() => {
-    void loadProjects();
-  }, [loadProjects]);
+    void loadSettings();
+    void loadProjects().then(() => refreshAllProjects(true));
+  }, [loadProjects, loadSettings, refreshAllProjects]);
+
+  // FSEvents realtime watcher listener
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    void listen<string>('repo-changed', (event) => {
+      const changedPath = event.payload;
+      void refreshSingleProjectByPath(changedPath);
+      const repoState = useRepoStore.getState();
+      if (repoState.currentRepoPath === changedPath) {
+        void repoState.loadRepoData();
+      }
+    }).then((fn) => {
+      unlisten = fn;
+    });
+
+    return () => {
+      if (unlisten) unlisten();
+    };
+  }, [refreshSingleProjectByPath]);
+
+  // Periodic background status refresh based on settings.refreshInterval
+  useEffect(() => {
+    if (!settings.refreshInterval || settings.refreshInterval <= 0) return;
+    const timer = window.setInterval(() => {
+      void refreshAllProjects(true);
+    }, settings.refreshInterval * 1000);
+    return () => window.clearInterval(timer);
+  }, [settings.refreshInterval, refreshAllProjects]);
 
   // Global Keyboard Shortcuts
   useEffect(() => {
@@ -42,10 +80,36 @@ export default function App() {
         return;
       }
 
-      // ⌘N: Add/Scan Project
+      // ⌘N: Add/Scan/Clone Project
       if (mod && e.key === 'n') {
         e.preventDefault();
         setIsAddModalOpen(true);
+        return;
+      }
+
+      // ⌘,: Open Settings
+      if (mod && e.key === ',') {
+        e.preventDefault();
+        setIsSettingsOpen(true);
+        return;
+      }
+
+      // ⌘W: Close current Repo Tab
+      if (mod && e.key === 'w') {
+        if (activeTabId !== 'home') {
+          e.preventDefault();
+          closeTab(activeTabId);
+        }
+        return;
+      }
+
+      // ⌘1~9: Switch Tab by index
+      if (mod && /^[1-9]$/.test(e.key)) {
+        const idx = Number(e.key) - 1;
+        if (tabs[idx]) {
+          e.preventDefault();
+          setActiveTab(tabs[idx].id);
+        }
         return;
       }
 
@@ -73,10 +137,20 @@ export default function App() {
         return;
       }
 
-      // Esc: Clear selection
-      if (e.key === 'Escape' && selectedProjectIds.size > 0) {
-        clearSelection();
-        return;
+      // Esc: Close modals or clear selection
+      if (e.key === 'Escape') {
+        if (isSettingsOpen) {
+          setIsSettingsOpen(false);
+          return;
+        }
+        if (isAddModalOpen) {
+          setIsAddModalOpen(false);
+          return;
+        }
+        if (selectedProjectIds.size > 0) {
+          clearSelection();
+          return;
+        }
       }
     };
 
@@ -85,12 +159,15 @@ export default function App() {
   }, [
     activeTabId,
     clearSelection,
-    loadProjects,
+    closeTab,
+    isAddModalOpen,
+    isSettingsOpen,
     projects,
     refreshAllProjects,
     selectAll,
     selectedProjectIds.size,
     setActiveTab,
+    tabs,
     toggleTheme,
   ]);
 
@@ -104,7 +181,10 @@ export default function App() {
       <Toaster position="bottom-right" />
 
       {/* Top Multi-Tab Bar */}
-      <TabBar onAddProject={() => setIsAddModalOpen(true)} />
+      <TabBar
+        onAddProject={() => setIsAddModalOpen(true)}
+        onOpenSettings={() => setIsSettingsOpen(true)}
+      />
 
       {/* Tab Views */}
       {activeTabId === 'home' || !activeProject ? (
@@ -115,6 +195,9 @@ export default function App() {
       ) : (
         <RepoWorkspace project={activeProject} />
       )}
+
+      {/* Global Settings Modal */}
+      <SettingsModal isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} />
     </div>
   );
 }

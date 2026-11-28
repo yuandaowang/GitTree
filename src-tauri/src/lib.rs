@@ -4,21 +4,38 @@ pub mod importer;
 pub mod models;
 pub mod scanner;
 pub mod store;
+pub mod watcher;
 
 use commands::AppState;
 use git::GitPool;
 use std::sync::Arc;
 use store::ProjectStore;
+use tauri::Manager;
+use watcher::RepoWatcher;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let store = Arc::new(ProjectStore::default_store().expect("Failed to initialize store"));
     let git_pool = Arc::new(GitPool::new(6));
 
-    let app_state = AppState { store, git_pool };
-
     tauri::Builder::default()
-        .manage(app_state)
+        .plugin(tauri_plugin_dialog::init())
+        .setup(move |app| {
+            let watcher = Arc::new(RepoWatcher::new(app.handle().clone()));
+            let initial_paths = store
+                .load_projects()
+                .into_iter()
+                .map(|p| std::path::PathBuf::from(&p.local_path))
+                .collect();
+            watcher.sync_paths(initial_paths);
+
+            app.manage(AppState {
+                store: store.clone(),
+                git_pool: git_pool.clone(),
+                watcher,
+            });
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             commands::list_projects,
             commands::upsert_project,
@@ -28,12 +45,16 @@ pub fn run() {
             commands::toggle_archive,
             commands::scan_directory,
             commands::import_bitgit_projects,
+            commands::git_clone,
             commands::refresh_project_status,
             commands::refresh_all_projects,
             commands::get_branches,
             commands::get_tags,
             commands::get_stashes,
+            commands::get_stash_diff,
             commands::get_commits,
+            commands::get_commit_files,
+            commands::get_commit_file_diff,
             commands::get_commit_graph,
             commands::get_status_files,
             commands::get_file_diff,
@@ -43,18 +64,27 @@ pub fn run() {
             commands::git_stage_file,
             commands::git_unstage_file,
             commands::git_discard_file,
+            commands::add_to_gitignore,
             commands::git_commit,
             commands::git_checkout,
             commands::git_create_branch,
             commands::git_delete_branch,
+            commands::git_merge,
+            commands::git_rename_branch,
             commands::git_create_tag,
+            commands::git_push_tag,
             commands::git_delete_tag,
+            commands::git_delete_remote_tag,
             commands::git_stash,
+            commands::git_stash_apply,
             commands::git_stash_pop,
             commands::git_stash_drop,
             commands::get_settings,
             commands::save_settings,
+            commands::pick_directory,
             commands::open_in_terminal,
+            commands::open_in_finder,
+            commands::open_external_url,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -10,6 +10,8 @@ import {
   X,
   CheckCircle2,
   FolderSearch,
+  Globe,
+  FolderOpen,
 } from 'lucide-react';
 import type { Project } from '../../types';
 
@@ -18,10 +20,10 @@ interface AddProjectModalProps {
   onClose: () => void;
 }
 
-type TabMode = 'local' | 'scan' | 'bitgit';
+type TabMode = 'scan' | 'local' | 'clone' | 'bitgit';
 
 export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
-  const { loadProjects } = useWorkspaceStore();
+  const { loadProjects, refreshAllProjects } = useWorkspaceStore();
   const [mode, setMode] = useState<TabMode>('scan');
 
   // Single Local
@@ -35,10 +37,24 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
   const [scanResults, setScanResults] = useState<Project[]>([]);
   const [selectedScanIds, setSelectedScanIds] = useState<Set<string>>(new Set());
 
+  // Clone Remote
+  const [cloneUrl, setCloneUrl] = useState('');
+  const [cloneTargetDir, setCloneTargetDir] = useState('/Users/wang/Desktop/Coding');
+  const [isCloning, setIsCloning] = useState(false);
+
   // BitGit Import
   const [isImporting, setIsImporting] = useState(false);
 
   if (!isOpen) return null;
+
+  const handleBrowse = async (setter: (path: string) => void) => {
+    try {
+      const picked = await tauriApi.pickDirectory();
+      if (picked) setter(picked);
+    } catch (err: unknown) {
+      toast.error(`Folder picker failed: ${String(err)}`);
+    }
+  };
 
   const handleAddSingleLocal = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -54,10 +70,11 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
       const p = scanned[0];
       await tauriApi.upsertProject(p);
       await loadProjects();
+      void refreshAllProjects(true);
       toast.success(`Repository "${p.name}" added`);
       onClose();
-    } catch (err: any) {
-      toast.error(`Error adding project: ${err}`);
+    } catch (err: unknown) {
+      toast.error(`Error adding project: ${String(err)}`);
     } finally {
       setIsSubmitting(false);
     }
@@ -75,8 +92,8 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
       } else {
         toast.success(`Found ${results.length} repositories`);
       }
-    } catch (err: any) {
-      toast.error(`Scan failed: ${err}`);
+    } catch (err: unknown) {
+      toast.error(`Scan failed: ${String(err)}`);
     } finally {
       setIsScanning(false);
     }
@@ -91,12 +108,38 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
         await tauriApi.upsertProject(p);
       }
       await loadProjects();
+      void refreshAllProjects(true);
       toast.success(`Added ${toSave.length} repositories`);
       onClose();
-    } catch (err: any) {
-      toast.error(`Save failed: ${err}`);
+    } catch (err: unknown) {
+      toast.error(`Save failed: ${String(err)}`);
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleClone = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const url = cloneUrl.trim();
+    const baseDir = cloneTargetDir.trim();
+    if (!url || !baseDir) return;
+
+    const repoName = url
+      .split('/')
+      .pop()
+      ?.replace(/\.git$/, '') || 'cloned-repo';
+    const fullTarget = baseDir.endsWith(`/${repoName}`) ? baseDir : `${baseDir}/${repoName}`;
+
+    setIsCloning(true);
+    try {
+      const project = await tauriApi.gitClone(url, fullTarget);
+      await loadProjects();
+      toast.success(`Cloned "${project.name}" successfully`);
+      onClose();
+    } catch (err: unknown) {
+      toast.error(`Clone failed: ${String(err)}`);
+    } finally {
+      setIsCloning(false);
     }
   };
 
@@ -107,8 +150,8 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
       await loadProjects();
       toast.success(`Successfully imported ${imported.length} projects and labels from BitGit!`);
       onClose();
-    } catch (err: any) {
-      toast.error(`BitGit import failed: ${err}`);
+    } catch (err: unknown) {
+      toast.error(`BitGit import failed: ${String(err)}`);
     } finally {
       setIsImporting(false);
     }
@@ -124,6 +167,7 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
             <span>Add Repositories to GitTree</span>
           </h2>
           <button
+            type="button"
             onClick={onClose}
             className="p-1 rounded-md text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
           >
@@ -156,7 +200,20 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
             }`}
           >
             <FolderPlus className="w-4 h-4" />
-            <span>Single Local Repo</span>
+            <span>Local Repo</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMode('clone')}
+            className={`pb-2.5 flex items-center gap-1.5 border-b-2 transition-colors ${
+              mode === 'clone'
+                ? 'border-teal-600 text-teal-600 dark:text-teal-400'
+                : 'border-transparent text-gray-500 hover:text-gray-800 dark:hover:text-gray-200'
+            }`}
+          >
+            <Globe className="w-4 h-4" />
+            <span>Clone Remote</span>
           </button>
 
           <button
@@ -169,7 +226,7 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
             }`}
           >
             <Share2 className="w-4 h-4" />
-            <span>Import from BitGit</span>
+            <span>Import BitGit</span>
           </button>
         </div>
 
@@ -194,6 +251,14 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
                     placeholder="/Users/.../Coding"
                     className="flex-1 h-9 px-3 text-xs bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg outline-none focus:border-teal-500"
                   />
+                  <button
+                    type="button"
+                    onClick={() => void handleBrowse(setScanDir)}
+                    className="px-2.5 py-2 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 border border-gray-200 dark:border-gray-700 rounded-lg text-xs"
+                    title="Browse directory"
+                  >
+                    <FolderOpen className="w-4 h-4 text-gray-600 dark:text-gray-300" />
+                  </button>
                   <button
                     type="button"
                     onClick={handleRunScan}
@@ -279,13 +344,23 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
                 <label className="text-xs font-semibold text-gray-700 dark:text-gray-300">
                   Local Repository Path
                 </label>
-                <input
-                  type="text"
-                  value={localPath}
-                  onChange={(e) => setLocalPath(e.target.value)}
-                  placeholder="/Users/username/Projects/my-app"
-                  className="w-full h-9 px-3 text-xs bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg outline-none focus:border-teal-500"
-                />
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={localPath}
+                    onChange={(e) => setLocalPath(e.target.value)}
+                    placeholder="/Users/username/Projects/my-app"
+                    className="flex-1 h-9 px-3 text-xs bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg outline-none focus:border-teal-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void handleBrowse(setLocalPath)}
+                    className="px-2.5 py-2 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 border border-gray-200 dark:border-gray-700 rounded-lg text-xs"
+                    title="Browse folder"
+                  >
+                    <FolderOpen className="w-4 h-4 text-gray-600 dark:text-gray-300" />
+                  </button>
+                </div>
               </div>
 
               <div className="flex justify-end pt-3">
@@ -295,6 +370,61 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
                   className="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
                 >
                   <span>Add Repository</span>
+                </button>
+              </div>
+            </form>
+          )}
+
+          {mode === 'clone' && (
+            <form onSubmit={handleClone} className="space-y-4">
+              <p className="text-xs text-gray-500">
+                Clone a remote Git repository via HTTPS or SSH using your system credentials.
+              </p>
+
+              <div className="space-y-2">
+                <label className="text-xs font-semibold text-gray-700 dark:text-gray-300">
+                  Repository URL
+                </label>
+                <input
+                  type="text"
+                  value={cloneUrl}
+                  onChange={(e) => setCloneUrl(e.target.value)}
+                  placeholder="https://github.com/org/repo.git or git@github.com:org/repo.git"
+                  className="w-full h-9 px-3 text-xs bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg outline-none focus:border-teal-500 font-mono"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-xs font-semibold text-gray-700 dark:text-gray-300">
+                  Parent Destination Directory
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={cloneTargetDir}
+                    onChange={(e) => setCloneTargetDir(e.target.value)}
+                    placeholder="/Users/.../Coding"
+                    className="flex-1 h-9 px-3 text-xs bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg outline-none focus:border-teal-500 font-mono"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void handleBrowse(setCloneTargetDir)}
+                    className="px-2.5 py-2 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 border border-gray-200 dark:border-gray-700 rounded-lg text-xs"
+                    title="Browse folder"
+                  >
+                    <FolderOpen className="w-4 h-4 text-gray-600 dark:text-gray-300" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex justify-end pt-3">
+                <button
+                  type="submit"
+                  disabled={isCloning || !cloneUrl.trim() || !cloneTargetDir.trim()}
+                  className="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
+                >
+                  <Download className={`w-3.5 h-3.5 ${isCloning ? 'animate-bounce' : ''}`} />
+                  <span>{isCloning ? 'Cloning...' : 'Clone & Add'}</span>
                 </button>
               </div>
             </form>

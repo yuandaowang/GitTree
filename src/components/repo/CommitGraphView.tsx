@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { useVirtualizer } from '@tanstack/react-virtual';
 import { useRepoStore } from '../../stores/useRepoStore';
-import { GitCommit, User, Calendar } from 'lucide-react';
+import { DiffViewer } from './DiffViewer';
+import { GitCommit, User, Calendar, Search, FileCode2, ChevronDown } from 'lucide-react';
 
 const LANE_COLORS = [
   '#0d9488', // teal
@@ -12,11 +14,52 @@ const LANE_COLORS = [
   '#4f46e5', // indigo
 ];
 
-export function CommitGraphView() {
-  const { graphNodes, branches, tags } = useRepoStore();
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+const ROW_HEIGHT = 30;
+const LANE_WIDTH = 14;
 
-  const selectedNode = graphNodes.find((n) => n.commit.id === selectedNodeId) || graphNodes[0] || null;
+export function CommitGraphView() {
+  const {
+    graphNodes,
+    branches,
+    tags,
+    hasMoreGraph,
+    loadMoreGraph,
+    selectedCommitId,
+    setSelectedCommitId,
+    selectedCommitFiles,
+    selectedCommitFilePath,
+    selectedCommitDiff,
+    selectCommitFile,
+  } = useRepoStore();
+
+  const [searchTerm, setSearchTerm] = useState('');
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  const filteredNodes = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    if (!q) return graphNodes;
+    return graphNodes.filter(
+      (n) =>
+        n.commit.summary.toLowerCase().includes(q) ||
+        n.commit.id.toLowerCase().includes(q) ||
+        n.commit.authorName.toLowerCase().includes(q)
+    );
+  }, [graphNodes, searchTerm]);
+
+  const selectedNode = useMemo(
+    () =>
+      graphNodes.find((n) => n.commit.id === selectedCommitId) ||
+      filteredNodes[0] ||
+      null,
+    [graphNodes, filteredNodes, selectedCommitId]
+  );
+
+  const rowVirtualizer = useVirtualizer({
+    count: filteredNodes.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => ROW_HEIGHT,
+    overscan: 12,
+  });
 
   if (graphNodes.length === 0) {
     return (
@@ -27,62 +70,132 @@ export function CommitGraphView() {
     );
   }
 
-  const ROW_HEIGHT = 28;
-  const LANE_WIDTH = 14;
-
   return (
-    <div className="flex-1 flex flex-col overflow-hidden bg-white dark:bg-gray-900 select-none">
-      {/* Top Half: Virtualized / Scrollable Graph Table */}
-      <div className="flex-1 overflow-auto border-b border-gray-200 dark:border-gray-800">
-        <table className="w-full text-xs font-sans border-collapse">
-          <thead>
-            <tr className="h-7 bg-gray-50 dark:bg-gray-800/80 border-b border-gray-200 dark:border-gray-800 text-[11px] font-semibold text-gray-500 sticky top-0 z-10">
-              <th className="w-32 px-3 text-left">Graph</th>
-              <th className="w-20 px-2 text-left">Commit</th>
-              <th className="px-3 text-left">Summary</th>
-              <th className="w-32 px-3 text-left">Author</th>
-              <th className="w-28 px-3 text-right">Date</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-100 dark:divide-gray-800/50">
-            {graphNodes.map((node) => {
-              const { commit, lane, edges } = node;
-              const isSelected = selectedNode?.commit.id === commit.id;
+    <div className="flex-1 flex flex-col overflow-hidden bg-white dark:bg-gray-900 select-none min-w-0">
+      {/* Top Graph Search & Info Bar */}
+      <div className="h-9 px-3 border-b border-gray-200 dark:border-gray-800 bg-gray-50/80 dark:bg-gray-900 flex items-center justify-between gap-3 shrink-0">
+        <div className="relative w-72">
+          <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
+          <input
+            type="text"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder="Filter commits by message, SHA, author..."
+            className="w-full h-6.5 pl-8 pr-2.5 text-xs bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded outline-none focus:border-teal-500"
+          />
+        </div>
+        <div className="flex items-center gap-2 text-[11px] text-gray-500 font-mono">
+          <span>{filteredNodes.length} commits</span>
+          {hasMoreGraph && (
+            <button
+              type="button"
+              onClick={() => void loadMoreGraph()}
+              className="px-2 py-0.5 rounded bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800 hover:bg-teal-100 inline-flex items-center gap-1 font-sans font-semibold"
+            >
+              <ChevronDown className="w-3 h-3" />
+              <span>Load More (+300)</span>
+            </button>
+          )}
+        </div>
+      </div>
 
-              // Check if any branch or tag points to this commit
-              const pointingBranches = branches.filter((b) => b.commitId === commit.id);
-              const pointingTags = tags.filter((t) => t.commitId === commit.id);
+      {/* Column Headers */}
+      <div className="h-7 bg-gray-50 dark:bg-gray-800/80 border-b border-gray-200 dark:border-gray-800 text-[11px] font-semibold text-gray-500 grid grid-cols-[120px_76px_1fr_130px_96px] items-center px-3 shrink-0">
+        <div>Graph</div>
+        <div>Commit</div>
+        <div>Summary</div>
+        <div>Author</div>
+        <div className="text-right">Date</div>
+      </div>
 
-              const color = LANE_COLORS[lane % LANE_COLORS.length];
-              const nodeX = lane * LANE_WIDTH + 10;
-              const nodeY = ROW_HEIGHT / 2;
+      {/* Virtualized Commit Graph Rows */}
+      <div ref={scrollRef} className="flex-1 overflow-auto border-b border-gray-200 dark:border-gray-800">
+        <div
+          style={{
+            height: `${rowVirtualizer.getTotalSize()}px`,
+            width: '100%',
+            position: 'relative',
+          }}
+        >
+          {rowVirtualizer.getVirtualItems().map((vRow) => {
+            const node = filteredNodes[vRow.index];
+            if (!node) return null;
+            const { commit, lane, edges, passThroughLanes } = node;
+            const isSelected = selectedNode?.commit.id === commit.id;
 
-              return (
-                <tr
-                  key={commit.id}
-                  onClick={() => setSelectedNodeId(commit.id)}
-                  className={`h-7 cursor-pointer transition-colors ${
-                    isSelected
-                      ? 'bg-teal-50 dark:bg-teal-950/60 text-teal-950 dark:text-teal-100 font-medium'
-                      : 'hover:bg-gray-50 dark:hover:bg-gray-800/50 text-gray-700 dark:text-gray-300'
-                  }`}
-                >
-                  {/* Graph Canvas SVG Column */}
-                  <td className="px-2 py-0 relative overflow-hidden align-middle">
-                    <svg
-                      className="w-full h-7 overflow-visible block"
-                      style={{ height: ROW_HEIGHT }}
-                    >
-                      {/* Connection edges to parents */}
+            const pointingBranches = branches.filter((b) => b.commitId === commit.id);
+            const pointingTags = tags.filter((t) => t.commitId === commit.id);
+
+            const color = LANE_COLORS[lane % LANE_COLORS.length];
+            const nodeX = lane * LANE_WIDTH + 10;
+            const nodeY = ROW_HEIGHT / 2;
+
+            return (
+              <div
+                key={commit.id}
+                onClick={() => void setSelectedCommitId(commit.id)}
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  left: 0,
+                  width: '100%',
+                  height: `${ROW_HEIGHT}px`,
+                  transform: `translateY(${vRow.start}px)`,
+                }}
+                className={`grid grid-cols-[120px_76px_1fr_130px_96px] items-center px-3 text-xs cursor-pointer border-b border-gray-100/70 dark:border-gray-800/40 transition-colors ${
+                  isSelected
+                    ? 'bg-teal-50 dark:bg-teal-950/60 text-teal-950 dark:text-teal-100 font-medium'
+                    : 'hover:bg-gray-50 dark:hover:bg-gray-800/50 text-gray-700 dark:text-gray-300'
+                }`}
+              >
+                {/* SVG Graph Column */}
+                <div className="relative h-full overflow-hidden">
+                  {!searchTerm && (
+                    <svg className="w-full h-full overflow-visible block">
+                      {/* Pass-through vertical lines for other active branches */}
+                      {passThroughLanes.map((pLane) => {
+                        const px = pLane * LANE_WIDTH + 10;
+                        return (
+                          <line
+                            key={`pt-${pLane}`}
+                            x1={px}
+                            y1={0}
+                            x2={px}
+                            y2={ROW_HEIGHT}
+                            stroke={LANE_COLORS[pLane % LANE_COLORS.length]}
+                            strokeWidth="1.75"
+                          />
+                        );
+                      })}
+
+                      {/* Incoming vertical line if not root top */}
+                      {vRow.index > 0 && (
+                        <line
+                          x1={nodeX}
+                          y1={0}
+                          x2={nodeX}
+                          y2={nodeY}
+                          stroke={color}
+                          strokeWidth="1.75"
+                        />
+                      )}
+
+                      {/* Outgoing connection edges to parent lanes */}
                       {edges.map((e, idx) => {
                         const targetX = e.toLane * LANE_WIDTH + 10;
-                        const targetY = ROW_HEIGHT + ROW_HEIGHT / 2;
+                        const targetY = ROW_HEIGHT;
+                        const edgeColor =
+                          e.toLane === lane
+                            ? color
+                            : LANE_COLORS[e.toLane % LANE_COLORS.length];
                         return (
                           <path
                             key={idx}
-                            d={`M ${nodeX} ${nodeY} C ${nodeX} ${nodeY + 12}, ${targetX} ${targetY - 12}, ${targetX} ${targetY}`}
+                            d={`M ${nodeX} ${nodeY} C ${nodeX} ${nodeY + 10}, ${targetX} ${
+                              targetY - 10
+                            }, ${targetX} ${targetY}`}
                             fill="none"
-                            stroke={color}
+                            stroke={edgeColor}
                             strokeWidth="1.75"
                             strokeLinecap="round"
                           />
@@ -100,102 +213,128 @@ export function CommitGraphView() {
                         className="dark:stroke-gray-900"
                       />
                     </svg>
-                  </td>
+                  )}
+                </div>
 
-                  {/* Short SHA */}
-                  <td className="px-2 font-mono text-[11px] text-teal-600 dark:text-teal-400 font-bold">
-                    {commit.shortId}
-                  </td>
+                {/* Short SHA */}
+                <div className="font-mono text-[11px] text-teal-600 dark:text-teal-400 font-bold truncate">
+                  {commit.shortId}
+                </div>
 
-                  {/* Summary & Branch/Tag Badges */}
-                  <td className="px-3 truncate">
-                    <div className="flex items-center gap-1.5 truncate">
-                      {pointingBranches.map((b) => (
-                        <span
-                          key={b.name}
-                          className={`px-1.5 py-0.2 rounded text-[10px] font-bold font-mono border ${
-                            b.isCurrent
-                              ? 'bg-teal-600 text-white border-teal-600'
-                              : 'bg-teal-50 dark:bg-teal-950 text-teal-700 dark:text-teal-300 border-teal-300 dark:border-teal-700'
-                          }`}
-                        >
-                          {b.name}
-                        </span>
-                      ))}
+                {/* Summary & Branch/Tag Badges */}
+                <div className="flex items-center gap-1.5 truncate pr-2">
+                  {pointingBranches.map((b) => (
+                    <span
+                      key={b.name}
+                      className={`px-1.5 py-0.2 rounded text-[10px] font-bold font-mono border shrink-0 ${
+                        b.isCurrent
+                          ? 'bg-teal-600 text-white border-teal-600'
+                          : 'bg-teal-50 dark:bg-teal-950 text-teal-700 dark:text-teal-300 border-teal-300 dark:border-teal-700'
+                      }`}
+                    >
+                      {b.name}
+                    </span>
+                  ))}
 
-                      {pointingTags.map((t) => (
-                        <span
-                          key={t.name}
-                          className="px-1.5 py-0.2 rounded text-[10px] font-bold font-mono bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-700"
-                        >
-                          🏷 {t.name}
-                        </span>
-                      ))}
+                  {pointingTags.map((t) => (
+                    <span
+                      key={t.name}
+                      className="px-1.5 py-0.2 rounded text-[10px] font-bold font-mono bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-700 shrink-0"
+                    >
+                      🏷 {t.name}
+                    </span>
+                  ))}
 
-                      <span className="truncate text-xs">{commit.summary}</span>
-                    </div>
-                  </td>
+                  <span className="truncate text-xs">{commit.summary}</span>
+                </div>
 
-                  {/* Author */}
-                  <td className="px-3 text-gray-500 dark:text-gray-400 truncate text-[11px]">
-                    {commit.authorName}
-                  </td>
+                {/* Author */}
+                <div className="text-gray-500 dark:text-gray-400 truncate text-[11px] pr-2">
+                  {commit.authorName}
+                </div>
 
-                  {/* Date */}
-                  <td className="px-3 text-right text-gray-400 font-mono text-[10px] whitespace-nowrap">
-                    {new Date(commit.timestamp * 1000).toLocaleDateString()}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+                {/* Date */}
+                <div className="text-right text-gray-400 font-mono text-[10px] whitespace-nowrap">
+                  {new Date(commit.timestamp * 1000).toLocaleDateString()}
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </div>
 
-      {/* Bottom Detail Drawer: Selected Commit Info */}
+      {/* Bottom Detail Split Drawer: Commit Meta + Changed Files | File Diff */}
       {selectedNode && (
-        <div className="h-44 border-t border-gray-200 dark:border-gray-800 p-4 bg-gray-50/70 dark:bg-gray-950/60 flex flex-col justify-between overflow-y-auto">
-          <div className="space-y-2">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <h3 className="font-bold text-sm text-gray-900 dark:text-gray-100 flex items-center gap-2">
-                  <span>{selectedNode.commit.summary}</span>
+        <div className="h-64 border-t border-gray-200 dark:border-gray-800 flex overflow-hidden bg-gray-50/70 dark:bg-gray-950/60 shrink-0">
+          {/* Left Pane: Commit Summary & Changed Files */}
+          <div className="w-96 border-r border-gray-200 dark:border-gray-800 flex flex-col overflow-hidden shrink-0">
+            <div className="p-3 border-b border-gray-200 dark:border-gray-800 space-y-1.5 overflow-y-auto max-h-28">
+              <div className="flex items-start justify-between gap-2">
+                <h3 className="font-bold text-xs text-gray-900 dark:text-gray-100 leading-snug">
+                  {selectedNode.commit.summary}
                 </h3>
-                {selectedNode.commit.message && selectedNode.commit.message !== selectedNode.commit.summary && (
-                  <p className="text-xs text-gray-600 dark:text-gray-400 whitespace-pre-wrap mt-1">
+                <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-gray-200 dark:bg-gray-800 text-teal-600 dark:text-teal-400 font-bold shrink-0">
+                  {selectedNode.commit.shortId}
+                </span>
+              </div>
+
+              {selectedNode.commit.message &&
+                selectedNode.commit.message.trim() !== selectedNode.commit.summary.trim() && (
+                  <p className="text-[11px] text-gray-600 dark:text-gray-400 whitespace-pre-wrap">
                     {selectedNode.commit.message}
                   </p>
                 )}
+
+              <div className="flex flex-wrap items-center gap-3 text-[11px] text-gray-500 pt-0.5">
+                <span className="flex items-center gap-1">
+                  <User className="w-3 h-3 text-gray-400" />
+                  <span>{selectedNode.commit.authorName}</span>
+                </span>
+                <span className="flex items-center gap-1">
+                  <Calendar className="w-3 h-3 text-gray-400" />
+                  <span>{new Date(selectedNode.commit.timestamp * 1000).toLocaleString()}</span>
+                </span>
               </div>
-              <span className="font-mono text-xs px-2 py-0.5 rounded bg-gray-200 dark:bg-gray-800 text-teal-600 dark:text-teal-400 font-bold shrink-0">
-                {selectedNode.commit.id}
-              </span>
             </div>
 
-            <div className="flex flex-wrap items-center gap-4 text-xs text-gray-500 font-mono pt-1">
-              <span className="flex items-center gap-1 font-sans">
-                <User className="w-3.5 h-3.5 text-gray-400" />
-                <span>{selectedNode.commit.authorName}</span>
-                <span className="text-gray-400">({selectedNode.commit.authorEmail})</span>
-              </span>
+            <div className="px-3 py-1.5 bg-gray-100/70 dark:bg-gray-900 text-[10px] font-bold text-gray-500 uppercase tracking-wider border-b border-gray-200 dark:border-gray-800">
+              Changed Files ({selectedCommitFiles.length})
+            </div>
 
-              <span className="flex items-center gap-1 font-sans">
-                <Calendar className="w-3.5 h-3.5 text-gray-400" />
-                <span>{new Date(selectedNode.commit.timestamp * 1000).toLocaleString()}</span>
-              </span>
-
-              {selectedNode.commit.parentIds.length > 0 && (
-                <div className="flex items-center gap-1 text-[11px]">
-                  <span>Parents:</span>
-                  {selectedNode.commit.parentIds.map((p) => (
-                    <span key={p} className="text-teal-600">
-                      {p.slice(0, 7)}
-                    </span>
-                  ))}
-                </div>
-              )}
+            <div className="flex-1 overflow-y-auto p-1.5 space-y-0.5">
+              {selectedCommitFiles.map((f) => (
+                <button
+                  key={f.path}
+                  type="button"
+                  onClick={() => void selectCommitFile(f.path)}
+                  className={`w-full flex items-center gap-2 px-2 py-1 rounded text-left text-[11px] transition-colors ${
+                    selectedCommitFilePath === f.path
+                      ? 'bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-200 font-semibold'
+                      : 'text-gray-700 dark:text-gray-300 hover:bg-gray-200/50 dark:hover:bg-gray-800'
+                  }`}
+                >
+                  <FileCode2 className="w-3 h-3 shrink-0 text-teal-600" />
+                  <span className="truncate flex-1">{f.path}</span>
+                  <span className="text-[9px] uppercase font-mono text-gray-400 shrink-0">
+                    {f.status}
+                  </span>
+                </button>
+              ))}
             </div>
           </div>
+
+          {/* Right Pane: File Diff Preview */}
+          <DiffViewer
+            diffOverride={selectedCommitDiff}
+            filePathOverride={selectedCommitFilePath}
+            badgeOverride={`Commit ${selectedNode.commit.shortId}`}
+            loadingOverride={false}
+            onLoadFull={() => {
+              if (selectedCommitFilePath) {
+                void selectCommitFile(selectedCommitFilePath, true);
+              }
+            }}
+          />
         </div>
       )}
     </div>

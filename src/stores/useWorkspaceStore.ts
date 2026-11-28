@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Project, ProjectStatus } from '../types';
+import type { AppSettings, Project, ProjectStatus } from '../types';
 import { tauriApi } from '../lib/tauri';
 import {
   readDashboardView,
@@ -25,6 +25,8 @@ export interface BulkResultItem {
   message: string;
 }
 
+export type DashboardSubView = 'projects' | 'activity';
+
 interface WorkspaceState {
   // Tabs
   tabs: WorkspaceTab[];
@@ -33,13 +35,18 @@ interface WorkspaceState {
   closeTab: (tabId: string) => void;
   setActiveTab: (tabId: string) => void;
 
+  // Dashboard Sub-view
+  dashboardView: DashboardSubView;
+  setDashboardView: (view: DashboardSubView) => void;
+
   // Projects
   projects: Project[];
   loading: boolean;
   isRefreshingAll: boolean;
   loadProjects: () => Promise<void>;
-  refreshAllProjects: () => Promise<void>;
-  refreshSingleProject: (projectId: string) => Promise<void>;
+  refreshAllProjects: (silent?: boolean) => Promise<void>;
+  refreshSingleProject: (projectId: string, silent?: boolean) => Promise<void>;
+  refreshSingleProjectByPath: (localPath: string) => Promise<void>;
 
   // Selection
   selectedProjectIds: Set<string>;
@@ -81,9 +88,20 @@ interface WorkspaceState {
   runBulkPull: () => Promise<void>;
   runBulkPush: () => Promise<void>;
 
-  // Theme
+  // Settings & Theme
+  settings: AppSettings;
+  loadSettings: () => Promise<void>;
+  saveSettings: (settings: AppSettings) => Promise<void>;
   isDark: boolean;
   toggleTheme: () => void;
+}
+
+function applyThemeMode(mode: 'light' | 'dark' | 'system') {
+  const prefersDark =
+    typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches;
+  const shouldDark = mode === 'dark' || (mode === 'system' && prefersDark);
+  document.documentElement.classList.toggle('dark', shouldDark);
+  return shouldDark;
 }
 
 const initialView = readDashboardView();
@@ -113,7 +131,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   },
 
   closeTab: (tabId: string) => {
-    if (tabId === 'home') return; // Cannot close home tab
+    if (tabId === 'home') return;
     const { tabs, activeTabId } = get();
     const newTabs = tabs.filter((t) => t.id !== tabId);
     let nextActive = activeTabId;
@@ -126,6 +144,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
   setActiveTab: (tabId: string) => set({ activeTabId: tabId }),
 
+  dashboardView: 'projects',
+  setDashboardView: (dashboardView) => set({ dashboardView }),
+
   projects: [],
   loading: false,
   isRefreshingAll: false,
@@ -135,34 +156,48 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     try {
       const list = await tauriApi.listProjects();
       set({ projects: list, loading: false });
-    } catch (e: any) {
-      toast.error(`Failed to load projects: ${e}`);
+    } catch (e: unknown) {
+      toast.error(`Failed to load projects: ${String(e)}`);
       set({ loading: false });
     }
   },
 
-  refreshAllProjects: async () => {
+  refreshAllProjects: async (silent = false) => {
     set({ isRefreshingAll: true });
     try {
       const updated = await tauriApi.refreshAllProjects();
       set({ projects: updated, isRefreshingAll: false });
-      toast.success(`Refreshed ${updated.length} repositories`);
-    } catch (e: any) {
-      toast.error(`Refresh failed: ${e}`);
+      if (!silent) {
+        toast.success(`Refreshed ${updated.length} repositories`);
+      }
+    } catch (e: unknown) {
+      if (!silent) {
+        toast.error(`Refresh failed: ${String(e)}`);
+      }
       set({ isRefreshingAll: false });
     }
   },
 
-  refreshSingleProject: async (projectId: string) => {
+  refreshSingleProject: async (projectId: string, silent = false) => {
     try {
       const updated = await tauriApi.refreshProjectStatus(projectId);
       set((state) => ({
         projects: state.projects.map((p) => (p.id === projectId ? updated : p)),
       }));
-      toast.success('Status updated');
-    } catch (e: any) {
-      toast.error(`Status check failed: ${e}`);
+      if (!silent) {
+        toast.success('Status updated');
+      }
+    } catch (e: unknown) {
+      if (!silent) {
+        toast.error(`Status check failed: ${String(e)}`);
+      }
     }
+  },
+
+  refreshSingleProjectByPath: async (localPath: string) => {
+    const match = get().projects.find((p) => p.localPath === localPath);
+    if (!match) return;
+    await get().refreshSingleProject(match.id, true);
   },
 
   selectedProjectIds: new Set<string>(),
@@ -220,8 +255,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         projects: state.projects.map((p) => (p.id === projectId ? { ...p, labels } : p)),
       }));
       toast.success('Labels updated');
-    } catch (e: any) {
-      toast.error(`Failed to update labels: ${e}`);
+    } catch (e: unknown) {
+      toast.error(`Failed to update labels: ${String(e)}`);
     }
   },
 
@@ -231,8 +266,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       set((state) => ({
         projects: state.projects.map((p) => (p.id === projectId ? { ...p, favorite: fav } : p)),
       }));
-    } catch (e: any) {
-      toast.error(`Toggle favorite failed: ${e}`);
+    } catch (e: unknown) {
+      toast.error(`Toggle favorite failed: ${String(e)}`);
     }
   },
 
@@ -242,8 +277,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       set((state) => ({
         projects: state.projects.map((p) => (p.id === projectId ? { ...p, archived: arch } : p)),
       }));
-    } catch (e: any) {
-      toast.error(`Toggle archive failed: ${e}`);
+      toast.success(arch ? 'Project archived' : 'Project unarchived');
+    } catch (e: unknown) {
+      toast.error(`Toggle archive failed: ${String(e)}`);
     }
   },
 
@@ -253,10 +289,11 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       set((state) => ({
         projects: state.projects.filter((p) => p.id !== projectId),
         tabs: state.tabs.filter((t) => t.id !== projectId),
+        activeTabId: state.activeTabId === projectId ? 'home' : state.activeTabId,
       }));
       toast.success('Project removed');
-    } catch (e: any) {
-      toast.error(`Failed to remove project: ${e}`);
+    } catch (e: unknown) {
+      toast.error(`Failed to remove project: ${String(e)}`);
     }
   },
 
@@ -281,7 +318,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
           success: res.success,
           message: res.success ? 'Fetch successful' : res.stderr || 'Fetch failed',
         });
-      } catch (err: any) {
+      } catch (err: unknown) {
         results.push({
           projectId: p.id,
           name: p.name,
@@ -292,8 +329,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     }
 
     set({ bulkRunning: false, bulkResults: results });
-    // Re-check statuses
-    void get().refreshAllProjects();
+    void get().refreshAllProjects(true);
   },
 
   runBulkPull: async () => {
@@ -305,7 +341,6 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     const results: BulkResultItem[] = [];
 
     for (const p of targets) {
-      // Safety preflight: only pull if clean uncommitted
       if ((p.gitStatus?.uncommittedFiles ?? 0) > 0) {
         results.push({
           projectId: p.id,
@@ -323,7 +358,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
           success: res.success,
           message: res.success ? 'Pull successful' : res.stderr || 'Pull failed',
         });
-      } catch (err: any) {
+      } catch (err: unknown) {
         results.push({
           projectId: p.id,
           name: p.name,
@@ -334,7 +369,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     }
 
     set({ bulkRunning: false, bulkResults: results });
-    void get().refreshAllProjects();
+    void get().refreshAllProjects(true);
   },
 
   runBulkPush: async () => {
@@ -346,6 +381,16 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     const results: BulkResultItem[] = [];
 
     for (const p of targets) {
+      // Safety rule per PLAN.md: only push committed repos with clean working tree
+      if ((p.gitStatus?.uncommittedFiles ?? 0) > 0) {
+        results.push({
+          projectId: p.id,
+          name: p.name,
+          success: false,
+          message: 'Skipped: Working tree has uncommitted changes',
+        });
+        continue;
+      }
       if ((p.gitStatus?.unpushedCommits ?? 0) === 0) {
         results.push({
           projectId: p.id,
@@ -363,7 +408,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
           success: res.success,
           message: res.success ? 'Push successful' : res.stderr || 'Push failed',
         });
-      } catch (err: any) {
+      } catch (err: unknown) {
         results.push({
           projectId: p.id,
           name: p.name,
@@ -374,18 +419,45 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     }
 
     set({ bulkRunning: false, bulkResults: results });
-    void get().refreshAllProjects();
+    void get().refreshAllProjects(true);
+  },
+
+  settings: {
+    refreshInterval: 60,
+    scanDirectories: [],
+    defaultTerminal: 'default',
+    theme: 'system',
+  },
+
+  loadSettings: async () => {
+    try {
+      const settings = await tauriApi.getSettings();
+      const isDark = applyThemeMode(settings.theme);
+      set({ settings, isDark });
+    } catch {
+      // keep defaults
+    }
+  },
+
+  saveSettings: async (settings: AppSettings) => {
+    try {
+      await tauriApi.saveSettings(settings);
+      const isDark = applyThemeMode(settings.theme);
+      set({ settings, isDark });
+      toast.success('Settings saved');
+    } catch (e: unknown) {
+      toast.error(`Failed to save settings: ${String(e)}`);
+    }
   },
 
   isDark: document.documentElement.classList.contains('dark'),
   toggleTheme: () => {
     const current = document.documentElement.classList.contains('dark');
-    if (current) {
-      document.documentElement.classList.remove('dark');
-      set({ isDark: false });
-    } else {
-      document.documentElement.classList.add('dark');
-      set({ isDark: true });
-    }
+    const nextDark = !current;
+    document.documentElement.classList.toggle('dark', nextDark);
+    const nextTheme = nextDark ? 'dark' : 'light';
+    const nextSettings = { ...get().settings, theme: nextTheme as 'light' | 'dark' };
+    set({ isDark: nextDark, settings: nextSettings });
+    void tauriApi.saveSettings(nextSettings).catch(() => undefined);
   },
 }));

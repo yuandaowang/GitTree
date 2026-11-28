@@ -1,12 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useRepoStore } from '../../stores/useRepoStore';
 import { DiffViewer } from './DiffViewer';
-import {
-  Plus,
-  Minus,
-  RotateCcw,
-  GitCommit,
-} from 'lucide-react';
+import { Plus, Minus, RotateCcw, GitCommit, EyeOff, CheckSquare } from 'lucide-react';
 import type { FileChange } from '../../types';
 
 export function FileStatusView() {
@@ -16,8 +11,10 @@ export function FileStatusView() {
     selectedFileStaged,
     selectFile,
     stageFile,
+    stageFiles,
     unstageFile,
     discardFile,
+    ignoreFile,
     stageAll,
     unstageAll,
     commitSummary,
@@ -32,8 +29,28 @@ export function FileStatusView() {
     isCommitting,
   } = useRepoStore();
 
+  const [checkedPaths, setCheckedPaths] = useState<Set<string>>(new Set());
+
   const stagedFiles = files.filter((f) => f.isStaged);
   const unstagedFiles = files.filter((f) => !f.isStaged);
+
+  const toggleChecked = (path: string) => {
+    setCheckedPaths((prev) => {
+      const next = new Set(prev);
+      if (next.has(path)) next.delete(path);
+      else next.add(path);
+      return next;
+    });
+  };
+
+  const handleBatchStage = async () => {
+    const targets = unstagedFiles
+      .filter((f) => checkedPaths.has(f.path))
+      .map((f) => f.path);
+    if (targets.length === 0) return;
+    await stageFiles(targets);
+    setCheckedPaths(new Set());
+  };
 
   const handleKeyDownCommit = (e: React.KeyboardEvent) => {
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
@@ -49,10 +66,17 @@ export function FileStatusView() {
     }
   };
 
+  const handleIgnore = (e: React.MouseEvent, path: string) => {
+    e.stopPropagation();
+    if (window.confirm(`Add "${path}" to .gitignore?`)) {
+      void ignoreFile(path);
+    }
+  };
+
   return (
     <div className="flex-1 flex overflow-hidden">
       {/* Left Column: Staged and Unstaged file lists */}
-      <div className="w-80 border-r border-gray-200 dark:border-gray-800 flex flex-col bg-white dark:bg-gray-900 select-none">
+      <div className="w-80 border-r border-gray-200 dark:border-gray-800 flex flex-col bg-white dark:bg-gray-900 select-none shrink-0">
         {/* Upper Half: Staged Changes */}
         <div className="flex-1 flex flex-col border-b border-gray-200 dark:border-gray-800 min-h-0">
           <div className="h-8 px-3 bg-gray-50 dark:bg-gray-800/80 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between text-xs font-semibold text-gray-700 dark:text-gray-300">
@@ -100,15 +124,27 @@ export function FileStatusView() {
                 {unstagedFiles.length}
               </span>
             </div>
-            {unstagedFiles.length > 0 && (
-              <button
-                type="button"
-                onClick={() => void stageAll()}
-                className="text-[11px] text-teal-600 hover:text-teal-700 dark:text-teal-400 font-medium"
-              >
-                Stage All
-              </button>
-            )}
+            <div className="flex items-center gap-2">
+              {checkedPaths.size > 0 && (
+                <button
+                  type="button"
+                  onClick={() => void handleBatchStage()}
+                  className="text-[11px] text-blue-600 hover:text-blue-700 dark:text-blue-400 font-medium inline-flex items-center gap-0.5"
+                >
+                  <CheckSquare className="w-3 h-3" />
+                  <span>Stage ({checkedPaths.size})</span>
+                </button>
+              )}
+              {unstagedFiles.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => void stageAll()}
+                  className="text-[11px] text-teal-600 hover:text-teal-700 dark:text-teal-400 font-medium"
+                >
+                  Stage All
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="flex-1 overflow-y-auto p-1.5 space-y-0.5">
@@ -120,9 +156,12 @@ export function FileStatusView() {
                   key={`unstaged-${file.path}`}
                   file={file}
                   isSelected={selectedFilePath === file.path && !selectedFileStaged}
+                  checked={checkedPaths.has(file.path)}
+                  onToggleCheck={() => toggleChecked(file.path)}
                   onClick={() => void selectFile(file.path, false)}
                   onAction={() => void stageFile(file.path)}
                   onDiscard={(e) => handleDiscard(e, file.path)}
+                  onIgnore={(e) => handleIgnore(e, file.path)}
                   actionType="stage"
                 />
               ))
@@ -196,20 +235,28 @@ export function FileStatusView() {
 function FileRow({
   file,
   isSelected,
+  checked,
+  onToggleCheck,
   onClick,
   onAction,
   onDiscard,
+  onIgnore,
   actionType,
 }: {
   file: FileChange;
   isSelected: boolean;
+  checked?: boolean;
+  onToggleCheck?: () => void;
   onClick: () => void;
   onAction: () => void;
   onDiscard?: (e: React.MouseEvent) => void;
+  onIgnore?: (e: React.MouseEvent) => void;
   actionType: 'stage' | 'unstage';
 }) {
   const statusColor =
-    file.status === 'added'
+    file.status === 'conflicted'
+      ? 'text-rose-600 dark:text-rose-400 font-extrabold'
+      : file.status === 'added'
       ? 'text-emerald-600 dark:text-emerald-400 font-bold'
       : file.status === 'deleted'
       ? 'text-rose-600 dark:text-rose-400 font-bold'
@@ -218,7 +265,9 @@ function FileRow({
       : 'text-amber-600 dark:text-amber-400 font-bold';
 
   const statusBadge =
-    file.status === 'added'
+    file.status === 'conflicted'
+      ? '!'
+      : file.status === 'added'
       ? 'A'
       : file.status === 'deleted'
       ? 'D'
@@ -237,14 +286,35 @@ function FileRow({
           : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800'
       }`}
     >
-      <div className="flex items-center gap-2 truncate flex-1 min-w-0">
-        <span className={`w-3.5 text-center font-mono text-[10px] ${statusColor}`}>
+      <div className="flex items-center gap-1.5 truncate flex-1 min-w-0">
+        {onToggleCheck && (
+          <input
+            type="checkbox"
+            checked={Boolean(checked)}
+            onChange={onToggleCheck}
+            onClick={(e) => e.stopPropagation()}
+            className="w-3 h-3 rounded border-gray-300 text-teal-600 shrink-0"
+          />
+        )}
+        <span className={`w-3.5 text-center font-mono text-[10px] shrink-0 ${statusColor}`}>
           {statusBadge}
         </span>
-        <span className="truncate text-[11px]">{file.path}</span>
+        <span className="truncate text-[11px]" title={file.path}>
+          {file.path}
+        </span>
       </div>
 
-      <div className="flex items-center gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+      <div className="flex items-center gap-0.5 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+        {onIgnore && (
+          <button
+            type="button"
+            onClick={onIgnore}
+            className="p-0.5 hover:text-gray-900 dark:hover:text-white rounded"
+            title="Add to .gitignore"
+          >
+            <EyeOff className="w-3 h-3" />
+          </button>
+        )}
         {onDiscard && (
           <button
             type="button"

@@ -24,10 +24,18 @@ pub struct BitGitImporter;
 impl BitGitImporter {
     pub fn locate_bitgit_cache() -> Option<PathBuf> {
         let candidates = vec![
+            dirs::config_dir().map(|p| p.join("BitGit").join("projects.json")),
+            dirs::data_dir().map(|p| p.join("BitGit").join("projects.json")),
             dirs::data_dir().map(|p| p.join("bitgit").join("projects.json")),
             dirs::config_dir().map(|p| p.join("bitgit").join("projects.json")),
             dirs::data_dir().map(|p| p.join("com.bitgit.app").join("projects.json")),
             // macOS standard application support
+            dirs::home_dir().map(|p| {
+                p.join("Library")
+                    .join("Application Support")
+                    .join("BitGit")
+                    .join("projects.json")
+            }),
             dirs::home_dir().map(|p| {
                 p.join("Library")
                     .join("Application Support")

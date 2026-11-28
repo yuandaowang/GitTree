@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import type { Project } from '../../types';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
-import { labelColorClass } from '../../lib/labels';
+import { labelCatalog, labelColorClass } from '../../lib/labels';
 import { tauriApi } from '../../lib/tauri';
 import toast from 'react-hot-toast';
 import {
@@ -17,18 +17,35 @@ import {
   Plus,
   X,
   Folder,
+  MoreHorizontal,
+  FolderOpen,
+  Archive,
+  Copy,
+  Clock,
 } from 'lucide-react';
 
 interface ProjectCardProps {
   project: Project;
 }
 
+function formatRelativeTime(iso: string | null): string {
+  if (!iso) return 'No commits yet';
+  const diffSec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+  if (diffSec < 60) return 'just now';
+  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
+  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
+  return `${Math.floor(diffSec / 86400)}d ago`;
+}
+
 export function ProjectCard({ project }: ProjectCardProps) {
   const {
+    projects,
+    density,
     openRepoTab,
     selectedProjectIds,
     toggleSelectProject,
     toggleFavorite,
+    toggleArchive,
     deleteProject,
     refreshSingleProject,
     setProjectLabels,
@@ -37,6 +54,19 @@ export function ProjectCard({ project }: ProjectCardProps) {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isAddingLabel, setIsAddingLabel] = useState(false);
   const [newLabelInput, setNewLabelInput] = useState('');
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [menuOpen]);
 
   const isSelected = selectedProjectIds.has(project.id);
   const isFavorite = project.favorite;
@@ -47,7 +77,17 @@ export function ProjectCard({ project }: ProjectCardProps) {
   const ahead = git?.unpushedCommits ?? 0;
   const behind = git?.behindCommits ?? 0;
   const uncommitted = git?.uncommittedFiles ?? 0;
-  const hasRemote = git?.hasRemote && git?.upstream;
+  const hasRemote = Boolean(git?.hasRemote && git?.upstream);
+
+  const catalogSuggestions = labelCatalog(projects)
+    .map((c) => c.name)
+    .filter(
+      (name) =>
+        !(project.labels || []).some((existing) => existing.toLowerCase() === name.toLowerCase()) &&
+        (!newLabelInput.trim() ||
+          name.toLowerCase().includes(newLabelInput.trim().toLowerCase()))
+    )
+    .slice(0, 6);
 
   const handleRefresh = async (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -66,7 +106,11 @@ export function ProjectCard({ project }: ProjectCardProps) {
 
   const handleDelete = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (window.confirm(`Remove repository "${project.name}" from GitTree? (Local files will NOT be deleted)`)) {
+    if (
+      window.confirm(
+        `Remove repository "${project.name}" from GitTree? (Local files will NOT be deleted)`
+      )
+    ) {
       void deleteProject(project.id);
     }
   };
@@ -74,7 +118,15 @@ export function ProjectCard({ project }: ProjectCardProps) {
   const handleOpenTerminal = (e: React.MouseEvent) => {
     e.stopPropagation();
     tauriApi.openInTerminal(project.localPath).catch((err) => {
-      toast.error(`Could not open terminal: ${err}`);
+      toast.error(`Could not open terminal: ${String(err)}`);
+    });
+  };
+
+  const handleOpenRemote = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!project.remoteUrl) return;
+    tauriApi.openExternalUrl(project.remoteUrl).catch((err) => {
+      toast.error(`Could not open remote URL: ${String(err)}`);
     });
   };
 
@@ -84,10 +136,8 @@ export function ProjectCard({ project }: ProjectCardProps) {
     void setProjectLabels(project.id, updated);
   };
 
-  const handleAddLabelSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const trimmed = newLabelInput.trim();
+  const commitNewLabel = (value: string) => {
+    const trimmed = value.trim();
     if (!trimmed) {
       setIsAddingLabel(false);
       return;
@@ -103,7 +153,12 @@ export function ProjectCard({ project }: ProjectCardProps) {
     setNewLabelInput('');
   };
 
-  // Border styling: error shows a red bar on the left (matching the ProtoX card in BitGit screenshot)
+  const handleAddLabelSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    commitNewLabel(newLabelInput);
+  };
+
   const borderHighlight = isError
     ? 'border-l-4 border-l-rose-500 border-gray-200 dark:border-gray-800'
     : isSelected
@@ -113,12 +168,13 @@ export function ProjectCard({ project }: ProjectCardProps) {
   return (
     <div
       onDoubleClick={() => openRepoTab(project)}
-      className={`bg-white dark:bg-gray-900 rounded-xl border p-3.5 shadow-2xs hover:shadow-sm transition-all select-none cursor-pointer flex flex-col justify-between gap-2.5 ${borderHighlight}`}
+      className={`bg-white dark:bg-gray-900 rounded-xl border p-3.5 shadow-2xs hover:shadow-sm transition-all select-none cursor-pointer flex flex-col justify-between gap-2.5 ${borderHighlight} ${
+        project.archived ? 'opacity-65' : ''
+      }`}
     >
       {/* Top Header Row */}
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-start gap-2 min-w-0">
-          {/* Checkbox */}
           <input
             type="checkbox"
             checked={isSelected}
@@ -127,7 +183,6 @@ export function ProjectCard({ project }: ProjectCardProps) {
             className="mt-1 w-3.5 h-3.5 rounded border-gray-300 text-teal-600 focus:ring-teal-500 cursor-pointer"
           />
 
-          {/* Status Indicator Icon (if warning/error) */}
           {isError && (
             <span title="Error checking repository">
               <AlertCircle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
@@ -135,18 +190,29 @@ export function ProjectCard({ project }: ProjectCardProps) {
           )}
 
           <div className="min-w-0">
-            {/* Project Name */}
             <h3 className="font-bold text-sm text-gray-900 dark:text-gray-100 truncate flex items-center gap-1.5">
               <span>{project.name}</span>
+              {project.archived && (
+                <span className="text-[9px] px-1.5 py-0.2 rounded bg-orange-100 dark:bg-orange-950 text-orange-700 dark:text-orange-300 font-semibold">
+                  Archived
+                </span>
+              )}
             </h3>
 
-            {/* Remote URL / Local Only */}
             <div className="text-[11px] text-gray-500 dark:text-gray-400 truncate flex items-center gap-1 mt-0.5">
               {project.remoteUrl ? (
-                <span className="truncate hover:text-teal-600 dark:hover:text-teal-400 flex items-center gap-0.5">
-                  <span className="truncate">{project.remoteUrl.replace(/^https?:\/\//, '').replace(/^git@/, '')}</span>
+                <button
+                  type="button"
+                  onClick={handleOpenRemote}
+                  onDoubleClick={(e) => e.stopPropagation()}
+                  className="truncate hover:text-teal-600 dark:hover:text-teal-400 flex items-center gap-0.5 text-left"
+                  title="Open repository in browser"
+                >
+                  <span className="truncate">
+                    {project.remoteUrl.replace(/^https?:\/\//, '').replace(/^git@/, '')}
+                  </span>
                   <ExternalLink className="w-2.5 h-2.5 shrink-0 opacity-60" />
-                </span>
+                </button>
               ) : (
                 <span className="font-medium text-gray-400">Local Only</span>
               )}
@@ -155,7 +221,7 @@ export function ProjectCard({ project }: ProjectCardProps) {
         </div>
 
         {/* Action Buttons Top Right */}
-        <div className="flex items-center gap-1 shrink-0 text-gray-400">
+        <div className="flex items-center gap-0.5 shrink-0 text-gray-400 relative" ref={menuRef}>
           <button
             type="button"
             onClick={handleToggleFavorite}
@@ -177,17 +243,83 @@ export function ProjectCard({ project }: ProjectCardProps) {
 
           <button
             type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setMenuOpen(!menuOpen);
+            }}
+            className="p-1 hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
+            title="More actions"
+          >
+            <MoreHorizontal className="w-3.5 h-3.5" />
+          </button>
+
+          <button
+            type="button"
             onClick={handleDelete}
             className="p-1 hover:text-rose-600 transition-colors"
             title="Remove from project list"
           >
             <Trash2 className="w-3.5 h-3.5" />
           </button>
+
+          {menuOpen && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              onDoubleClick={(e) => e.stopPropagation()}
+              className="absolute right-0 top-7 w-44 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-xl py-1 z-30 text-xs text-gray-700 dark:text-gray-200"
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  openRepoTab(project);
+                }}
+                className="w-full px-3 py-1.5 text-left hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center gap-2"
+              >
+                <Folder className="w-3.5 h-3.5 text-teal-600" />
+                <span>Open Workspace Tab</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  void tauriApi.openInFinder(project.localPath);
+                }}
+                className="w-full px-3 py-1.5 text-left hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center gap-2"
+              >
+                <FolderOpen className="w-3.5 h-3.5 text-gray-400" />
+                <span>Open in Finder</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  void navigator.clipboard?.writeText(project.localPath);
+                  toast.success('Path copied');
+                }}
+                className="w-full px-3 py-1.5 text-left hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center gap-2"
+              >
+                <Copy className="w-3.5 h-3.5 text-gray-400" />
+                <span>Copy Local Path</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  void toggleArchive(project.id);
+                }}
+                className="w-full px-3 py-1.5 text-left hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center gap-2"
+              >
+                <Archive className="w-3.5 h-3.5 text-amber-500" />
+                <span>{project.archived ? 'Unarchive Project' : 'Archive Project'}</span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
       {/* Labels Row */}
-      <div className="flex flex-wrap items-center gap-1.5 min-h-[22px]">
+      <div className="flex flex-wrap items-center gap-1.5 min-h-[22px] relative">
         {(project.labels || []).map((label) => (
           <span
             key={label}
@@ -207,17 +339,36 @@ export function ProjectCard({ project }: ProjectCardProps) {
         ))}
 
         {isAddingLabel ? (
-          <form onSubmit={handleAddLabelSubmit} onClick={(e) => e.stopPropagation()} className="inline-flex">
-            <input
-              type="text"
-              autoFocus
-              value={newLabelInput}
-              onChange={(e) => setNewLabelInput(e.target.value)}
-              onBlur={() => setIsAddingLabel(false)}
-              placeholder="Tag name..."
-              className="h-5 px-1.5 text-[11px] bg-white dark:bg-gray-800 border border-teal-500 rounded text-gray-900 dark:text-gray-100 outline-none w-20"
-            />
-          </form>
+          <div className="relative inline-flex" onClick={(e) => e.stopPropagation()}>
+            <form onSubmit={handleAddLabelSubmit}>
+              <input
+                type="text"
+                autoFocus
+                value={newLabelInput}
+                onChange={(e) => setNewLabelInput(e.target.value)}
+                onBlur={() => setIsAddingLabel(false)}
+                placeholder="Label..."
+                className="h-5 px-1.5 text-[11px] bg-white dark:bg-gray-800 border border-teal-500 rounded text-gray-900 dark:text-gray-100 outline-none w-24"
+              />
+            </form>
+            {catalogSuggestions.length > 0 && (
+              <div className="absolute left-0 top-6 w-36 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md shadow-lg py-1 z-30">
+                {catalogSuggestions.map((sug) => (
+                  <button
+                    key={sug}
+                    type="button"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      commitNewLabel(sug);
+                    }}
+                    className="w-full px-2 py-1 text-left text-[11px] hover:bg-teal-50 dark:hover:bg-teal-950/60 flex items-center justify-between"
+                  >
+                    <span className="truncate">{sug}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         ) : (
           <button
             type="button"
@@ -233,6 +384,22 @@ export function ProjectCard({ project }: ProjectCardProps) {
         )}
       </div>
 
+      {/* Detail Density Extra Metadata */}
+      {density === 'detail' && (
+        <div className="text-[11px] text-gray-500 dark:text-gray-400 space-y-1 bg-gray-50/70 dark:bg-gray-800/40 rounded-lg px-2.5 py-1.5">
+          {project.description && (
+            <p className="line-clamp-2 text-gray-700 dark:text-gray-300">{project.description}</p>
+          )}
+          <div className="flex items-center justify-between text-[10px] text-gray-400">
+            <span className="inline-flex items-center gap-1">
+              <Clock className="w-3 h-3" />
+              <span>{formatRelativeTime(project.lastActivity)}</span>
+            </span>
+            <span className="uppercase font-mono">{project.remoteHost}</span>
+          </div>
+        </div>
+      )}
+
       {/* Local Path */}
       <div
         className="text-[11px] font-mono text-gray-500 dark:text-gray-400 truncate flex items-center gap-1"
@@ -245,12 +412,10 @@ export function ProjectCard({ project }: ProjectCardProps) {
       {/* Bottom Compact Git Status Row */}
       <div className="flex items-center justify-between pt-2 border-t border-gray-100 dark:border-gray-800/80 text-xs">
         <div className="flex items-center gap-2.5 min-w-0">
-          {/* Current Branch */}
           <span className="font-mono font-bold text-gray-900 dark:text-gray-100 truncate text-[11px] max-w-[140px]">
             {currentBranch}
           </span>
 
-          {/* Sync status counters */}
           {hasRemote ? (
             <div className="flex items-center gap-1.5 text-gray-500 dark:text-gray-400 text-[11px]">
               <span
@@ -277,10 +442,11 @@ export function ProjectCard({ project }: ProjectCardProps) {
             <span className="text-[10px] text-gray-400 font-medium">未连接</span>
           )}
 
-          {/* Uncommitted changes count */}
           <span
             className={`inline-flex items-center gap-0.5 text-[11px] font-mono ${
-              uncommitted > 0 ? 'text-rose-600 dark:text-rose-400 font-bold' : 'text-gray-500 dark:text-gray-400'
+              uncommitted > 0
+                ? 'text-rose-600 dark:text-rose-400 font-bold'
+                : 'text-gray-500 dark:text-gray-400'
             }`}
             title={`${uncommitted} uncommitted changes`}
           >
@@ -289,7 +455,6 @@ export function ProjectCard({ project }: ProjectCardProps) {
           </span>
         </div>
 
-        {/* Right Terminal Launcher Button */}
         <button
           type="button"
           onClick={handleOpenTerminal}

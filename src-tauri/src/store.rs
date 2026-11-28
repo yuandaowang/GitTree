@@ -186,7 +186,7 @@ mod tests {
             description: None,
         };
 
-        store.save_projects(&[p1.clone()]).expect("save");
+        store.save_projects(std::slice::from_ref(&p1)).expect("save");
         let loaded = store.load_projects();
         assert_eq!(loaded.len(), 1);
         assert_eq!(loaded[0].id, "repo1");

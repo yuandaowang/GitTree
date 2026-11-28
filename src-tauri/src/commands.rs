@@ -1,23 +1,38 @@
 use crate::git::{graph::GraphNode, GitCli, GitGraph, GitPool, GitReader};
 use crate::importer::BitGitImporter;
 use crate::models::{
-    normalize_labels, AppSettings, BranchInfo, CommitInfo, DiffFile, FileChange, GitExecResult,
-    Project, StashInfo, TagInfo,
+    normalize_labels, AppSettings, BranchInfo, CommitFileChange, CommitInfo, DiffFile, FileChange,
+    GitExecResult, Project, ProjectStatus, RemoteHost, StashInfo, TagInfo,
 };
 use crate::scanner::RepositoryScanner;
 use crate::store::ProjectStore;
-use std::path::PathBuf;
+use crate::watcher::RepoWatcher;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use tauri::State;
+use tauri::{AppHandle, State};
+use tauri_plugin_dialog::DialogExt;
 
 pub struct AppState {
     pub store: Arc<ProjectStore>,
     pub git_pool: Arc<GitPool>,
+    pub watcher: Arc<RepoWatcher>,
+}
+
+fn fnv1a_hash(bytes: &[u8]) -> u64 {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for &b in bytes {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    h
 }
 
 #[tauri::command]
 pub async fn list_projects(state: State<'_, AppState>) -> Result<Vec<Project>, String> {
-    Ok(state.store.load_projects())
+    let projects = state.store.load_projects();
+    let paths: Vec<PathBuf> = projects.iter().map(|p| PathBuf::from(&p.local_path)).collect();
+    state.watcher.sync_paths(paths);
+    Ok(projects)
 }
 
 #[tauri::command]
@@ -25,7 +40,15 @@ pub async fn upsert_project(state: State<'_, AppState>, project: Project) -> Res
     state
         .store
         .upsert_project(project)
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    let paths: Vec<PathBuf> = state
+        .store
+        .load_projects()
+        .into_iter()
+        .map(|p| PathBuf::from(&p.local_path))
+        .collect();
+    state.watcher.sync_paths(paths);
+    Ok(())
 }
 
 #[tauri::command]
@@ -33,7 +56,15 @@ pub async fn delete_project(state: State<'_, AppState>, project_id: String) -> R
     state
         .store
         .delete_project(&project_id)
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    let paths: Vec<PathBuf> = state
+        .store
+        .load_projects()
+        .into_iter()
+        .map(|p| PathBuf::from(&p.local_path))
+        .collect();
+    state.watcher.sync_paths(paths);
+    Ok(())
 }
 
 #[tauri::command]
@@ -69,10 +100,7 @@ pub async fn toggle_archive(state: State<'_, AppState>, project_id: String) -> R
 }
 
 #[tauri::command]
-pub async fn scan_directory(
-    path: String,
-    max_depth: usize,
-) -> Result<Vec<Project>, String> {
+pub async fn scan_directory(path: String, max_depth: usize) -> Result<Vec<Project>, String> {
     let p = PathBuf::from(path);
     let scanner = RepositoryScanner::new(max_depth);
     tokio::task::spawn_blocking(move || scanner.scan_path(&p))
@@ -86,10 +114,77 @@ pub async fn import_bitgit_projects(state: State<'_, AppState>) -> Result<Vec<Pr
         .ok_or_else(|| "Could not locate BitGit cache on this system".to_string())?;
 
     let imported = BitGitImporter::import_from_file(&cache_path).map_err(|e| e.to_string())?;
-    for p in &imported {
+    let refreshed = state.git_pool.refresh_batch(imported).await;
+    for p in &refreshed {
         let _ = state.store.upsert_project(p.clone());
     }
-    Ok(imported)
+    let paths: Vec<PathBuf> = state
+        .store
+        .load_projects()
+        .into_iter()
+        .map(|p| PathBuf::from(&p.local_path))
+        .collect();
+    state.watcher.sync_paths(paths);
+    Ok(refreshed)
+}
+
+#[tauri::command]
+pub async fn git_clone(
+    state: State<'_, AppState>,
+    url: String,
+    target_dir: String,
+) -> Result<Project, String> {
+    let target = PathBuf::from(&target_dir);
+    let url_clone = url.clone();
+    let target_clone = target.clone();
+    let exec = tokio::task::spawn_blocking(move || GitCli::clone_repo(&url_clone, &target_clone))
+        .await
+        .map_err(|e| e.to_string())?;
+
+    if !exec.success {
+        return Err(if exec.stderr.is_empty() {
+            "Clone failed".to_string()
+        } else {
+            exec.stderr
+        });
+    }
+
+    let name = target
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("cloned-repo")
+        .to_string();
+
+    let project = Project {
+        id: format!("{:x}", fnv1a_hash(target.to_string_lossy().as_bytes())),
+        name,
+        local_path: target.to_string_lossy().to_string(),
+        remote_url: Some(url.clone()),
+        remote_host: RemoteHost::from_url(Some(&url)),
+        project_status: ProjectStatus::Ready,
+        git_status: None,
+        created_at: chrono::Utc::now().to_rfc3339(),
+        last_synced: None,
+        last_activity: None,
+        favorite: false,
+        archived: false,
+        labels: Vec::new(),
+        description: None,
+    };
+
+    let updated = state.git_pool.refresh_project(project).await;
+    state
+        .store
+        .upsert_project(updated.clone())
+        .map_err(|e| e.to_string())?;
+    let paths: Vec<PathBuf> = state
+        .store
+        .load_projects()
+        .into_iter()
+        .map(|p| PathBuf::from(&p.local_path))
+        .collect();
+    state.watcher.sync_paths(paths);
+    Ok(updated)
 }
 
 #[tauri::command]
@@ -147,6 +242,20 @@ pub async fn get_stashes(repo_path: String) -> Result<Vec<StashInfo>, String> {
 }
 
 #[tauri::command]
+pub async fn get_stash_diff(
+    repo_path: String,
+    index: usize,
+    allow_large: Option<bool>,
+) -> Result<DiffFile, String> {
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || {
+        GitReader::get_stash_diff(&path, index, allow_large.unwrap_or(false))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 pub async fn get_commits(
     repo_path: String,
     limit: usize,
@@ -156,6 +265,32 @@ pub async fn get_commits(
     tokio::task::spawn_blocking(move || GitReader::get_commits(&path, limit, skip))
         .await
         .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn get_commit_files(
+    repo_path: String,
+    commit_id: String,
+) -> Result<Vec<CommitFileChange>, String> {
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || GitReader::get_commit_files(&path, &commit_id))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn get_commit_file_diff(
+    repo_path: String,
+    commit_id: String,
+    file_path: String,
+    allow_large: Option<bool>,
+) -> Result<DiffFile, String> {
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || {
+        GitReader::get_commit_file_diff(&path, &commit_id, &file_path, allow_large.unwrap_or(false))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -171,11 +306,14 @@ pub async fn get_file_diff(
     repo_path: String,
     file_path: String,
     staged: bool,
+    allow_large: Option<bool>,
 ) -> Result<DiffFile, String> {
     let path = PathBuf::from(repo_path);
-    tokio::task::spawn_blocking(move || GitReader::get_file_diff(&path, &file_path, staged))
-        .await
-        .map_err(|e| e.to_string())?
+    tokio::task::spawn_blocking(move || {
+        GitReader::get_file_diff(&path, &file_path, staged, allow_large.unwrap_or(false))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -194,11 +332,9 @@ pub async fn git_pull(
     rebase: bool,
 ) -> Result<GitExecResult, String> {
     let path = PathBuf::from(repo_path);
-    tokio::task::spawn_blocking(move || {
-        GitCli::pull(&path, &remote, branch.as_deref(), rebase)
-    })
-    .await
-    .map_err(|e| e.to_string())
+    tokio::task::spawn_blocking(move || GitCli::pull(&path, &remote, branch.as_deref(), rebase))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -247,6 +383,17 @@ pub async fn git_discard_file(
 }
 
 #[tauri::command]
+pub async fn add_to_gitignore(
+    repo_path: String,
+    pattern: String,
+) -> Result<GitExecResult, String> {
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || GitCli::add_to_gitignore(&path, &pattern))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub async fn git_commit(
     repo_path: String,
     message: String,
@@ -271,17 +418,74 @@ pub async fn git_checkout(
 }
 
 #[tauri::command]
+pub async fn git_merge(
+    repo_path: String,
+    branch_name: String,
+    no_ff: bool,
+) -> Result<GitExecResult, String> {
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || GitCli::merge_branch(&path, &branch_name, no_ff))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn git_rename_branch(
+    repo_path: String,
+    old_name: String,
+    new_name: String,
+) -> Result<GitExecResult, String> {
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || GitCli::rename_branch(&path, &old_name, &new_name))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub async fn git_create_tag(
     repo_path: String,
     tag_name: String,
     message: Option<String>,
+    target_commit: Option<String>,
 ) -> Result<GitExecResult, String> {
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || {
-        GitCli::create_tag(&path, &tag_name, message.as_deref())
+        GitCli::create_tag(&path, &tag_name, message.as_deref(), target_commit.as_deref())
     })
     .await
     .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn git_push_tag(
+    repo_path: String,
+    remote: String,
+    tag_name: Option<String>,
+) -> Result<GitExecResult, String> {
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || GitCli::push_tag(&path, &remote, tag_name.as_deref()))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn git_delete_tag(repo_path: String, tag_name: String) -> Result<GitExecResult, String> {
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || GitCli::delete_tag(&path, &tag_name))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn git_delete_remote_tag(
+    repo_path: String,
+    remote: String,
+    tag_name: String,
+) -> Result<GitExecResult, String> {
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || GitCli::delete_remote_tag(&path, &remote, &tag_name))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -299,9 +503,25 @@ pub async fn git_stash(
 }
 
 #[tauri::command]
+pub async fn git_stash_apply(repo_path: String, index: usize) -> Result<GitExecResult, String> {
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || GitCli::stash_apply(&path, index))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub async fn git_stash_pop(repo_path: String, index: usize) -> Result<GitExecResult, String> {
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || GitCli::stash_pop(&path, index))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn git_stash_drop(repo_path: String, index: usize) -> Result<GitExecResult, String> {
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || GitCli::stash_drop(&path, index))
         .await
         .map_err(|e| e.to_string())
 }
@@ -323,14 +543,21 @@ pub async fn git_create_branch(
     repo_path: String,
     branch_name: String,
     checkout: bool,
+    start_point: Option<String>,
 ) -> Result<GitExecResult, String> {
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || {
-        if checkout {
-            GitCli::checkout(&path, &branch_name, true)
+        let mut args = if checkout {
+            vec!["checkout", "-b", &branch_name]
         } else {
-            GitCli::run_git(&path, &["branch", &branch_name], std::time::Duration::from_secs(10))
+            vec!["branch", &branch_name]
+        };
+        if let Some(ref sp) = start_point {
+            if !sp.trim().is_empty() {
+                args.push(sp.trim());
+            }
         }
+        GitCli::run_git(&path, &args, std::time::Duration::from_secs(10))
     })
     .await
     .map_err(|e| e.to_string())
@@ -349,22 +576,6 @@ pub async fn git_delete_branch(
 }
 
 #[tauri::command]
-pub async fn git_delete_tag(repo_path: String, tag_name: String) -> Result<GitExecResult, String> {
-    let path = PathBuf::from(repo_path);
-    tokio::task::spawn_blocking(move || GitCli::delete_tag(&path, &tag_name))
-        .await
-        .map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-pub async fn git_stash_drop(repo_path: String, index: usize) -> Result<GitExecResult, String> {
-    let path = PathBuf::from(repo_path);
-    tokio::task::spawn_blocking(move || GitCli::stash_drop(&path, index))
-        .await
-        .map_err(|e| e.to_string())
-}
-
-#[tauri::command]
 pub async fn get_settings(state: State<'_, AppState>) -> Result<AppSettings, String> {
     Ok(state.store.load_settings())
 }
@@ -378,18 +589,42 @@ pub async fn save_settings(
 }
 
 #[tauri::command]
-pub async fn open_in_terminal(path: String) -> Result<(), String> {
+pub async fn pick_directory(app: AppHandle) -> Result<Option<String>, String> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.dialog().file().pick_folder(move |folder| {
+        let res = folder.map(|f| f.to_string());
+        let _ = tx.send(res);
+    });
+    rx.await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn open_in_terminal(state: State<'_, AppState>, path: String) -> Result<(), String> {
+    if !Path::new(&path).exists() {
+        return Err(format!("Path does not exist: {path}"));
+    }
+    let settings = state.store.load_settings();
+    let app_pref = settings.default_terminal.as_str();
+
     #[cfg(target_os = "macos")]
     {
+        let app_name = match app_pref {
+            "iterm" => "iTerm",
+            "warp" => "Warp",
+            "ghostty" => "Ghostty",
+            "vscode" => "Visual Studio Code",
+            _ => "Terminal",
+        };
         std::process::Command::new("open")
             .arg("-a")
-            .arg("Terminal")
+            .arg(app_name)
             .arg(&path)
             .spawn()
             .map_err(|e| e.to_string())?;
     }
     #[cfg(target_os = "windows")]
     {
+        let _ = app_pref;
         std::process::Command::new("cmd")
             .args(["/C", "start", "cmd", "/K", "cd", "/D", &path])
             .spawn()
@@ -397,6 +632,7 @@ pub async fn open_in_terminal(path: String) -> Result<(), String> {
     }
     #[cfg(target_os = "linux")]
     {
+        let _ = app_pref;
         std::process::Command::new("x-terminal-emulator")
             .arg("--working-directory")
             .arg(&path)
@@ -407,6 +643,74 @@ pub async fn open_in_terminal(path: String) -> Result<(), String> {
                     .arg(&path)
                     .spawn()
             })
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn open_in_finder(path: String) -> Result<(), String> {
+    if !Path::new(&path).exists() {
+        return Err(format!("Path does not exist: {path}"));
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(&path)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("explorer")
+            .arg(&path)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(target_os = "linux")]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(&path)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn open_external_url(url: String) -> Result<(), String> {
+    let trimmed = url.trim();
+    let http_url = if trimmed.starts_with("https://") || trimmed.starts_with("http://") {
+        trimmed.trim_end_matches(".git").to_string()
+    } else if let Some(rest) = trimmed.strip_prefix("git@") {
+        if let Some((host, path)) = rest.split_once(':') {
+            format!("https://{host}/{}", path.trim_end_matches(".git"))
+        } else {
+            return Err("Unsupported remote URL format".to_string());
+        }
+    } else {
+        return Err("Only http/https or git@ remote URLs can be opened".to_string());
+    };
+
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(&http_url)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("cmd")
+            .args(["/C", "start", "", &http_url])
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(target_os = "linux")]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(&http_url)
+            .spawn()
             .map_err(|e| e.to_string())?;
     }
     Ok(())

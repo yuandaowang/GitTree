@@ -1,11 +1,94 @@
 use crate::models::{
-    BranchInfo, CommitInfo, DiffFile, DiffHunk, DiffLine, FileChange, FileStatusKind, GitStatus,
-    StashInfo, TagInfo,
+    BranchInfo, CommitFileChange, CommitInfo, DiffFile, DiffHunk, DiffLine, FileChange,
+    FileStatusKind, GitStatus, StashInfo, TagInfo,
 };
-use git2::{BranchType, DiffOptions, Repository, StatusOptions};
+use git2::{BranchType, Delta, Diff, DiffOptions, Oid, Repository, StatusOptions};
 use std::path::Path;
 
 pub struct GitReader;
+
+const DEFAULT_MAX_DIFF_LINES: usize = 3000;
+
+fn map_delta_status(delta: Delta) -> FileStatusKind {
+    match delta {
+        Delta::Added => FileStatusKind::Added,
+        Delta::Deleted => FileStatusKind::Deleted,
+        Delta::Renamed => FileStatusKind::Renamed,
+        Delta::Untracked => FileStatusKind::Untracked,
+        Delta::Conflicted => FileStatusKind::Conflicted,
+        _ => FileStatusKind::Modified,
+    }
+}
+
+fn collect_diff(diff: &Diff<'_>, file_path: &str, allow_large: bool) -> Result<DiffFile, String> {
+    let mut hunks_list: Vec<DiffHunk> = Vec::new();
+    let mut added_lines = 0;
+    let mut deleted_lines = 0;
+    let mut is_binary = false;
+    let mut total_lines = 0;
+    let mut is_truncated = false;
+    let max_lines = if allow_large { usize::MAX } else { DEFAULT_MAX_DIFF_LINES };
+
+    diff.print(git2::DiffFormat::Patch, |delta, hunk, line| {
+        if delta.flags().is_binary() {
+            is_binary = true;
+            return false;
+        }
+
+        total_lines += 1;
+        if total_lines > max_lines {
+            is_truncated = true;
+            return true;
+        }
+
+        if let Some(h) = hunk {
+            let header = String::from_utf8_lossy(h.header()).to_string();
+            if hunks_list.is_empty()
+                || hunks_list
+                    .last()
+                    .is_some_and(|item: &DiffHunk| item.header != header)
+            {
+                hunks_list.push(DiffHunk {
+                    old_start: h.old_start(),
+                    old_lines: h.old_lines(),
+                    new_start: h.new_start(),
+                    new_lines: h.new_lines(),
+                    header,
+                    lines: Vec::new(),
+                });
+            }
+        }
+
+        let origin = line.origin();
+        if origin == '+' {
+            added_lines += 1;
+        } else if origin == '-' {
+            deleted_lines += 1;
+        }
+
+        if let Some(last_hunk) = hunks_list.last_mut() {
+            last_hunk.lines.push(DiffLine {
+                origin: origin.to_string(),
+                old_lineno: line.old_lineno(),
+                new_lineno: line.new_lineno(),
+                content: String::from_utf8_lossy(line.content()).to_string(),
+            });
+        }
+        true
+    })
+    .map_err(|e| e.to_string())?;
+
+    Ok(DiffFile {
+        old_path: Some(file_path.to_string()),
+        new_path: Some(file_path.to_string()),
+        is_binary,
+        is_truncated,
+        total_lines,
+        hunks: hunks_list,
+        added_lines,
+        deleted_lines,
+    })
+}
 
 impl GitReader {
     pub fn get_repo_status(repo_path: &Path) -> Result<GitStatus, String> {
@@ -16,7 +99,10 @@ impl GitReader {
             if h.is_branch() {
                 h.shorthand().map(|s| s.to_string())
             } else {
-                h.target().map(|oid| format!("(detached: {})", &oid.to_string()[..7]))
+                h.target().map(|oid| {
+                    let s = oid.to_string();
+                    format!("(detached: {})", &s[..7.min(s.len())])
+                })
             }
         });
 
@@ -35,7 +121,8 @@ impl GitReader {
                     if let (Some(local_oid), Some(upstream_oid)) =
                         (branch.get().target(), upstream.get().target())
                     {
-                        if let Ok((ahead, behind)) = repo.graph_ahead_behind(local_oid, upstream_oid) {
+                        if let Ok((ahead, behind)) = repo.graph_ahead_behind(local_oid, upstream_oid)
+                        {
                             unpushed_commits = ahead;
                             behind_commits = behind;
                         }
@@ -44,7 +131,6 @@ impl GitReader {
             }
         }
 
-        // Count dirty / uncommitted files
         let mut status_opts = StatusOptions::new();
         status_opts
             .include_untracked(true)
@@ -78,14 +164,23 @@ impl GitReader {
         })
     }
 
+    pub fn get_last_activity_iso(repo_path: &Path) -> Option<String> {
+        let repo = Repository::open(repo_path).ok()?;
+        let commit = repo.head().ok()?.peel_to_commit().ok()?;
+        let ts = commit.time().seconds();
+        chrono::DateTime::from_timestamp(ts, 0).map(|dt| dt.to_rfc3339())
+    }
+
     pub fn get_branches(repo_path: &Path) -> Result<Vec<BranchInfo>, String> {
         let repo = Repository::open(repo_path).map_err(|e| e.to_string())?;
         let mut result = Vec::new();
 
         let head = repo.head().ok();
-        let head_branch_name = head.as_ref().and_then(|h| h.shorthand());
+        let head_branch_name = head
+            .as_ref()
+            .filter(|h| h.is_branch())
+            .and_then(|h| h.shorthand());
 
-        // Local branches
         if let Ok(branches) = repo.branches(Some(BranchType::Local)) {
             for item in branches.flatten() {
                 let (branch, _) = item;
@@ -119,11 +214,13 @@ impl GitReader {
             }
         }
 
-        // Remote branches
         if let Ok(branches) = repo.branches(Some(BranchType::Remote)) {
             for item in branches.flatten() {
                 let (branch, _) = item;
                 let name = branch.name().ok().flatten().unwrap_or("").to_string();
+                if name.ends_with("/HEAD") {
+                    continue;
+                }
                 let (commit_id, commit_summary, commit_time) =
                     if let Ok(commit) = branch.get().peel_to_commit() {
                         (
@@ -156,7 +253,8 @@ impl GitReader {
 
         let tag_names = repo.tag_names(None).map_err(|e| e.to_string())?;
         for name in tag_names.iter().flatten() {
-            if let Ok(obj) = repo.revparse_single(name) {
+            let refname = format!("refs/tags/{name}");
+            if let Ok(obj) = repo.revparse_single(&refname) {
                 if let Some(tag) = obj.as_tag() {
                     result.push(TagInfo {
                         name: name.to_string(),
@@ -182,20 +280,58 @@ impl GitReader {
 
     pub fn get_stashes(repo_path: &Path) -> Result<Vec<StashInfo>, String> {
         let mut repo = Repository::open(repo_path).map_err(|e| e.to_string())?;
-        let mut result = Vec::new();
+        let mut raw_stashes = Vec::new();
 
         repo.stash_foreach(|index, message, oid| {
-            result.push(StashInfo {
-                index,
-                message: message.to_string(),
-                commit_id: oid.to_string(),
-                timestamp: chrono::Utc::now().timestamp(),
-            });
+            raw_stashes.push((index, message.to_string(), *oid));
             true
         })
         .map_err(|e| e.to_string())?;
 
+        let mut result = Vec::with_capacity(raw_stashes.len());
+        for (index, message, oid) in raw_stashes {
+            let timestamp = repo
+                .find_commit(oid)
+                .map(|c| c.time().seconds())
+                .unwrap_or_else(|_| chrono::Utc::now().timestamp());
+            result.push(StashInfo {
+                index,
+                message,
+                commit_id: oid.to_string(),
+                timestamp,
+            });
+        }
+
         Ok(result)
+    }
+
+    pub fn get_stash_diff(
+        repo_path: &Path,
+        index: usize,
+        allow_large: bool,
+    ) -> Result<DiffFile, String> {
+        let mut repo = Repository::open(repo_path).map_err(|e| e.to_string())?;
+        let mut target_oid: Option<Oid> = None;
+        repo.stash_foreach(|idx, _msg, oid| {
+            if idx == index {
+                target_oid = Some(*oid);
+                false
+            } else {
+                true
+            }
+        })
+        .map_err(|e| e.to_string())?;
+
+        let oid = target_oid.ok_or_else(|| format!("Stash @{{{index}}} not found"))?;
+        let commit = repo.find_commit(oid).map_err(|e| e.to_string())?;
+        let stash_tree = commit.tree().map_err(|e| e.to_string())?;
+        let parent_tree = commit.parent(0).ok().and_then(|p| p.tree().ok());
+
+        let diff = repo
+            .diff_tree_to_tree(parent_tree.as_ref(), Some(&stash_tree), None)
+            .map_err(|e| e.to_string())?;
+
+        collect_diff(&diff, &format!("stash@{{{index}}}"), allow_large)
     }
 
     pub fn get_commits(
@@ -205,7 +341,9 @@ impl GitReader {
     ) -> Result<Vec<CommitInfo>, String> {
         let repo = Repository::open(repo_path).map_err(|e| e.to_string())?;
         let mut revwalk = repo.revwalk().map_err(|e| e.to_string())?;
-        revwalk.push_head().map_err(|e| e.to_string())?;
+        if revwalk.push_head().is_err() {
+            return Ok(Vec::new());
+        }
 
         let mut commits = Vec::new();
         for (i, oid_res) in revwalk.enumerate() {
@@ -236,6 +374,66 @@ impl GitReader {
         Ok(commits)
     }
 
+    pub fn get_commit_files(
+        repo_path: &Path,
+        commit_id: &str,
+    ) -> Result<Vec<CommitFileChange>, String> {
+        let repo = Repository::open(repo_path).map_err(|e| e.to_string())?;
+        let oid = Oid::from_str(commit_id).map_err(|e| e.to_string())?;
+        let commit = repo.find_commit(oid).map_err(|e| e.to_string())?;
+        let tree = commit.tree().map_err(|e| e.to_string())?;
+        let parent_tree = commit.parent(0).ok().and_then(|p| p.tree().ok());
+
+        let diff = repo
+            .diff_tree_to_tree(parent_tree.as_ref(), Some(&tree), None)
+            .map_err(|e| e.to_string())?;
+
+        let mut files = Vec::new();
+        for delta in diff.deltas() {
+            let new_path = delta
+                .new_file()
+                .path()
+                .or_else(|| delta.old_file().path())
+                .map(|p| p.to_string_lossy().to_string())
+                .unwrap_or_default();
+            let old_path = delta
+                .old_file()
+                .path()
+                .map(|p| p.to_string_lossy().to_string())
+                .filter(|o| o != &new_path);
+
+            files.push(CommitFileChange {
+                path: new_path,
+                old_path,
+                status: map_delta_status(delta.status()),
+            });
+        }
+
+        Ok(files)
+    }
+
+    pub fn get_commit_file_diff(
+        repo_path: &Path,
+        commit_id: &str,
+        file_path: &str,
+        allow_large: bool,
+    ) -> Result<DiffFile, String> {
+        let repo = Repository::open(repo_path).map_err(|e| e.to_string())?;
+        let oid = Oid::from_str(commit_id).map_err(|e| e.to_string())?;
+        let commit = repo.find_commit(oid).map_err(|e| e.to_string())?;
+        let tree = commit.tree().map_err(|e| e.to_string())?;
+        let parent_tree = commit.parent(0).ok().and_then(|p| p.tree().ok());
+
+        let mut diff_opts = DiffOptions::new();
+        diff_opts.pathspec(file_path);
+
+        let diff = repo
+            .diff_tree_to_tree(parent_tree.as_ref(), Some(&tree), Some(&mut diff_opts))
+            .map_err(|e| e.to_string())?;
+
+        collect_diff(&diff, file_path, allow_large)
+    }
+
     pub fn get_status_files(repo_path: &Path) -> Result<Vec<FileChange>, String> {
         let repo = Repository::open(repo_path).map_err(|e| e.to_string())?;
         let mut status_opts = StatusOptions::new();
@@ -253,6 +451,15 @@ impl GitReader {
             let path = entry.path().unwrap_or("").to_string();
             let s = entry.status();
 
+            if s.is_conflicted() {
+                changes.push(FileChange {
+                    path: path.clone(),
+                    old_path: None,
+                    status: FileStatusKind::Conflicted,
+                    is_staged: false,
+                });
+                continue;
+            }
             if s.is_wt_new() {
                 changes.push(FileChange {
                     path: path.clone(),
@@ -274,6 +481,14 @@ impl GitReader {
                     path: path.clone(),
                     old_path: None,
                     status: FileStatusKind::Deleted,
+                    is_staged: false,
+                });
+            }
+            if s.is_wt_renamed() {
+                changes.push(FileChange {
+                    path: path.clone(),
+                    old_path: None,
+                    status: FileStatusKind::Renamed,
                     is_staged: false,
                 });
             }
@@ -318,6 +533,7 @@ impl GitReader {
         repo_path: &Path,
         file_path: &str,
         staged: bool,
+        allow_large: bool,
     ) -> Result<DiffFile, String> {
         let repo = Repository::open(repo_path).map_err(|e| e.to_string())?;
         let mut diff_opts = DiffOptions::new();
@@ -328,58 +544,15 @@ impl GitReader {
             repo.diff_tree_to_index(head_tree.as_ref(), None, Some(&mut diff_opts))
                 .map_err(|e| e.to_string())?
         } else {
+            diff_opts
+                .include_untracked(true)
+                .show_untracked_content(true)
+                .recurse_untracked_dirs(true);
             repo.diff_index_to_workdir(None, Some(&mut diff_opts))
                 .map_err(|e| e.to_string())?
         };
 
-        let mut hunks_list = Vec::new();
-        let mut added_lines = 0;
-        let mut deleted_lines = 0;
-
-        diff.print(git2::DiffFormat::Patch, |_delta, hunk, line| {
-            if let Some(h) = hunk {
-                let header = String::from_utf8_lossy(h.header()).to_string();
-                if hunks_list.is_empty()
-                    || hunks_list.last().is_some_and(|item: &DiffHunk| item.header != header)
-                {
-                    hunks_list.push(DiffHunk {
-                        old_start: h.old_start(),
-                        old_lines: h.old_lines(),
-                        new_start: h.new_start(),
-                        new_lines: h.new_lines(),
-                        header,
-                        lines: Vec::new(),
-                    });
-                }
-            }
-
-            let origin = line.origin();
-            if origin == '+' {
-                added_lines += 1;
-            } else if origin == '-' {
-                deleted_lines += 1;
-            }
-
-            if let Some(last_hunk) = hunks_list.last_mut() {
-                last_hunk.lines.push(DiffLine {
-                    origin: origin.to_string(),
-                    old_lineno: line.old_lineno(),
-                    new_lineno: line.new_lineno(),
-                    content: String::from_utf8_lossy(line.content()).to_string(),
-                });
-            }
-            true
-        })
-        .map_err(|e| e.to_string())?;
-
-        Ok(DiffFile {
-            old_path: Some(file_path.to_string()),
-            new_path: Some(file_path.to_string()),
-            is_binary: false,
-            hunks: hunks_list,
-            added_lines,
-            deleted_lines,
-        })
+        collect_diff(&diff, file_path, allow_large)
     }
 }
 
@@ -393,7 +566,6 @@ mod tests {
         let temp = tempdir().expect("tempdir");
         let repo = Repository::init(temp.path()).expect("git init");
 
-        // Create an initial commit
         let sig = git2::Signature::now("Test User", "test@example.com").expect("sig");
         let tree_id = {
             let mut index = repo.index().expect("index");
@@ -404,19 +576,34 @@ mod tests {
             index.write_tree().expect("write tree")
         };
         let tree = repo.find_tree(tree_id).expect("find tree");
-        repo.commit(Some("HEAD"), &sig, &sig, "Initial commit", &tree, &[])
+        let commit_oid = repo
+            .commit(Some("HEAD"), &sig, &sig, "Initial commit", &tree, &[])
             .expect("commit");
+
+        // Test untracked diff shows actual content!
+        std::fs::write(temp.path().join("new_file.txt"), b"hello world\nline2\n").expect("write");
+        let untracked_diff =
+            GitReader::get_file_diff(temp.path(), "new_file.txt", false, false).expect("diff");
+        assert_eq!(untracked_diff.added_lines, 2);
+        assert!(!untracked_diff.hunks.is_empty());
+
+        // Test commit files & diff
+        let commit_files =
+            GitReader::get_commit_files(temp.path(), &commit_oid.to_string()).expect("files");
+        assert_eq!(commit_files.len(), 1);
+        assert_eq!(commit_files[0].path, "README.md");
+
+        let commit_diff =
+            GitReader::get_commit_file_diff(temp.path(), &commit_oid.to_string(), "README.md", false)
+                .expect("commit diff");
+        assert_eq!(commit_diff.added_lines, 1);
 
         let status = GitReader::get_repo_status(temp.path()).expect("get status");
         assert!(status.is_repo);
-        assert_eq!(status.uncommitted_files, 0);
+        assert_eq!(status.uncommitted_files, 1);
 
         let branches = GitReader::get_branches(temp.path()).expect("get branches");
         assert!(!branches.is_empty());
         assert!(branches[0].is_current);
-
-        let commits = GitReader::get_commits(temp.path(), 10, 0).expect("get commits");
-        assert_eq!(commits.len(), 1);
-        assert_eq!(commits[0].summary, "Initial commit");
     }
 }

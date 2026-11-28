@@ -5,6 +5,8 @@ import type {
   TagInfo,
   StashInfo,
   CommitInfo,
+  CommitFileChange,
+  GraphNode,
   FileChange,
   DiffFile,
   GitExecResult,
@@ -21,10 +23,12 @@ export const tauriApi = {
   toggleFavorite: (projectId: string) => invoke<boolean>('toggle_favorite', { projectId }),
   toggleArchive: (projectId: string) => invoke<boolean>('toggle_archive', { projectId }),
 
-  // Scanner & Importer
+  // Scanner, Importer & Clone
   scanDirectory: (path: string, maxDepth?: number) =>
     invoke<Project[]>('scan_directory', { path, maxDepth: maxDepth ?? 3 }),
   importBitgitProjects: () => invoke<Project[]>('import_bitgit_projects'),
+  gitClone: (url: string, targetDir: string) =>
+    invoke<Project>('git_clone', { url, targetDir }),
 
   // Git Read Operations (Fast in-process via git2)
   refreshProjectStatus: (projectId: string) =>
@@ -33,41 +37,111 @@ export const tauriApi = {
   getBranches: (repoPath: string) => invoke<BranchInfo[]>('get_branches', { repoPath }),
   getTags: (repoPath: string) => invoke<TagInfo[]>('get_tags', { repoPath }),
   getStashes: (repoPath: string) => invoke<StashInfo[]>('get_stashes', { repoPath }),
+  getStashDiff: (repoPath: string, index: number, allowLarge?: boolean) =>
+    invoke<DiffFile>('get_stash_diff', { repoPath, index, allowLarge: allowLarge ?? false }),
   getCommits: (repoPath: string, limit?: number, skip?: number) =>
-    invoke<CommitInfo[]>('get_commits', { repoPath, limit: limit ?? 100, skip: skip ?? 0 }),
+    invoke<CommitInfo[]>('get_commits', { repoPath, limit: limit ?? 150, skip: skip ?? 0 }),
+  getCommitFiles: (repoPath: string, commitId: string) =>
+    invoke<CommitFileChange[]>('get_commit_files', { repoPath, commitId }),
+  getCommitFileDiff: (
+    repoPath: string,
+    commitId: string,
+    filePath: string,
+    allowLarge?: boolean
+  ) =>
+    invoke<DiffFile>('get_commit_file_diff', {
+      repoPath,
+      commitId,
+      filePath,
+      allowLarge: allowLarge ?? false,
+    }),
   getCommitGraph: (repoPath: string, limit?: number, skip?: number) =>
-    invoke<import('../types').GraphNode[]>('get_commit_graph', { repoPath, limit: limit ?? 150, skip: skip ?? 0 }),
+    invoke<GraphNode[]>('get_commit_graph', { repoPath, limit: limit ?? 300, skip: skip ?? 0 }),
   getStatusFiles: (repoPath: string) => invoke<FileChange[]>('get_status_files', { repoPath }),
-  getFileDiff: (repoPath: string, filePath: string, staged: boolean) =>
-    invoke<DiffFile>('get_file_diff', { repoPath, filePath, staged }),
+  getFileDiff: (repoPath: string, filePath: string, staged: boolean, allowLarge?: boolean) =>
+    invoke<DiffFile>('get_file_diff', {
+      repoPath,
+      filePath,
+      staged,
+      allowLarge: allowLarge ?? false,
+    }),
 
   // Git Write/Network Operations (via controlled git CLI)
   gitFetch: (repoPath: string, remote?: string) =>
     invoke<GitExecResult>('git_fetch', { repoPath, remote: remote ?? 'origin' }),
   gitPull: (repoPath: string, remote?: string, branch?: string, rebase?: boolean) =>
-    invoke<GitExecResult>('git_pull', { repoPath, remote: remote ?? 'origin', branch, rebase: rebase ?? false }),
+    invoke<GitExecResult>('git_pull', {
+      repoPath,
+      remote: remote ?? 'origin',
+      branch,
+      rebase: rebase ?? false,
+    }),
   gitPush: (repoPath: string, remote?: string, branch?: string, setUpstream?: boolean) =>
-    invoke<GitExecResult>('git_push', { repoPath, remote: remote ?? 'origin', branch, setUpstream: setUpstream ?? false }),
+    invoke<GitExecResult>('git_push', {
+      repoPath,
+      remote: remote ?? 'origin',
+      branch,
+      setUpstream: setUpstream ?? false,
+    }),
   gitStageFile: (repoPath: string, filePath: string) =>
     invoke<GitExecResult>('git_stage_file', { repoPath, filePath }),
   gitUnstageFile: (repoPath: string, filePath: string) =>
     invoke<GitExecResult>('git_unstage_file', { repoPath, filePath }),
   gitDiscardFile: (repoPath: string, filePath: string) =>
     invoke<GitExecResult>('git_discard_file', { repoPath, filePath }),
+  addToGitignore: (repoPath: string, pattern: string) =>
+    invoke<GitExecResult>('add_to_gitignore', { repoPath, pattern }),
   gitCommit: (repoPath: string, message: string, amend?: boolean) =>
     invoke<GitExecResult>('git_commit', { repoPath, message, amend: amend ?? false }),
   gitCheckout: (repoPath: string, target: string, isNew?: boolean) =>
     invoke<GitExecResult>('git_checkout', { repoPath, target, isNew: isNew ?? false }),
-  gitCreateBranch: (repoPath: string, branchName: string, checkout?: boolean) =>
-    invoke<GitExecResult>('git_create_branch', { repoPath, branchName, checkout: checkout ?? true }),
+  gitCreateBranch: (
+    repoPath: string,
+    branchName: string,
+    checkout?: boolean,
+    startPoint?: string
+  ) =>
+    invoke<GitExecResult>('git_create_branch', {
+      repoPath,
+      branchName,
+      checkout: checkout ?? true,
+      startPoint,
+    }),
   gitDeleteBranch: (repoPath: string, branchName: string, force?: boolean) =>
-    invoke<GitExecResult>('git_delete_branch', { repoPath, branchName, force: force ?? false }),
-  gitCreateTag: (repoPath: string, tagName: string, message?: string) =>
-    invoke<GitExecResult>('git_create_tag', { repoPath, tagName, message }),
+    invoke<GitExecResult>('git_delete_branch', {
+      repoPath,
+      branchName,
+      force: force ?? false,
+    }),
+  gitMerge: (repoPath: string, branchName: string, noFf?: boolean) =>
+    invoke<GitExecResult>('git_merge', { repoPath, branchName, noFf: noFf ?? false }),
+  gitRenameBranch: (repoPath: string, oldName: string, newName: string) =>
+    invoke<GitExecResult>('git_rename_branch', { repoPath, oldName, newName }),
+  gitCreateTag: (
+    repoPath: string,
+    tagName: string,
+    message?: string,
+    targetCommit?: string
+  ) =>
+    invoke<GitExecResult>('git_create_tag', { repoPath, tagName, message, targetCommit }),
+  gitPushTag: (repoPath: string, remote?: string, tagName?: string) =>
+    invoke<GitExecResult>('git_push_tag', { repoPath, remote: remote ?? 'origin', tagName }),
   gitDeleteTag: (repoPath: string, tagName: string) =>
     invoke<GitExecResult>('git_delete_tag', { repoPath, tagName }),
+  gitDeleteRemoteTag: (repoPath: string, remote?: string, tagName?: string) =>
+    invoke<GitExecResult>('git_delete_remote_tag', {
+      repoPath,
+      remote: remote ?? 'origin',
+      tagName: tagName ?? '',
+    }),
   gitStash: (repoPath: string, message?: string, includeUntracked?: boolean) =>
-    invoke<GitExecResult>('git_stash', { repoPath, message, includeUntracked: includeUntracked ?? true }),
+    invoke<GitExecResult>('git_stash', {
+      repoPath,
+      message,
+      includeUntracked: includeUntracked ?? true,
+    }),
+  gitStashApply: (repoPath: string, index?: number) =>
+    invoke<GitExecResult>('git_stash_apply', { repoPath, index: index ?? 0 }),
   gitStashPop: (repoPath: string, index?: number) =>
     invoke<GitExecResult>('git_stash_pop', { repoPath, index: index ?? 0 }),
   gitStashDrop: (repoPath: string, index?: number) =>
@@ -76,5 +150,8 @@ export const tauriApi = {
   // Settings & OS
   getSettings: () => invoke<AppSettings>('get_settings'),
   saveSettings: (settings: AppSettings) => invoke<void>('save_settings', { settings }),
+  pickDirectory: () => invoke<string | null>('pick_directory'),
   openInTerminal: (path: string) => invoke<void>('open_in_terminal', { path }),
+  openInFinder: (path: string) => invoke<void>('open_in_finder', { path }),
+  openExternalUrl: (url: string) => invoke<void>('open_external_url', { url }),
 };

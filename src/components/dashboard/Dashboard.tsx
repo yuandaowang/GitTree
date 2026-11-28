@@ -1,11 +1,13 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
+import { useVirtualizer } from '@tanstack/react-virtual';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { FilterToolbar } from './FilterToolbar';
 import { ProjectCard } from './ProjectCard';
 import { ProjectGroup } from './ProjectGroup';
 import { BulkDock } from './BulkDock';
 import { AddProjectModal } from './AddProjectModal';
-import { FolderGit2, Plus, Search, RefreshCw } from 'lucide-react';
+import { FolderGit2, Plus, Search, RefreshCw, Clock, GitBranch, ArrowUpRight } from 'lucide-react';
+import type { Project } from '../../types';
 
 interface DashboardProps {
   isAddModalOpen: boolean;
@@ -16,6 +18,8 @@ export function Dashboard({ isAddModalOpen, setIsAddModalOpen }: DashboardProps)
   const {
     projects,
     loading,
+    dashboardView,
+    openRepoTab,
     searchQuery,
     statusFilter,
     selectedLabels,
@@ -23,13 +27,15 @@ export function Dashboard({ isAddModalOpen, setIsAddModalOpen }: DashboardProps)
     showArchived,
     sortBy,
     layout,
+    density,
     groupBy,
   } = useWorkspaceStore();
+
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   // 1. Filter
   const filtered = useMemo(() => {
     return projects.filter((p) => {
-      // Search match
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         const matchesName = p.name.toLowerCase().includes(q);
@@ -42,18 +48,24 @@ export function Dashboard({ isAddModalOpen, setIsAddModalOpen }: DashboardProps)
         }
       }
 
-      // Status match
       if (statusFilter !== 'all') {
-        if (p.projectStatus !== statusFilter) return false;
+        if (statusFilter === 'dirty') {
+          const hasDirty =
+            p.projectStatus === 'dirty' ||
+            p.projectStatus === 'needs_sync' ||
+            (p.gitStatus?.uncommittedFiles ?? 0) > 0;
+          if (!hasDirty) return false;
+        } else if (statusFilter === 'local_only') {
+          const isLocal = p.projectStatus === 'local_only' || !p.gitStatus?.hasRemote;
+          if (!isLocal) return false;
+        } else if (p.projectStatus !== statusFilter) {
+          return false;
+        }
       }
 
-      // Favorites match
       if (favoritesOnly && !p.favorite) return false;
-
-      // Archived match
       if (!showArchived && p.archived) return false;
 
-      // Labels match (AND logic if multiple selected)
       if (selectedLabels.length > 0) {
         const hasAll = selectedLabels.every((sel) =>
           (p.labels || []).some((l) => l.toLowerCase() === sel.toLowerCase())
@@ -70,6 +82,10 @@ export function Dashboard({ isAddModalOpen, setIsAddModalOpen }: DashboardProps)
     return [...filtered].sort((a, b) => {
       if (sortBy === 'favorite') {
         if (a.favorite !== b.favorite) return a.favorite ? -1 : 1;
+      } else if (sortBy === 'activity') {
+        const aTime = a.lastActivity ? new Date(a.lastActivity).getTime() : 0;
+        const bTime = b.lastActivity ? new Date(b.lastActivity).getTime() : 0;
+        if (aTime !== bTime) return bTime - aTime;
       } else if (sortBy === 'dirty') {
         const aDirty = (a.gitStatus?.uncommittedFiles ?? 0) + (a.gitStatus?.unpushedCommits ?? 0);
         const bDirty = (b.gitStatus?.uncommittedFiles ?? 0) + (b.gitStatus?.unpushedCommits ?? 0);
@@ -83,7 +99,7 @@ export function Dashboard({ isAddModalOpen, setIsAddModalOpen }: DashboardProps)
   const groupedSections = useMemo(() => {
     if (groupBy === 'none') return null;
 
-    const map = new Map<string, typeof sorted>();
+    const map = new Map<string, Project[]>();
 
     if (groupBy === 'label') {
       for (const p of sorted) {
@@ -101,7 +117,7 @@ export function Dashboard({ isAddModalOpen, setIsAddModalOpen }: DashboardProps)
       }
     } else if (groupBy === 'folder') {
       for (const p of sorted) {
-        const parts = p.localPath.split('/').filter(Boolean);
+        const parts = p.localPath.split(/[/\\]/).filter(Boolean);
         const parent = parts.length > 1 ? parts[parts.length - 2] : 'Root';
         const list = map.get(parent) || [];
         list.push(p);
@@ -119,17 +135,46 @@ export function Dashboard({ isAddModalOpen, setIsAddModalOpen }: DashboardProps)
     return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
   }, [sorted, groupBy]);
 
+  // Chunk into rows for virtualized grid when > 30 repos in flat mode
+  const useVirtual = dashboardView === 'projects' && groupBy === 'none' && sorted.length > 30;
+  const cols = layout === 'grid' ? 3 : 1;
+  const virtualRows = useMemo(() => {
+    if (!useVirtual) return [];
+    const rows: Project[][] = [];
+    for (let i = 0; i < sorted.length; i += cols) {
+      rows.push(sorted.slice(i, i + cols));
+    }
+    return rows;
+  }, [useVirtual, sorted, cols]);
+
+  const rowVirtualizer = useVirtualizer({
+    count: virtualRows.length,
+    getScrollElement: () => scrollContainerRef.current,
+    estimateSize: () => (density === 'detail' ? 210 : 165),
+    overscan: 4,
+    enabled: useVirtual,
+  });
+
+  const activityItems = useMemo(() => {
+    return [...filtered].sort((a, b) => {
+      const aTime = a.lastActivity ? new Date(a.lastActivity).getTime() : 0;
+      const bTime = b.lastActivity ? new Date(b.lastActivity).getTime() : 0;
+      return bTime - aTime;
+    });
+  }, [filtered]);
+
   const containerClass =
     layout === 'grid'
       ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3'
       : 'flex flex-col gap-2.5';
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 bg-gray-50 dark:bg-gray-950 overflow-y-auto">
-      {/* Search and Filters Toolbar */}
-      <FilterToolbar />
+    <div
+      ref={scrollContainerRef}
+      className="flex-1 flex flex-col min-h-0 bg-gray-50 dark:bg-gray-950 overflow-y-auto"
+    >
+      <FilterToolbar filteredCount={filtered.length} totalCount={projects.length} />
 
-      {/* Main Board Content */}
       <main className="flex-1 p-4 pb-24">
         {loading && projects.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-20 text-gray-400 gap-3">
@@ -146,10 +191,12 @@ export function Dashboard({ isAddModalOpen, setIsAddModalOpen }: DashboardProps)
                 No Projects Added Yet
               </h3>
               <p className="text-xs text-gray-500 mt-1">
-                Scan your local directories, add an existing repo, or one-click import from BitGit.
+                Scan your local directories, clone a repo, add an existing path, or one-click import
+                from BitGit.
               </p>
             </div>
             <button
+              type="button"
               onClick={() => setIsAddModalOpen(true)}
               className="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs"
             >
@@ -160,7 +207,59 @@ export function Dashboard({ isAddModalOpen, setIsAddModalOpen }: DashboardProps)
         ) : sorted.length === 0 ? (
           <div className="max-w-sm mx-auto py-20 text-center space-y-3">
             <Search className="w-8 h-8 text-gray-400 mx-auto" />
-            <p className="text-xs text-gray-500">No repositories match your current filter criteria.</p>
+            <p className="text-xs text-gray-500">
+              No repositories match your current filter criteria.
+            </p>
+          </div>
+        ) : dashboardView === 'activity' ? (
+          <div className="max-w-3xl mx-auto space-y-2">
+            {activityItems.map((p) => {
+              const dirty = p.gitStatus?.uncommittedFiles ?? 0;
+              const ahead = p.gitStatus?.unpushedCommits ?? 0;
+              return (
+                <div
+                  key={p.id}
+                  onClick={() => openRepoTab(p)}
+                  className="flex items-center justify-between p-3 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl hover:border-teal-400 cursor-pointer transition-colors"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <Clock className="w-4 h-4 text-teal-600 shrink-0" />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-xs text-gray-900 dark:text-gray-100">
+                          {p.name}
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.2 rounded bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300">
+                          <GitBranch className="w-2.5 h-2.5" />
+                          {p.gitStatus?.currentBranch || 'HEAD'}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-gray-400 truncate font-mono mt-0.5">
+                        {p.localPath}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3 shrink-0 text-xs">
+                    {dirty > 0 && (
+                      <span className="px-2 py-0.5 rounded bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-300 font-mono text-[11px] font-semibold">
+                        {dirty} dirty
+                      </span>
+                    )}
+                    {ahead > 0 && (
+                      <span className="px-2 py-0.5 rounded bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-300 font-mono text-[11px] font-semibold">
+                        ↑{ahead}
+                      </span>
+                    )}
+                    <span className="text-[11px] text-gray-400 font-mono">
+                      {p.lastActivity
+                        ? new Date(p.lastActivity).toLocaleString()
+                        : 'No commit date'}
+                    </span>
+                    <ArrowUpRight className="w-3.5 h-3.5 text-gray-400" />
+                  </div>
+                </div>
+              );
+            })}
           </div>
         ) : groupedSections ? (
           <div className="space-y-6">
@@ -173,6 +272,39 @@ export function Dashboard({ isAddModalOpen, setIsAddModalOpen }: DashboardProps)
               />
             ))}
           </div>
+        ) : useVirtual ? (
+          <div
+            style={{
+              height: `${rowVirtualizer.getTotalSize()}px`,
+              width: '100%',
+              position: 'relative',
+            }}
+          >
+            {rowVirtualizer.getVirtualItems().map((virtualRow) => {
+              const rowProjects = virtualRows[virtualRow.index] ?? [];
+              return (
+                <div
+                  key={virtualRow.key}
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    width: '100%',
+                    transform: `translateY(${virtualRow.start}px)`,
+                  }}
+                  className={
+                    layout === 'grid'
+                      ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 pb-3'
+                      : 'pb-2.5'
+                  }
+                >
+                  {rowProjects.map((p) => (
+                    <ProjectCard key={p.id} project={p} />
+                  ))}
+                </div>
+              );
+            })}
+          </div>
         ) : (
           <div className={containerClass}>
             {sorted.map((p) => (
@@ -182,10 +314,7 @@ export function Dashboard({ isAddModalOpen, setIsAddModalOpen }: DashboardProps)
         )}
       </main>
 
-      {/* Floating Bottom Bulk Action Dock */}
       <BulkDock />
-
-      {/* Add / Import Modal */}
       <AddProjectModal isOpen={isAddModalOpen} onClose={() => setIsAddModalOpen(false)} />
     </div>
   );

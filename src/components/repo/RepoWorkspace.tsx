@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import type { Project } from '../../types';
 import { useRepoStore } from '../../stores/useRepoStore';
 import { RepoToolbar } from './RepoToolbar';
@@ -10,13 +10,15 @@ import { PushModal } from './dialogs/PushModal';
 import { BranchModal } from './dialogs/BranchModal';
 import { TagModal } from './dialogs/TagModal';
 import { StashModal } from './dialogs/StashModal';
+import { Terminal, CheckCircle2, AlertCircle, X, ChevronUp, ChevronDown } from 'lucide-react';
 
 interface RepoWorkspaceProps {
   project: Project;
 }
 
 export function RepoWorkspace({ project }: RepoWorkspaceProps) {
-  const { currentRepoPath, setRepoPath, viewMode } = useRepoStore();
+  const { currentRepoPath, setRepoPath, viewMode, lastCmdResult, clearCmdResult } = useRepoStore();
+  const [logExpanded, setLogExpanded] = useState(false);
 
   useEffect(() => {
     if (currentRepoPath !== project.localPath) {
@@ -30,15 +32,70 @@ export function RepoWorkspace({ project }: RepoWorkspaceProps) {
       <RepoToolbar project={project} />
 
       {/* Main Body: Sidebar + Active View */}
-      <div className="flex-1 flex overflow-hidden">
+      <div className="flex-1 flex overflow-hidden min-h-0">
         <RepoSidebar />
 
-        {viewMode === 'status' ? (
-          <FileStatusView />
-        ) : (
-          <CommitGraphView />
-        )}
+        {viewMode === 'status' ? <FileStatusView /> : <CommitGraphView />}
       </div>
+
+      {/* Collapsible Execution Log Drawer */}
+      {lastCmdResult && (
+        <div className="border-t border-gray-200 dark:border-gray-800 bg-gray-950 text-gray-200 text-xs shrink-0">
+          <div
+            onClick={() => setLogExpanded(!logExpanded)}
+            className="h-7 px-3 flex items-center justify-between cursor-pointer hover:bg-gray-900"
+          >
+            <div className="flex items-center gap-2 font-mono text-[11px] truncate">
+              <Terminal className="w-3.5 h-3.5 text-teal-400 shrink-0" />
+              {lastCmdResult.success ? (
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              ) : (
+                <AlertCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+              )}
+              <span className="font-semibold text-white">{lastCmdResult.commandLabel}</span>
+              <span className="text-gray-400">({lastCmdResult.timestamp})</span>
+              <span className="text-gray-400 truncate">
+                {lastCmdResult.stderr || lastCmdResult.stdout || 'Completed'}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setLogExpanded(!logExpanded);
+                }}
+                className="p-0.5 text-gray-400 hover:text-white"
+              >
+                {logExpanded ? (
+                  <ChevronDown className="w-3.5 h-3.5" />
+                ) : (
+                  <ChevronUp className="w-3.5 h-3.5" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  clearCmdResult();
+                }}
+                className="p-0.5 text-gray-400 hover:text-white"
+                title="Dismiss log"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+
+          {logExpanded && (
+            <pre className="max-h-36 overflow-auto px-3 py-2 bg-black/50 border-t border-gray-800 font-mono text-[11px] whitespace-pre-wrap text-gray-300">
+              {`Exit code: ${lastCmdResult.code}\n`}
+              {lastCmdResult.stdout ? `STDOUT:\n${lastCmdResult.stdout}\n` : ''}
+              {lastCmdResult.stderr ? `STDERR:\n${lastCmdResult.stderr}` : ''}
+            </pre>
+          )}
+        </div>
+      )}
 
       {/* Dialogs */}
       <PullModal />

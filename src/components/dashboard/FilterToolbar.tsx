@@ -13,14 +13,23 @@ import {
   X,
   Layers,
   ArrowUpDown,
+  FolderGit2,
+  Activity,
 } from 'lucide-react';
 
 const IS_MAC = navigator.userAgent.includes('Mac');
 const MOD = IS_MAC ? '⌘' : 'Ctrl+';
 
-export function FilterToolbar() {
+interface FilterToolbarProps {
+  filteredCount: number;
+  totalCount: number;
+}
+
+export function FilterToolbar({ filteredCount, totalCount }: FilterToolbarProps) {
   const {
     projects,
+    dashboardView,
+    setDashboardView,
     searchQuery,
     setSearchQuery,
     statusFilter,
@@ -67,7 +76,44 @@ export function FilterToolbar() {
   };
 
   return (
-    <div className="bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 px-4 py-2 sticky top-0 z-10">
+    <div className="bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 px-4 py-2 sticky top-0 z-10 space-y-2">
+      {/* Top Sub-header: Count + Projects / Activity switch */}
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <div className="flex items-center bg-gray-100 dark:bg-gray-800 p-0.5 rounded-lg border border-gray-200 dark:border-gray-700 text-xs">
+            <button
+              type="button"
+              onClick={() => setDashboardView('projects')}
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md transition-colors ${
+                dashboardView === 'projects'
+                  ? 'bg-white dark:bg-gray-900 text-gray-900 dark:text-white shadow-xs font-semibold'
+                  : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
+              }`}
+            >
+              <FolderGit2 className="w-3.5 h-3.5 text-teal-600" />
+              <span>Projects</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setDashboardView('activity')}
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md transition-colors ${
+                dashboardView === 'activity'
+                  ? 'bg-white dark:bg-gray-900 text-gray-900 dark:text-white shadow-xs font-semibold'
+                  : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
+              }`}
+            >
+              <Activity className="w-3.5 h-3.5 text-teal-600" />
+              <span>Activity</span>
+            </button>
+          </div>
+
+          <span className="text-xs text-gray-500 dark:text-gray-400 font-medium tabular-nums">
+            {filteredCount} of {totalCount} projects
+          </span>
+        </div>
+      </div>
+
+      {/* Filters Row */}
       <div className="flex flex-wrap items-center gap-2">
         {/* Search Input */}
         <div className="relative flex-1 min-w-[240px]">
@@ -78,11 +124,12 @@ export function FilterToolbar() {
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={`Search projects by name, path, or remote... (${MOD}F)`}
+            placeholder={`Search projects by name, path, branch, or remote... (${MOD}F)`}
             className="w-full h-8 pl-8 pr-8 text-xs bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md text-gray-900 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-teal-500 focus:border-teal-500 transition-colors"
           />
           {searchQuery && (
             <button
+              type="button"
               onClick={() => setSearchQuery('')}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
             >
@@ -100,11 +147,12 @@ export function FilterToolbar() {
             className="h-8 pl-8 pr-7 text-xs bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md text-gray-800 dark:text-gray-200 appearance-none cursor-pointer focus:outline-none focus:ring-1 focus:ring-teal-500"
           >
             <option value="all">All Status</option>
-            <option value="synced">Synced (Clean)</option>
+            <option value="dirty">Dirty (Uncommitted)</option>
             <option value="needs_push">Needs Push (Ahead)</option>
             <option value="needs_pull">Needs Pull (Behind)</option>
             <option value="needs_sync">Needs Sync</option>
             <option value="diverged">Diverged</option>
+            <option value="synced">Synced (Clean)</option>
             <option value="local_only">Local Only</option>
             <option value="error">Error / Unreachable</option>
           </select>
@@ -155,7 +203,11 @@ export function FilterToolbar() {
                           : 'hover:bg-gray-100 dark:hover:bg-gray-700/60'
                       }`}
                     >
-                      <span className={`px-2 py-0.5 rounded text-[11px] border ${labelColorClass(cat.name)}`}>
+                      <span
+                        className={`px-2 py-0.5 rounded text-[11px] border ${labelColorClass(
+                          cat.name
+                        )}`}
+                      >
                         {cat.name}
                       </span>
                       <span className="text-gray-400 font-mono text-[10px]">{cat.count}</span>
@@ -166,6 +218,7 @@ export function FilterToolbar() {
               {selectedLabels.length > 0 && (
                 <div className="mt-1 pt-1 border-t border-gray-200 dark:border-gray-700 px-3">
                   <button
+                    type="button"
                     onClick={() => setSelectedLabels([])}
                     className="text-xs text-teal-600 hover:text-teal-700 dark:text-teal-400 font-medium"
                   >
@@ -179,6 +232,7 @@ export function FilterToolbar() {
 
         {/* Favorites Filter */}
         <button
+          type="button"
           onClick={() => setFavoritesOnly(!favoritesOnly)}
           className={`h-8 px-2.5 flex items-center gap-1.5 text-xs rounded-md border transition-colors ${
             favoritesOnly
@@ -196,6 +250,7 @@ export function FilterToolbar() {
 
         {/* Archived Filter */}
         <button
+          type="button"
           onClick={() => setShowArchived(!showArchived)}
           className={`h-8 px-2.5 flex items-center gap-1.5 text-xs rounded-md border transition-colors ${
             showArchived
@@ -216,10 +271,10 @@ export function FilterToolbar() {
             onChange={(e) => setGroupBy(e.target.value as BoardGroupBy)}
             className="h-8 pl-8 pr-7 text-xs bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md text-gray-800 dark:text-gray-200 appearance-none cursor-pointer focus:outline-none focus:ring-1 focus:ring-teal-500"
           >
-            <option value="none">Group: Flat (No Grouping)</option>
+            <option value="none">Group: Flat</option>
             <option value="label">Group: By Label</option>
             <option value="folder">Group: By Folder</option>
-            <option value="host">Group: By Host (GitHub/Gitee/Local)</option>
+            <option value="host">Group: By Host</option>
           </select>
           <ChevronDown className="w-3.5 h-3.5 absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
         </div>
@@ -235,7 +290,7 @@ export function FilterToolbar() {
             <option value="favorite">Sort: Favorites First</option>
             <option value="activity">Sort: Recent Activity</option>
             <option value="name">Sort: Name (A-Z)</option>
-            <option value="dirty">Sort: Uncommitted Changes First</option>
+            <option value="dirty">Sort: Pending Changes</option>
           </select>
           <ChevronDown className="w-3.5 h-3.5 absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
         </div>

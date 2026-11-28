@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useRepoStore } from '../../../stores/useRepoStore';
-import { GitBranch, X, Plus, Trash2 } from 'lucide-react';
+import { GitBranch, X, Plus, Trash2, GitMerge, Edit2, Check } from 'lucide-react';
 
 export function BranchModal() {
   const {
@@ -10,15 +10,21 @@ export function BranchModal() {
     createBranch,
     checkoutBranch,
     deleteBranch,
+    mergeBranch,
+    renameBranch,
     executingCmd,
   } = useRepoStore();
 
   const [newBranchName, setNewBranchName] = useState('');
   const [checkoutNew, setCheckoutNew] = useState(true);
+  const [noFfMerge, setNoFfMerge] = useState(false);
+  const [renamingBranch, setRenamingBranch] = useState<string | null>(null);
+  const [renameInput, setRenameInput] = useState('');
 
   if (activeModal !== 'branch') return null;
 
   const localBranches = branches.filter((b) => !b.isRemote);
+  const currentBranch = localBranches.find((b) => b.isCurrent)?.name;
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -31,20 +37,53 @@ export function BranchModal() {
   };
 
   const handleDelete = async (name: string) => {
-    if (window.confirm(`Delete branch "${name}"?`)) {
-      await deleteBranch(name, false);
+    if (!window.confirm(`Delete branch "${name}"?`)) return;
+    const res = await deleteBranch(name, false);
+    if (!res.ok && res.unmerged) {
+      if (
+        window.confirm(
+          `Branch "${name}" is not fully merged. Force delete it anyway (-D)?`
+        )
+      ) {
+        await deleteBranch(name, true);
+      }
+    }
+  };
+
+  const handleMerge = async (name: string) => {
+    if (
+      window.confirm(
+        `Merge branch "${name}" into current branch "${currentBranch ?? 'HEAD'}"?`
+      )
+    ) {
+      const ok = await mergeBranch(name, noFfMerge);
+      if (ok) setActiveModal(null);
+    }
+  };
+
+  const handleRenameSubmit = async (oldName: string) => {
+    const trimmed = renameInput.trim();
+    if (!trimmed || trimmed === oldName) {
+      setRenamingBranch(null);
+      return;
+    }
+    const ok = await renameBranch(oldName, trimmed);
+    if (ok) {
+      setRenamingBranch(null);
+      setRenameInput('');
     }
   };
 
   return (
     <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 select-none">
-      <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden flex flex-col">
+      <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl shadow-2xl w-full max-w-xl overflow-hidden flex flex-col">
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-800">
           <h2 className="text-sm font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
             <GitBranch className="w-4 h-4 text-teal-600" />
-            <span>Manage Branches</span>
+            <span>Manage Branches (Current: {currentBranch ?? 'HEAD'})</span>
           </h2>
           <button
+            type="button"
             onClick={() => setActiveModal(null)}
             className="p-1 rounded-md text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
           >
@@ -54,7 +93,10 @@ export function BranchModal() {
 
         <div className="p-5 space-y-5 text-xs">
           {/* Create Form */}
-          <form onSubmit={handleCreate} className="space-y-3 p-3 bg-gray-50 dark:bg-gray-800/60 rounded-xl border border-gray-100 dark:border-gray-800">
+          <form
+            onSubmit={handleCreate}
+            className="space-y-3 p-3 bg-gray-50 dark:bg-gray-800/60 rounded-xl border border-gray-100 dark:border-gray-800"
+          >
             <span className="font-bold text-gray-700 dark:text-gray-300 block">
               Create New Branch
             </span>
@@ -75,15 +117,27 @@ export function BranchModal() {
                 <span>Create</span>
               </button>
             </div>
-            <label className="flex items-center gap-2 cursor-pointer pt-0.5">
-              <input
-                type="checkbox"
-                checked={checkoutNew}
-                onChange={(e) => setCheckoutNew(e.target.checked)}
-                className="rounded border-gray-300 text-teal-600"
-              />
-              <span className="text-gray-600 dark:text-gray-400">Checkout after create</span>
-            </label>
+            <div className="flex items-center justify-between pt-0.5">
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={checkoutNew}
+                  onChange={(e) => setCheckoutNew(e.target.checked)}
+                  className="rounded border-gray-300 text-teal-600"
+                />
+                <span className="text-gray-600 dark:text-gray-400">Checkout after create</span>
+              </label>
+
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={noFfMerge}
+                  onChange={(e) => setNoFfMerge(e.target.checked)}
+                  className="rounded border-gray-300 text-teal-600"
+                />
+                <span className="text-gray-600 dark:text-gray-400">Merge with --no-ff</span>
+              </label>
+            </div>
           </form>
 
           {/* Existing Local Branches */}
@@ -91,7 +145,7 @@ export function BranchModal() {
             <span className="font-bold text-gray-700 dark:text-gray-300 block">
               Local Branches ({localBranches.length})
             </span>
-            <div className="max-h-48 overflow-y-auto space-y-1 pr-1">
+            <div className="max-h-56 overflow-y-auto space-y-1 pr-1">
               {localBranches.map((b) => (
                 <div
                   key={b.name}
@@ -101,26 +155,73 @@ export function BranchModal() {
                       : 'bg-white dark:bg-gray-800 border-gray-100 dark:border-gray-800 text-gray-700 dark:text-gray-300'
                   }`}
                 >
-                  <div className="flex items-center gap-2 truncate">
+                  <div className="flex items-center gap-2 truncate flex-1 min-w-0 pr-2">
                     <GitBranch className="w-3.5 h-3.5 text-teal-600 shrink-0" />
-                    <span className="truncate font-mono">{b.name}</span>
-                    {b.isCurrent && (
-                      <span className="text-[10px] bg-teal-600 text-white px-1.5 py-0.2 rounded font-sans">
-                        CURRENT
-                      </span>
+                    {renamingBranch === b.name ? (
+                      <div className="flex items-center gap-1 flex-1">
+                        <input
+                          type="text"
+                          autoFocus
+                          value={renameInput}
+                          onChange={(e) => setRenameInput(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') void handleRenameSubmit(b.name);
+                            if (e.key === 'Escape') setRenamingBranch(null);
+                          }}
+                          className="h-6 px-2 text-xs bg-white dark:bg-gray-900 border border-teal-500 rounded font-mono flex-1"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => void handleRenameSubmit(b.name)}
+                          className="p-1 text-teal-600 hover:bg-teal-100 rounded"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        <span className="truncate font-mono">{b.name}</span>
+                        {b.isCurrent && (
+                          <span className="text-[10px] bg-teal-600 text-white px-1.5 py-0.2 rounded font-sans">
+                            CURRENT
+                          </span>
+                        )}
+                      </>
                     )}
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex items-center gap-1.5 shrink-0">
                     {!b.isCurrent && (
-                      <button
-                        type="button"
-                        onClick={() => void checkoutBranch(b.name)}
-                        className="px-2 py-1 rounded bg-gray-100 dark:bg-gray-700 hover:bg-teal-600 hover:text-white font-medium transition-colors"
-                      >
-                        Checkout
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => void checkoutBranch(b.name)}
+                          className="px-2 py-1 rounded bg-gray-100 dark:bg-gray-700 hover:bg-teal-600 hover:text-white font-medium transition-colors"
+                        >
+                          Checkout
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleMerge(b.name)}
+                          className="px-2 py-1 rounded bg-gray-100 dark:bg-gray-700 hover:bg-blue-600 hover:text-white font-medium flex items-center gap-1 transition-colors"
+                          title={`Merge ${b.name} into current branch`}
+                        >
+                          <GitMerge className="w-3 h-3" />
+                          <span>Merge</span>
+                        </button>
+                      </>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRenamingBranch(b.name);
+                        setRenameInput(b.name);
+                      }}
+                      className="p-1 hover:text-teal-600 text-gray-400"
+                      title="Rename branch"
+                    >
+                      <Edit2 className="w-3.5 h-3.5" />
+                    </button>
                     {!b.isCurrent && (
                       <button
                         type="button"

@@ -7,6 +7,7 @@ pub enum ProjectStatus {
     LocalOnly,
     Ready,
     Synced,
+    Dirty,
     NeedsPush,
     NeedsPull,
     NeedsSync,
@@ -179,6 +180,15 @@ pub enum FileStatusKind {
     Deleted,
     Renamed,
     Untracked,
+    Conflicted,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommitFileChange {
+    pub path: String,
+    pub old_path: Option<String>,
+    pub status: FileStatusKind,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -216,6 +226,10 @@ pub struct DiffFile {
     pub old_path: Option<String>,
     pub new_path: Option<String>,
     pub is_binary: bool,
+    #[serde(default)]
+    pub is_truncated: bool,
+    #[serde(default)]
+    pub total_lines: usize,
     pub hunks: Vec<DiffHunk>,
     pub added_lines: usize,
     pub deleted_lines: usize,

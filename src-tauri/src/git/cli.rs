@@ -1,43 +1,144 @@
 use crate::models::GitExecResult;
+use regex::Regex;
+use std::io::Read;
 use std::path::Path;
-use std::process::Command;
-use std::time::Duration;
+use std::process::{Command, Stdio};
+use std::sync::OnceLock;
+use std::time::{Duration, Instant};
 
 pub struct GitCli;
 
+fn secret_regex() -> Option<&'static Regex> {
+    static RE: OnceLock<Option<Regex>> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"([a-zA-Z][a-zA-Z0-9+.-]*://)[^/\s@]*@").ok())
+        .as_ref()
+}
+
 fn redact_secrets(input: &str) -> String {
-    let re = regex::Regex::new(r"([a-zA-Z][a-zA-Z0-9+.-]*://)[^/\s@]*@").unwrap();
-    re.replace_all(input, "$1***@").to_string()
+    if let Some(re) = secret_regex() {
+        re.replace_all(input, "$1***@").to_string()
+    } else {
+        input.to_string()
+    }
 }
 
 impl GitCli {
-    pub fn run_git(repo_path: &Path, args: &[&str], _timeout: Duration) -> GitExecResult {
+    pub fn run_git(repo_path: &Path, args: &[&str], timeout: Duration) -> GitExecResult {
         let mut cmd = Command::new("git");
         cmd.current_dir(repo_path);
         cmd.args(["--literal-pathspecs", "-c", "core.quotepath=false"]);
         cmd.args(args);
         cmd.env("GIT_TERMINAL_PROMPT", "0");
         cmd.env("LC_ALL", "C");
+        cmd.stdout(Stdio::piped());
+        cmd.stderr(Stdio::piped());
 
-        match cmd.output() {
-            Ok(output) => {
-                let stdout = redact_secrets(&String::from_utf8_lossy(&output.stdout));
-                let stderr = redact_secrets(&String::from_utf8_lossy(&output.stderr));
-                let code = output.status.code().unwrap_or(-1);
-                GitExecResult {
-                    success: output.status.success(),
-                    code,
-                    stdout,
-                    stderr,
-                }
+        let mut child = match cmd.spawn() {
+            Ok(c) => c,
+            Err(e) => {
+                return GitExecResult {
+                    success: false,
+                    code: -1,
+                    stdout: String::new(),
+                    stderr: format!("Failed to spawn git process: {e}"),
+                };
             }
-            Err(e) => GitExecResult {
+        };
+
+        // Drain stdout and stderr concurrently to avoid pipe buffer deadlocks.
+        let stdout_pipe = child.stdout.take();
+        let stderr_pipe = child.stderr.take();
+
+        let stdout_handle = std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            if let Some(mut pipe) = stdout_pipe {
+                let _ = pipe.read_to_end(&mut buf);
+            }
+            buf
+        });
+
+        let stderr_handle = std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            if let Some(mut pipe) = stderr_pipe {
+                let _ = pipe.read_to_end(&mut buf);
+            }
+            buf
+        });
+
+        let start = Instant::now();
+        let mut timed_out = false;
+        let exit_status = loop {
+            match child.try_wait() {
+                Ok(Some(status)) => break Some(status),
+                Ok(None) => {
+                    if start.elapsed() >= timeout {
+                        timed_out = true;
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        break None;
+                    }
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                Err(_) => break None,
+            }
+        };
+
+        let raw_stdout = stdout_handle.join().unwrap_or_default();
+        let raw_stderr = stderr_handle.join().unwrap_or_default();
+        let stdout = redact_secrets(&String::from_utf8_lossy(&raw_stdout));
+        let mut stderr = redact_secrets(&String::from_utf8_lossy(&raw_stderr));
+
+        if timed_out {
+            let timeout_msg = format!("Git command timed out after {}s", timeout.as_secs());
+            if stderr.is_empty() {
+                stderr = timeout_msg;
+            } else {
+                stderr = format!("{stderr}\n{timeout_msg}");
+            }
+            return GitExecResult {
+                success: false,
+                code: -1,
+                stdout,
+                stderr,
+            };
+        }
+
+        let (success, code) = match exit_status {
+            Some(status) => (status.success(), status.code().unwrap_or(-1)),
+            None => (false, -1),
+        };
+
+        GitExecResult {
+            success,
+            code,
+            stdout,
+            stderr,
+        }
+    }
+
+    pub fn clone_repo(url: &str, target_dir: &Path) -> GitExecResult {
+        let Some(parent) = target_dir.parent() else {
+            return GitExecResult {
                 success: false,
                 code: -1,
                 stdout: String::new(),
-                stderr: format!("Failed to spawn git process: {e}"),
-            },
+                stderr: "Invalid clone target directory".to_string(),
+            };
+        };
+        if !parent.exists() && std::fs::create_dir_all(parent).is_err() {
+            return GitExecResult {
+                success: false,
+                code: -1,
+                stdout: String::new(),
+                stderr: "Failed to create parent directory for clone".to_string(),
+            };
         }
+        let target_str = target_dir.to_string_lossy();
+        Self::run_git(
+            parent,
+            &["clone", url, target_str.as_ref()],
+            Duration::from_secs(180),
+        )
     }
 
     pub fn fetch(repo_path: &Path, remote: &str) -> GitExecResult {
@@ -59,7 +160,7 @@ impl GitCli {
             args.push("--rebase");
         }
         args.push(remote);
-        if let Some(b) = branch {
+        if let Some(b) = branch.filter(|b| !b.is_empty()) {
             args.push(b);
         }
         Self::run_git(repo_path, &args, Duration::from_secs(60))
@@ -76,7 +177,7 @@ impl GitCli {
             args.push("-u");
         }
         args.push(remote);
-        if let Some(b) = branch {
+        if let Some(b) = branch.filter(|b| !b.is_empty()) {
             args.push(b);
         }
         Self::run_git(repo_path, &args, Duration::from_secs(120))
@@ -87,14 +188,51 @@ impl GitCli {
     }
 
     pub fn unstage_file(repo_path: &Path, file_path: &str) -> GitExecResult {
-        Self::run_git(
+        let has_head = Self::run_git(
             repo_path,
-            &["restore", "--staged", "--", file_path],
-            Duration::from_secs(10),
+            &["rev-parse", "--verify", "HEAD"],
+            Duration::from_secs(5),
         )
+        .success;
+
+        if has_head {
+            Self::run_git(
+                repo_path,
+                &["restore", "--staged", "--", file_path],
+                Duration::from_secs(10),
+            )
+        } else {
+            Self::run_git(
+                repo_path,
+                &["rm", "--cached", "-r", "--", file_path],
+                Duration::from_secs(10),
+            )
+        }
     }
 
     pub fn discard_file(repo_path: &Path, file_path: &str) -> GitExecResult {
+        // Check if file is untracked
+        let status_res = Self::run_git(
+            repo_path,
+            &["status", "--porcelain", "--", file_path],
+            Duration::from_secs(5),
+        );
+        if status_res.success && status_res.stdout.starts_with("??") {
+            return Self::run_git(
+                repo_path,
+                &["clean", "-fd", "--", file_path],
+                Duration::from_secs(10),
+            );
+        }
+
+        let restore = Self::run_git(
+            repo_path,
+            &["restore", "--worktree", "--", file_path],
+            Duration::from_secs(10),
+        );
+        if restore.success {
+            return restore;
+        }
         Self::run_git(
             repo_path,
             &["checkout", "HEAD", "--", file_path],
@@ -102,10 +240,63 @@ impl GitCli {
         )
     }
 
+    pub fn add_to_gitignore(repo_path: &Path, pattern: &str) -> GitExecResult {
+        let clean_pattern = pattern.trim();
+        if clean_pattern.is_empty() {
+            return GitExecResult {
+                success: false,
+                code: -1,
+                stdout: String::new(),
+                stderr: "Ignore pattern cannot be empty".to_string(),
+            };
+        }
+        let gitignore_path = repo_path.join(".gitignore");
+        let existing = std::fs::read_to_string(&gitignore_path).unwrap_or_default();
+        if existing.lines().any(|l| l.trim() == clean_pattern) {
+            return GitExecResult {
+                success: true,
+                code: 0,
+                stdout: format!("Pattern '{clean_pattern}' is already in .gitignore"),
+                stderr: String::new(),
+            };
+        }
+
+        let mut next = existing;
+        if !next.is_empty() && !next.ends_with('\n') {
+            next.push('\n');
+        }
+        next.push_str(clean_pattern);
+        next.push('\n');
+
+        match std::fs::write(&gitignore_path, next) {
+            Ok(_) => GitExecResult {
+                success: true,
+                code: 0,
+                stdout: format!("Added '{clean_pattern}' to .gitignore"),
+                stderr: String::new(),
+            },
+            Err(e) => GitExecResult {
+                success: false,
+                code: -1,
+                stdout: String::new(),
+                stderr: format!("Failed to update .gitignore: {e}"),
+            },
+        }
+    }
+
     pub fn commit(repo_path: &Path, message: &str, amend: bool) -> GitExecResult {
-        let mut args = vec!["commit", "-m", message];
+        let mut args = vec!["commit"];
         if amend {
             args.push("--amend");
+            if message.trim().is_empty() {
+                args.push("--no-edit");
+            } else {
+                args.push("-m");
+                args.push(message);
+            }
+        } else {
+            args.push("-m");
+            args.push(message);
         }
         Self::run_git(repo_path, &args, Duration::from_secs(15))
     }
@@ -119,9 +310,31 @@ impl GitCli {
         Self::run_git(repo_path, &args, Duration::from_secs(15))
     }
 
-    pub fn create_tag(repo_path: &Path, tag_name: &str, message: Option<&str>) -> GitExecResult {
+    pub fn merge_branch(repo_path: &Path, branch_name: &str, no_ff: bool) -> GitExecResult {
+        let mut args = vec!["merge"];
+        if no_ff {
+            args.push("--no-ff");
+        }
+        args.push(branch_name);
+        Self::run_git(repo_path, &args, Duration::from_secs(30))
+    }
+
+    pub fn rename_branch(repo_path: &Path, old_name: &str, new_name: &str) -> GitExecResult {
+        Self::run_git(
+            repo_path,
+            &["branch", "-m", old_name, new_name],
+            Duration::from_secs(10),
+        )
+    }
+
+    pub fn create_tag(
+        repo_path: &Path,
+        tag_name: &str,
+        message: Option<&str>,
+        target_commit: Option<&str>,
+    ) -> GitExecResult {
         let mut args = vec!["tag"];
-        if let Some(msg) = message {
+        if let Some(msg) = message.filter(|m| !m.trim().is_empty()) {
             args.push("-a");
             args.push(tag_name);
             args.push("-m");
@@ -129,7 +342,31 @@ impl GitCli {
         } else {
             args.push(tag_name);
         }
+        if let Some(target) = target_commit.filter(|t| !t.trim().is_empty()) {
+            args.push(target);
+        }
         Self::run_git(repo_path, &args, Duration::from_secs(10))
+    }
+
+    pub fn push_tag(
+        repo_path: &Path,
+        remote: &str,
+        tag_name: Option<&str>,
+    ) -> GitExecResult {
+        if let Some(name) = tag_name.filter(|n| !n.trim().is_empty()) {
+            Self::run_git(repo_path, &["push", remote, name], Duration::from_secs(60))
+        } else {
+            Self::run_git(repo_path, &["push", remote, "--tags"], Duration::from_secs(60))
+        }
+    }
+
+    pub fn delete_tag(repo_path: &Path, tag_name: &str) -> GitExecResult {
+        Self::run_git(repo_path, &["tag", "-d", tag_name], Duration::from_secs(10))
+    }
+
+    pub fn delete_remote_tag(repo_path: &Path, remote: &str, tag_name: &str) -> GitExecResult {
+        let refspec = format!(":refs/tags/{tag_name}");
+        Self::run_git(repo_path, &["push", remote, &refspec], Duration::from_secs(30))
     }
 
     pub fn stash(repo_path: &Path, message: Option<&str>, include_untracked: bool) -> GitExecResult {
@@ -137,20 +374,16 @@ impl GitCli {
         if include_untracked {
             args.push("-u");
         }
-        if let Some(msg) = message {
+        if let Some(msg) = message.filter(|m| !m.trim().is_empty()) {
             args.push("-m");
             args.push(msg);
         }
         Self::run_git(repo_path, &args, Duration::from_secs(15))
     }
 
-    pub fn delete_branch(repo_path: &Path, branch_name: &str, force: bool) -> GitExecResult {
-        let flag = if force { "-D" } else { "-d" };
-        Self::run_git(repo_path, &["branch", flag, branch_name], Duration::from_secs(10))
-    }
-
-    pub fn delete_tag(repo_path: &Path, tag_name: &str) -> GitExecResult {
-        Self::run_git(repo_path, &["tag", "-d", tag_name], Duration::from_secs(10))
+    pub fn stash_apply(repo_path: &Path, index: usize) -> GitExecResult {
+        let target = format!("stash@{{{index}}}");
+        Self::run_git(repo_path, &["stash", "apply", &target], Duration::from_secs(15))
     }
 
     pub fn stash_pop(repo_path: &Path, index: usize) -> GitExecResult {
@@ -161,5 +394,43 @@ impl GitCli {
     pub fn stash_drop(repo_path: &Path, index: usize) -> GitExecResult {
         let target = format!("stash@{{{index}}}");
         Self::run_git(repo_path, &["stash", "drop", &target], Duration::from_secs(15))
+    }
+
+    pub fn delete_branch(repo_path: &Path, branch_name: &str, force: bool) -> GitExecResult {
+        let flag = if force { "-D" } else { "-d" };
+        Self::run_git(repo_path, &["branch", flag, branch_name], Duration::from_secs(10))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    #[test]
+    fn test_redact_secrets_removes_credentials() {
+        let input = "fatal: could not read from https://user:secret_tok_123@github.com/org/repo.git";
+        let redacted = redact_secrets(input);
+        assert!(!redacted.contains("secret_tok_123"));
+        assert!(redacted.contains("https://***@github.com/org/repo.git"));
+    }
+
+    #[test]
+    fn test_discard_untracked_and_gitignore() {
+        let temp = tempdir().expect("tempdir");
+        git2::Repository::init(temp.path()).expect("init");
+
+        let untracked = temp.path().join("temp_junk.log");
+        std::fs::write(&untracked, b"junk").expect("write");
+        assert!(untracked.exists());
+
+        let discard = GitCli::discard_file(temp.path(), "temp_junk.log");
+        assert!(discard.success, "discard untracked failed: {}", discard.stderr);
+        assert!(!untracked.exists());
+
+        let ig = GitCli::add_to_gitignore(temp.path(), "*.log");
+        assert!(ig.success);
+        let content = std::fs::read_to_string(temp.path().join(".gitignore")).expect("read");
+        assert!(content.contains("*.log"));
     }
 }

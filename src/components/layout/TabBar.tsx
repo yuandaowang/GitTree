@@ -8,9 +8,15 @@ import {
   Sun,
   Moon,
   GitBranch,
+  Settings,
 } from 'lucide-react';
 
-export function TabBar({ onAddProject }: { onAddProject: () => void }) {
+interface TabBarProps {
+  onAddProject: () => void;
+  onOpenSettings: () => void;
+}
+
+export function TabBar({ onAddProject, onOpenSettings }: TabBarProps) {
   const {
     tabs,
     activeTabId,
@@ -24,7 +30,6 @@ export function TabBar({ onAddProject }: { onAddProject: () => void }) {
   } = useWorkspaceStore();
 
   const handleAuxClick = (e: React.MouseEvent, tabId: string) => {
-    // Middle click closes tab
     if (e.button === 1 && tabId !== 'home') {
       e.preventDefault();
       closeTab(tabId);
@@ -34,7 +39,7 @@ export function TabBar({ onAddProject }: { onAddProject: () => void }) {
   return (
     <header className="h-11 border-b border-gray-200 dark:border-gray-800 bg-gray-100/80 dark:bg-gray-950 flex items-center justify-between px-2 select-none z-20">
       {/* Left Tabs Area */}
-      <div className="flex items-center gap-1 overflow-x-auto no-scrollbar max-w-[75%] h-full pt-1.5">
+      <div className="flex items-center gap-1 overflow-x-auto no-scrollbar max-w-[70%] h-full pt-1.5">
         {tabs.map((tab) => {
           const isActive = tab.id === activeTabId;
           const project = tab.projectId
@@ -54,7 +59,11 @@ export function TabBar({ onAddProject }: { onAddProject: () => void }) {
                   ? 'bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 border-gray-200 dark:border-gray-800 shadow-xs'
                   : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200 border-transparent hover:bg-gray-200/60 dark:hover:bg-gray-900/40'
               }`}
-              title={tab.type === 'home' ? 'Dashboard (Projects Overview)' : `${tab.title} (${tab.repoPath})`}
+              title={
+                tab.type === 'home'
+                  ? 'Dashboard (Projects Overview)'
+                  : `${tab.title} (${tab.repoPath})`
+              }
             >
               {tab.type === 'home' ? (
                 <>
@@ -68,11 +77,13 @@ export function TabBar({ onAddProject }: { onAddProject: () => void }) {
                 <>
                   <GitBranch className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
                   <span className="max-w-[120px] truncate">{tab.title}</span>
-                  {/* Status indicator dot */}
                   {project?.projectStatus === 'error' ? (
                     <span className="w-1.5 h-1.5 rounded-full bg-rose-500" title="Repo state error" />
                   ) : hasDirty || hasAhead ? (
-                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500" title="Has pending changes or unpushed commits" />
+                    <span
+                      className="w-1.5 h-1.5 rounded-full bg-amber-500"
+                      title="Has pending changes or unpushed commits"
+                    />
                   ) : (
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500/70" title="Clean" />
                   )}
@@ -83,7 +94,7 @@ export function TabBar({ onAddProject }: { onAddProject: () => void }) {
                       closeTab(tab.id);
                     }}
                     className="p-0.5 rounded-md hover:bg-gray-200 dark:hover:bg-gray-800 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 opacity-60 group-hover:opacity-100 transition-opacity"
-                    title="Close tab (Middle click)"
+                    title="Close tab (⌘W / Middle click)"
                   >
                     <X className="w-3 h-3" />
                   </button>
@@ -97,6 +108,7 @@ export function TabBar({ onAddProject }: { onAddProject: () => void }) {
       {/* Right Quick Controls */}
       <div className="flex items-center gap-1.5">
         <button
+          type="button"
           onClick={toggleTheme}
           className="p-1.5 rounded-md text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/70 dark:hover:bg-gray-800 transition-colors"
           title={`Theme: ${isDark ? 'Dark' : 'Light'} (⌘D)`}
@@ -105,6 +117,7 @@ export function TabBar({ onAddProject }: { onAddProject: () => void }) {
         </button>
 
         <button
+          type="button"
           onClick={() => void refreshAllProjects()}
           disabled={isRefreshingAll}
           className="p-1.5 rounded-md text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/70 dark:hover:bg-gray-800 transition-colors disabled:opacity-50"
@@ -114,12 +127,22 @@ export function TabBar({ onAddProject }: { onAddProject: () => void }) {
         </button>
 
         <button
+          type="button"
           onClick={onAddProject}
           className="flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-white bg-teal-600 dark:bg-teal-700 hover:bg-teal-700 dark:hover:bg-teal-800 rounded-md shadow-xs transition-colors"
-          title="Add or import repositories (⌘N)"
+          title="Add, scan, clone, or import repositories (⌘N)"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>Add Project</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenSettings}
+          className="p-1.5 rounded-md text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/70 dark:hover:bg-gray-800 transition-colors"
+          title="Settings (⌘,)"
+        >
+          <Settings className="w-4 h-4" />
         </button>
       </div>
     </header>

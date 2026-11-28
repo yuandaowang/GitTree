@@ -15,6 +15,7 @@ export type ProjectStatus =
   | 'local_only'
   | 'ready'
   | 'synced'
+  | 'dirty'
   | 'needs_push'
   | 'needs_pull'
   | 'needs_sync'
@@ -83,15 +84,28 @@ export interface GraphNode {
   commit: CommitInfo;
   lane: number;
   edges: GraphEdge[];
+  passThroughLanes: number[];
 }
 
-export type FileStatusKind = 'modified' | 'added' | 'deleted' | 'renamed' | 'untracked';
+export type FileStatusKind =
+  | 'modified'
+  | 'added'
+  | 'deleted'
+  | 'renamed'
+  | 'untracked'
+  | 'conflicted';
 
 export interface FileChange {
   path: string;
   oldPath: string | null;
   status: FileStatusKind;
   isStaged: boolean;
+}
+
+export interface CommitFileChange {
+  path: string;
+  oldPath: string | null;
+  status: FileStatusKind;
 }
 
 export interface DiffLine {
@@ -114,6 +128,8 @@ export interface DiffFile {
   oldPath: string | null;
   newPath: string | null;
   isBinary: boolean;
+  isTruncated?: boolean;
+  totalLines?: number;
   hunks: DiffHunk[];
   addedLines: number;
   deletedLines: number;

@@ -1,4 +1,6 @@
+import { useMemo, useState } from 'react';
 import { useRepoStore } from '../../stores/useRepoStore';
+import type { BranchInfo } from '../../types';
 import {
   FileText,
   History,
@@ -7,9 +9,34 @@ import {
   Archive,
   ChevronDown,
   ChevronRight,
+  Folder,
   FolderGit2,
 } from 'lucide-react';
-import { useState } from 'react';
+
+interface BranchTreeNode {
+  name: string;
+  branch?: BranchInfo;
+  children: Map<string, BranchTreeNode>;
+}
+
+function buildBranchTree(branches: BranchInfo[]): BranchTreeNode {
+  const root: BranchTreeNode = { name: '', children: new Map() };
+  for (const branch of branches) {
+    const parts = branch.name.split('/');
+    let curr = root;
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i];
+      if (!curr.children.has(part)) {
+        curr.children.set(part, { name: part, children: new Map() });
+      }
+      curr = curr.children.get(part)!;
+      if (i === parts.length - 1) {
+        curr.branch = branch;
+      }
+    }
+  }
+  return root;
+}
 
 export function RepoSidebar() {
   const {
@@ -19,6 +46,10 @@ export function RepoSidebar() {
     stashes,
     viewMode,
     setViewMode,
+    checkoutBranch,
+    createBranch,
+    setSelectedCommitId,
+    setActiveModal,
   } = useRepoStore();
 
   const [branchesExpanded, setBranchesExpanded] = useState(true);
@@ -26,15 +57,35 @@ export function RepoSidebar() {
   const [tagsExpanded, setTagsExpanded] = useState(false);
   const [stashesExpanded, setStashesExpanded] = useState(false);
 
-  const localBranches = branches.filter((b) => !b.isRemote);
-  const remoteBranches = branches.filter((b) => b.isRemote);
+  const localBranches = useMemo(() => branches.filter((b) => !b.isRemote), [branches]);
+  const remoteBranches = useMemo(() => branches.filter((b) => b.isRemote), [branches]);
+  const localTree = useMemo(() => buildBranchTree(localBranches), [localBranches]);
+  const remoteTree = useMemo(() => buildBranchTree(remoteBranches), [remoteBranches]);
 
   const unstagedCount = files.filter((f) => !f.isStaged).length;
   const stagedCount = files.filter((f) => f.isStaged).length;
   const totalChanges = unstagedCount + stagedCount;
 
+  const handleBranchAction = (branch: BranchInfo) => {
+    if (branch.isCurrent) return;
+    if (!branch.isRemote) {
+      void checkoutBranch(branch.name);
+    } else {
+      const localName = branch.name.includes('/')
+        ? branch.name.split('/').slice(1).join('/')
+        : branch.name;
+      if (
+        window.confirm(
+          `Create and checkout local branch "${localName}" tracking "${branch.name}"?`
+        )
+      ) {
+        void createBranch(localName, true, branch.name);
+      }
+    }
+  };
+
   return (
-    <aside className="w-56 border-r border-gray-200 dark:border-gray-800 bg-gray-50/60 dark:bg-gray-950/80 flex flex-col select-none overflow-y-auto text-xs py-2">
+    <aside className="w-60 border-r border-gray-200 dark:border-gray-800 bg-gray-50/60 dark:bg-gray-950/80 flex flex-col select-none overflow-y-auto text-xs py-2 shrink-0">
       {/* Workspace Section */}
       <div className="px-3 pb-2 space-y-0.5">
         <div className="px-2 py-1 text-[10px] font-bold text-gray-400 uppercase tracking-wider">
@@ -79,7 +130,7 @@ export function RepoSidebar() {
 
       <div className="h-px bg-gray-200 dark:border-gray-800 my-1 mx-3" />
 
-      {/* Branches Section */}
+      {/* Local Branches Tree */}
       <div className="px-3 py-1 space-y-0.5">
         <button
           type="button"
@@ -87,35 +138,24 @@ export function RepoSidebar() {
           className="w-full flex items-center justify-between px-2 py-1 text-[10px] font-bold text-gray-400 uppercase tracking-wider hover:text-gray-600 dark:hover:text-gray-200"
         >
           <span>Branches ({localBranches.length})</span>
-          {branchesExpanded ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+          {branchesExpanded ? (
+            <ChevronDown className="w-3 h-3" />
+          ) : (
+            <ChevronRight className="w-3 h-3" />
+          )}
         </button>
 
         {branchesExpanded && (
-          <div className="space-y-0.5 pl-1">
-            {localBranches.map((b) => (
-              <div
-                key={b.name}
-                className={`flex items-center justify-between px-2 py-1 rounded-md text-[11px] truncate cursor-pointer ${
-                  b.isCurrent
-                    ? 'bg-teal-100/60 dark:bg-teal-900/40 text-teal-800 dark:text-teal-200 font-bold'
-                    : 'text-gray-700 dark:text-gray-300 hover:bg-gray-200/50 dark:hover:bg-gray-800/50'
-                }`}
-                title={b.name}
-              >
-                <div className="flex items-center gap-1.5 truncate">
-                  <GitBranch className="w-3 h-3 shrink-0 text-teal-600" />
-                  <span className="truncate">{b.name}</span>
-                </div>
-                {b.isCurrent && (
-                  <span className="text-[9px] bg-teal-600 text-white px-1 rounded">HEAD</span>
-                )}
-              </div>
-            ))}
-          </div>
+          <TreeChildren
+            node={localTree}
+            depth={0}
+            isRemote={false}
+            onDoubleClickBranch={handleBranchAction}
+          />
         )}
       </div>
 
-      {/* Remotes Section */}
+      {/* Remotes Tree */}
       <div className="px-3 py-1 space-y-0.5">
         <button
           type="button"
@@ -123,22 +163,20 @@ export function RepoSidebar() {
           className="w-full flex items-center justify-between px-2 py-1 text-[10px] font-bold text-gray-400 uppercase tracking-wider hover:text-gray-600 dark:hover:text-gray-200"
         >
           <span>Remotes ({remoteBranches.length})</span>
-          {remotesExpanded ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+          {remotesExpanded ? (
+            <ChevronDown className="w-3 h-3" />
+          ) : (
+            <ChevronRight className="w-3 h-3" />
+          )}
         </button>
 
         {remotesExpanded && (
-          <div className="space-y-0.5 pl-1">
-            {remoteBranches.map((b) => (
-              <div
-                key={b.name}
-                className="flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] text-gray-600 dark:text-gray-400 hover:bg-gray-200/50 dark:hover:bg-gray-800/50 truncate cursor-pointer"
-                title={b.name}
-              >
-                <FolderGit2 className="w-3 h-3 shrink-0 text-gray-400" />
-                <span className="truncate">{b.name}</span>
-              </div>
-            ))}
-          </div>
+          <TreeChildren
+            node={remoteTree}
+            depth={0}
+            isRemote={true}
+            onDoubleClickBranch={handleBranchAction}
+          />
         )}
       </div>
 
@@ -161,8 +199,12 @@ export function RepoSidebar() {
               tags.map((t) => (
                 <div
                   key={t.name}
+                  onClick={() => {
+                    setViewMode('history');
+                    void setSelectedCommitId(t.commitId);
+                  }}
                   className="flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] text-gray-700 dark:text-gray-300 hover:bg-gray-200/50 dark:hover:bg-gray-800/50 truncate cursor-pointer"
-                  title={t.name}
+                  title={`${t.name} (Click to locate commit)`}
                 >
                   <Tag className="w-3 h-3 shrink-0 text-amber-500" />
                   <span className="truncate">{t.name}</span>
@@ -181,7 +223,11 @@ export function RepoSidebar() {
           className="w-full flex items-center justify-between px-2 py-1 text-[10px] font-bold text-gray-400 uppercase tracking-wider hover:text-gray-600 dark:hover:text-gray-200"
         >
           <span>Stashes ({stashes.length})</span>
-          {stashesExpanded ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+          {stashesExpanded ? (
+            <ChevronDown className="w-3 h-3" />
+          ) : (
+            <ChevronRight className="w-3 h-3" />
+          )}
         </button>
 
         {stashesExpanded && (
@@ -192,6 +238,7 @@ export function RepoSidebar() {
               stashes.map((s) => (
                 <div
                   key={s.index}
+                  onClick={() => setActiveModal('stash')}
                   className="flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] text-gray-700 dark:text-gray-300 hover:bg-gray-200/50 dark:hover:bg-gray-800/50 truncate cursor-pointer"
                   title={s.message}
                 >
@@ -204,5 +251,114 @@ export function RepoSidebar() {
         )}
       </div>
     </aside>
+  );
+}
+
+function TreeChildren({
+  node,
+  depth,
+  isRemote,
+  onDoubleClickBranch,
+}: {
+  node: BranchTreeNode;
+  depth: number;
+  isRemote: boolean;
+  onDoubleClickBranch: (b: BranchInfo) => void;
+}) {
+  const entries = Array.from(node.children.values()).sort((a, b) => {
+    const aIsFolder = a.children.size > 0 && !a.branch;
+    const bIsFolder = b.children.size > 0 && !b.branch;
+    if (aIsFolder !== bIsFolder) return aIsFolder ? -1 : 1;
+    return a.name.localeCompare(b.name);
+  });
+
+  return (
+    <div className="space-y-0.5">
+      {entries.map((child) => (
+        <TreeItem
+          key={`${depth}-${child.name}`}
+          item={child}
+          depth={depth}
+          isRemote={isRemote}
+          onDoubleClickBranch={onDoubleClickBranch}
+        />
+      ))}
+    </div>
+  );
+}
+
+function TreeItem({
+  item,
+  depth,
+  isRemote,
+  onDoubleClickBranch,
+}: {
+  item: BranchTreeNode;
+  depth: number;
+  isRemote: boolean;
+  onDoubleClickBranch: (b: BranchInfo) => void;
+}) {
+  const [open, setOpen] = useState(true);
+  const hasChildren = item.children.size > 0;
+  const padLeft = depth * 10 + 6;
+
+  return (
+    <div>
+      {item.branch ? (
+        <div
+          onDoubleClick={() => onDoubleClickBranch(item.branch!)}
+          style={{ paddingLeft: padLeft }}
+          className={`flex items-center justify-between pr-2 py-1 rounded-md text-[11px] truncate cursor-pointer ${
+            item.branch.isCurrent
+              ? 'bg-teal-100/60 dark:bg-teal-900/40 text-teal-800 dark:text-teal-200 font-bold'
+              : 'text-gray-700 dark:text-gray-300 hover:bg-gray-200/50 dark:hover:bg-gray-800/50'
+          }`}
+          title={
+            item.branch.isCurrent
+              ? `${item.branch.name} (HEAD)`
+              : `${item.branch.name} (Double-click to checkout)`
+          }
+        >
+          <div className="flex items-center gap-1.5 truncate">
+            {isRemote ? (
+              <FolderGit2 className="w-3 h-3 shrink-0 text-gray-400" />
+            ) : (
+              <GitBranch className="w-3 h-3 shrink-0 text-teal-600" />
+            )}
+            <span className="truncate">{item.name}</span>
+          </div>
+          {item.branch.isCurrent && (
+            <span className="text-[9px] bg-teal-600 text-white px-1 rounded shrink-0">HEAD</span>
+          )}
+        </div>
+      ) : null}
+
+      {hasChildren && (
+        <div>
+          <button
+            type="button"
+            onClick={() => setOpen(!open)}
+            style={{ paddingLeft: padLeft }}
+            className="w-full flex items-center gap-1 pr-2 py-1 rounded-md text-[11px] text-gray-600 dark:text-gray-400 hover:bg-gray-200/40 dark:hover:bg-gray-800/40 font-medium"
+          >
+            {open ? (
+              <ChevronDown className="w-2.5 h-2.5 shrink-0" />
+            ) : (
+              <ChevronRight className="w-2.5 h-2.5 shrink-0" />
+            )}
+            <Folder className="w-3 h-3 shrink-0 text-gray-400" />
+            <span className="truncate">{item.name}</span>
+          </button>
+          {open && (
+            <TreeChildren
+              node={item}
+              depth={depth + 1}
+              isRemote={isRemote}
+              onDoubleClickBranch={onDoubleClickBranch}
+            />
+          )}
+        </div>
+      )}
+    </div>
   );
 }
