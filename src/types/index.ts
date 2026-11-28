@@ -1,0 +1,123 @@
+export interface GitStatus {
+  isRepo: boolean;
+  currentBranch: string | null;
+  unpushedCommits: number; // ahead
+  behindCommits: number;   // behind
+  uncommittedFiles: number;// dirty count
+  hasRemote: boolean;
+  upstream: string | null;
+  remoteUrl: string | null;
+  lastChecked: string;
+}
+
+export type ProjectStatus =
+  | 'not_configured'
+  | 'local_only'
+  | 'ready'
+  | 'synced'
+  | 'needs_push'
+  | 'needs_pull'
+  | 'needs_sync'
+  | 'diverged'
+  | 'error';
+
+export interface Project {
+  id: string;
+  name: string;
+  localPath: string;
+  remoteUrl: string | null;
+  remoteHost: 'github' | 'gitee' | 'gitlab' | 'custom' | 'local';
+  projectStatus: ProjectStatus;
+  gitStatus: GitStatus | null;
+  createdAt: string;
+  lastSynced: string | null;
+  lastActivity: string | null;
+  favorite: boolean;
+  archived: boolean;
+  labels: string[];
+  description?: string;
+}
+
+export interface BranchInfo {
+  name: string;
+  isCurrent: boolean;
+  isRemote: boolean;
+  upstream: string | null;
+  commitId: string;
+  commitSummary: string;
+  commitTime: number;
+}
+
+export interface TagInfo {
+  name: string;
+  commitId: string;
+  message: string | null;
+  isAnnotated: boolean;
+  taggerTime: number | null;
+}
+
+export interface StashInfo {
+  index: number;
+  message: string;
+  commitId: string;
+  timestamp: number;
+}
+
+export interface CommitInfo {
+  id: string;
+  shortId: string;
+  authorName: string;
+  authorEmail: string;
+  timestamp: number;
+  summary: string;
+  message: string;
+  parentIds: string[];
+}
+
+export type FileStatusKind = 'modified' | 'added' | 'deleted' | 'renamed' | 'untracked';
+
+export interface FileChange {
+  path: string;
+  oldPath: string | null;
+  status: FileStatusKind;
+  isStaged: boolean;
+}
+
+export interface DiffLine {
+  origin: string; // '+', '-', ' '
+  oldLineno: number | null;
+  newLineno: number | null;
+  content: string;
+}
+
+export interface DiffHunk {
+  oldStart: number;
+  oldLines: number;
+  newStart: number;
+  newLines: number;
+  header: string;
+  lines: DiffLine[];
+}
+
+export interface DiffFile {
+  oldPath: string | null;
+  newPath: string | null;
+  isBinary: boolean;
+  hunks: DiffHunk[];
+  addedLines: number;
+  deletedLines: number;
+}
+
+export interface GitExecResult {
+  success: boolean;
+  code: number;
+  stdout: string;
+  stderr: string;
+}
+
+export interface AppSettings {
+  refreshInterval: number; // seconds (0 to disable)
+  scanDirectories: string[];
+  defaultTerminal: string;
+  theme: 'light' | 'dark' | 'system';
+}

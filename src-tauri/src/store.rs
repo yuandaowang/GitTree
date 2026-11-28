@@ -1,0 +1,201 @@
+use crate::models::{AppSettings, Project};
+use anyhow::{Context, Result};
+use std::fs;
+use std::path::PathBuf;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+static STORE_LOCK: Mutex<()> = Mutex::new(());
+
+fn lock_store() -> MutexGuard<'static, ()> {
+    STORE_LOCK.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+pub struct ProjectStore {
+    data_dir: PathBuf,
+}
+
+impl ProjectStore {
+    pub fn new(data_dir: PathBuf) -> Self {
+        Self { data_dir }
+    }
+
+    pub fn default_store() -> Result<Self> {
+        let base = dirs::data_dir()
+            .or_else(dirs::config_dir)
+            .context("Could not determine user data directory")?;
+        let dir = base.join("gittree");
+        if !dir.exists() {
+            fs::create_dir_all(&dir)?;
+        }
+        Ok(Self::new(dir))
+    }
+
+    fn projects_path(&self) -> PathBuf {
+        self.data_dir.join("projects.json")
+    }
+
+    fn projects_bak_path(&self) -> PathBuf {
+        self.data_dir.join("projects.json.bak")
+    }
+
+    fn settings_path(&self) -> PathBuf {
+        self.data_dir.join("settings.json")
+    }
+
+    pub fn load_projects(&self) -> Vec<Project> {
+        let _guard = lock_store();
+        let path = self.projects_path();
+        let bak = self.projects_bak_path();
+
+        if path.exists() {
+            if let Ok(bytes) = fs::read(&path) {
+                if let Ok(projects) = serde_json::from_slice::<Vec<Project>>(&bytes) {
+                    return projects;
+                }
+            }
+        }
+
+        // Try fallback to backup
+        if bak.exists() {
+            if let Ok(bytes) = fs::read(&bak) {
+                if let Ok(projects) = serde_json::from_slice::<Vec<Project>>(&bytes) {
+                    // Restore main file from backup
+                    let _ = fs::copy(&bak, &path);
+                    return projects;
+                }
+            }
+        }
+
+        Vec::new()
+    }
+
+    pub fn save_projects(&self, projects: &[Project]) -> Result<()> {
+        let _guard = lock_store();
+        if !self.data_dir.exists() {
+            fs::create_dir_all(&self.data_dir)?;
+        }
+
+        let path = self.projects_path();
+        let bak = self.projects_bak_path();
+        let tmp = self.data_dir.join("projects.json.tmp");
+
+        let serialized = serde_json::to_vec_pretty(projects)?;
+        fs::write(&tmp, &serialized)?;
+
+        fs::rename(&tmp, &path)?;
+        // Always ensure a valid backup copy of the latest successful write
+        let _ = fs::copy(&path, &bak);
+        Ok(())
+    }
+
+    pub fn upsert_project(&self, project: Project) -> Result<()> {
+        let mut projects = self.load_projects();
+        if let Some(existing) = projects.iter_mut().find(|p| p.id == project.id) {
+            *existing = project;
+        } else {
+            projects.push(project);
+        }
+        self.save_projects(&projects)
+    }
+
+    pub fn delete_project(&self, project_id: &str) -> Result<()> {
+        let mut projects = self.load_projects();
+        projects.retain(|p| p.id != project_id);
+        self.save_projects(&projects)
+    }
+
+    pub fn set_project_labels(&self, project_id: &str, labels: Vec<String>) -> Result<()> {
+        let mut projects = self.load_projects();
+        if let Some(p) = projects.iter_mut().find(|p| p.id == project_id) {
+            p.labels = labels;
+        }
+        self.save_projects(&projects)
+    }
+
+    pub fn toggle_favorite(&self, project_id: &str) -> Result<bool> {
+        let mut projects = self.load_projects();
+        let mut new_val = false;
+        if let Some(p) = projects.iter_mut().find(|p| p.id == project_id) {
+            p.favorite = !p.favorite;
+            new_val = p.favorite;
+        }
+        self.save_projects(&projects)?;
+        Ok(new_val)
+    }
+
+    pub fn toggle_archive(&self, project_id: &str) -> Result<bool> {
+        let mut projects = self.load_projects();
+        let mut new_val = false;
+        if let Some(p) = projects.iter_mut().find(|p| p.id == project_id) {
+            p.archived = !p.archived;
+            new_val = p.archived;
+        }
+        self.save_projects(&projects)?;
+        Ok(new_val)
+    }
+
+    pub fn load_settings(&self) -> AppSettings {
+        let _guard = lock_store();
+        let path = self.settings_path();
+        if path.exists() {
+            if let Ok(bytes) = fs::read(&path) {
+                if let Ok(settings) = serde_json::from_slice::<AppSettings>(&bytes) {
+                    return settings;
+                }
+            }
+        }
+        AppSettings::default()
+    }
+
+    pub fn save_settings(&self, settings: &AppSettings) -> Result<()> {
+        let _guard = lock_store();
+        if !self.data_dir.exists() {
+            fs::create_dir_all(&self.data_dir)?;
+        }
+        let serialized = serde_json::to_vec_pretty(settings)?;
+        fs::write(self.settings_path(), serialized)?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::{ProjectStatus, RemoteHost};
+    use tempfile::tempdir;
+
+    #[test]
+    fn test_store_atomic_save_and_backup_restore() {
+        let dir = tempdir().expect("tempdir");
+        let store = ProjectStore::new(dir.path().to_path_buf());
+
+        let p1 = Project {
+            id: "repo1".to_string(),
+            name: "Repo 1".to_string(),
+            local_path: "/tmp/repo1".to_string(),
+            remote_url: None,
+            remote_host: RemoteHost::Local,
+            project_status: ProjectStatus::Ready,
+            git_status: None,
+            created_at: "2026-01-01T00:00:00Z".to_string(),
+            last_synced: None,
+            last_activity: None,
+            favorite: true,
+            archived: false,
+            labels: vec!["test".to_string()],
+            description: None,
+        };
+
+        store.save_projects(&[p1.clone()]).expect("save");
+        let loaded = store.load_projects();
+        assert_eq!(loaded.len(), 1);
+        assert_eq!(loaded[0].id, "repo1");
+
+        // Corrupt main file
+        fs::write(store.projects_path(), b"corrupted json").expect("corrupt");
+        // Loading should automatically fallback to backup
+        let recovered = store.load_projects();
+        assert_eq!(recovered.len(), 1);
+        assert_eq!(recovered[0].name, "Repo 1");
+    }
+}
