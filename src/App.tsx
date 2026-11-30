@@ -1,14 +1,17 @@
 import { useState, useEffect } from 'react';
 import { listen } from '@tauri-apps/api/event';
+import { useTranslation } from 'react-i18next';
+import { X } from 'lucide-react';
 import { useWorkspaceStore } from './stores/useWorkspaceStore';
 import { useRepoStore } from './stores/useRepoStore';
 import { TabBar } from './components/layout/TabBar';
 import { Dashboard } from './components/dashboard/Dashboard';
 import { RepoWorkspace } from './components/repo/RepoWorkspace';
 import { SettingsModal } from './components/settings/SettingsModal';
-import { Toaster } from 'react-hot-toast';
+import toast, { Toaster, ToastBar, resolveValue } from 'react-hot-toast';
 
 export default function App() {
+  const { t } = useTranslation('common');
   const {
     tabs,
     activeTabId,
@@ -203,7 +206,44 @@ export default function App() {
 
   return (
     <div className="h-screen w-screen flex flex-col overflow-hidden bg-gray-50 dark:bg-gray-950 text-gray-900 dark:text-gray-100 font-sans">
-      <Toaster position="bottom-right" />
+      <Toaster
+        position="bottom-right"
+        toastOptions={{
+          error: { duration: 6000 },
+        }}
+      >
+        {(toastItem) => (
+          <ToastBar
+            toast={toastItem}
+            style={{
+              padding: 0,
+              background: 'transparent',
+              boxShadow: 'none',
+              maxWidth: 'min(440px, calc(100vw - 2rem))',
+            }}
+          >
+            {({ icon }) => (
+              <div className="flex items-start gap-2.5 px-3.5 py-2.5 rounded-xl bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 border border-gray-200 dark:border-gray-700 shadow-lg text-xs leading-relaxed w-full max-w-[min(440px,calc(100vw-2rem))] overflow-hidden">
+                <div className="shrink-0 mt-0.5">{icon}</div>
+                <div className="flex-1 min-w-0 max-h-36 overflow-y-auto [overflow-wrap:anywhere] whitespace-pre-wrap">
+                  {resolveValue(toastItem.message, toastItem)}
+                </div>
+                {toastItem.type !== 'loading' && (
+                  <button
+                    type="button"
+                    onClick={() => toast.dismiss(toastItem.id)}
+                    aria-label={t('actions.close')}
+                    title={t('actions.close')}
+                    className="shrink-0 mt-0.5 p-0.5 rounded text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition-colors"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            )}
+          </ToastBar>
+        )}
+      </Toaster>
 
       {/* Top Multi-Tab Bar */}
       <TabBar
