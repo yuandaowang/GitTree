@@ -84,7 +84,19 @@
     "aheadTooltip": "领先远程 {{count}} 个未推送提交",
     "behindTooltip": "落后远程 {{count}} 个待拉取提交",
     "uncommittedTooltip": "{{count}} 个未提交变更",
-    "openTerminalTooltip": "在终端中打开"
+    "openTerminalTooltip": "在终端中打开",
+    "statusTooltip": {
+      "synced": "已同步 (工作区干净)",
+      "dirty": "有未提交改动",
+      "needs_push": "待推送 (领先远程提交)",
+      "needs_pull": "待拉取 (落后远程提交)",
+      "needs_sync": "需同步 (存在未提交改动与提交差异)",
+      "diverged": "已分叉 (与远程存在双边差异)",
+      "error": "异常 / 仓库不可访问",
+      "ready": "已配置远程 (当前分支未关联上游)",
+      "local_only": "仅本地仓库",
+      "not_configured": "未配置 / 非 Git 仓库"
+    }
   },
   "groups": {
     "noLabel": "未打标签",

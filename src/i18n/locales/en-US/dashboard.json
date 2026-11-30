@@ -84,7 +84,19 @@
     "aheadTooltip": "{{count}} unpushed commits ahead of upstream",
     "behindTooltip": "{{count}} commits behind upstream",
     "uncommittedTooltip": "{{count}} uncommitted changes",
-    "openTerminalTooltip": "Open in Terminal"
+    "openTerminalTooltip": "Open in Terminal",
+    "statusTooltip": {
+      "synced": "Synced (Clean)",
+      "dirty": "Uncommitted Changes",
+      "needs_push": "Needs Push (Ahead of Remote)",
+      "needs_pull": "Needs Pull (Behind Remote)",
+      "needs_sync": "Needs Sync (Uncommitted + Commit Diff)",
+      "diverged": "Diverged from Remote",
+      "error": "Error / Unreachable",
+      "ready": "Remote Configured (No Upstream Tracking)",
+      "local_only": "Local Only",
+      "not_configured": "Not Configured / Not a Git Repo"
+    }
   },
   "groups": {
     "noLabel": "No Label",

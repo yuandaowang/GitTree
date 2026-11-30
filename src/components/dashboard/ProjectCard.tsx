@@ -5,6 +5,7 @@ import type { Project } from '../../types';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { confirmDialog } from '../../stores/useConfirmStore';
 import { labelCatalog, labelColorClass } from '../../lib/labels';
+import { resolveProjectStatusStyle } from '../../lib/projectStatus';
 import { formatRelativeTime } from '../../lib/format';
 import { tauriApi } from '../../lib/tauri';
 import toast from 'react-hot-toast';
@@ -325,17 +326,18 @@ export const ProjectCard = React.memo(function ProjectCard({ project }: ProjectC
     window.addEventListener('keydown', handleKeyDown, true);
   };
 
+  const statusStyle = resolveProjectStatusStyle(project);
+  const statusTooltip = t(`dashboard:card.statusTooltip.${statusStyle.tone}`);
+
   const borderHighlight = isDropTarget
     ? 'relative z-40 border-teal-500 ring-2 ring-teal-500 ring-offset-2 dark:ring-offset-gray-950 bg-teal-50/70 dark:bg-teal-950/60 scale-[1.01] shadow-lg'
     : isDragging
     ? 'relative z-40 scale-[0.98] border-dashed border-2 border-teal-500 bg-teal-50/40 dark:bg-teal-950/40 shadow-md'
     : isAnyDragging
-    ? 'opacity-55 border-gray-200 dark:border-gray-800'
-    : isError
-    ? 'border-l-4 border-l-rose-500 border-gray-200 dark:border-gray-800'
+    ? `opacity-55 border-l-4 ${statusStyle.borderClass} border-gray-200 dark:border-gray-800`
     : isSelected
-    ? 'border-l-4 border-l-teal-600 border-teal-300 dark:border-teal-700'
-    : 'border-gray-200 dark:border-gray-800 hover:border-teal-400 dark:hover:border-teal-600';
+    ? `border-l-4 ${statusStyle.borderClass} border-t-teal-400 border-r-teal-400 border-b-teal-400 dark:border-t-teal-600 dark:border-r-teal-600 dark:border-b-teal-600 ring-2 ring-teal-500/35 bg-teal-50/20 dark:bg-teal-950/20`
+    : `border-l-4 ${statusStyle.borderClass} border-gray-200 dark:border-gray-800 hover:border-t-teal-400 hover:border-r-teal-400 hover:border-b-teal-400 dark:hover:border-t-teal-600 dark:hover:border-r-teal-600 dark:hover:border-b-teal-600`;
 
   return (
     <div
@@ -617,8 +619,17 @@ export const ProjectCard = React.memo(function ProjectCard({ project }: ProjectC
       {/* Bottom Compact Git Status Row */}
       <div className="flex items-center justify-between pt-2 border-t border-gray-100 dark:border-gray-800/80 text-xs">
         <div className="flex items-center gap-2.5 min-w-0">
-          <span className="font-mono font-bold text-gray-900 dark:text-gray-100 truncate text-[11px] max-w-[140px]">
-            {currentBranch}
+          <span
+            className="inline-flex items-center gap-1.5 min-w-0"
+            title={statusTooltip}
+          >
+            <span
+              className={`w-2 h-2 rounded-full shrink-0 ${statusStyle.dotClass}`}
+              aria-hidden="true"
+            />
+            <span className="font-mono font-bold text-gray-900 dark:text-gray-100 truncate text-[11px] max-w-[140px]">
+              {currentBranch}
+            </span>
           </span>
 
           {hasRemote ? (
