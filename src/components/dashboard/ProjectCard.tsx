@@ -33,6 +33,9 @@ import {
   Code2,
   GitFork,
   GitCommit,
+  GitBranch,
+  Tag,
+  UserCheck,
   ChevronDown,
   ChevronRight,
 } from 'lucide-react';
@@ -716,6 +719,51 @@ export const ProjectCard = React.memo(function ProjectCard({ project }: ProjectC
               )}
             </div>
           )}
+
+          {/* Repo Snapshot Counters: Branches, Stashes, Latest Tag & Local Identity Override */}
+          {git?.isRepo &&
+            ((git.localBranchCount ?? 0) > 0 ||
+              (git.stashCount ?? 0) > 0 ||
+              Boolean(git.latestTag) ||
+              Boolean(git.localIdentityOverride)) && (
+              <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                {(git.localBranchCount ?? 0) > 0 && (
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded bg-gray-200/60 dark:bg-gray-700/50 text-gray-600 dark:text-gray-300">
+                    <GitBranch className="w-2.5 h-2.5 shrink-0" />
+                    <span>{t('dashboard:card.profile.branches', { count: git.localBranchCount })}</span>
+                  </span>
+                )}
+                {(git.stashCount ?? 0) > 0 && (
+                  <span
+                    className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded bg-teal-500/15 text-teal-700 dark:text-teal-300 font-medium"
+                    title={t('dashboard:card.profile.stashTooltip', { count: git.stashCount })}
+                  >
+                    <Archive className="w-2.5 h-2.5 shrink-0" />
+                    <span>{t('dashboard:card.profile.stashes', { count: git.stashCount })}</span>
+                  </span>
+                )}
+                {git.latestTag && (
+                  <span
+                    className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 font-mono max-w-[120px] truncate"
+                    title={t('dashboard:card.profile.tagTooltip', { tag: git.latestTag })}
+                  >
+                    <Tag className="w-2.5 h-2.5 shrink-0" />
+                    <span className="truncate">{git.latestTag}</span>
+                  </span>
+                )}
+                {git.localIdentityOverride && (
+                  <span
+                    className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 font-medium max-w-[175px] truncate"
+                    title={t('dashboard:card.profile.identityTooltip', {
+                      identity: git.localIdentityOverride,
+                    })}
+                  >
+                    <UserCheck className="w-2.5 h-2.5 shrink-0" />
+                    <span className="truncate">{git.localIdentityOverride}</span>
+                  </span>
+                )}
+              </div>
+            )}
           <div className="flex items-center justify-between gap-2 text-[10px] text-gray-400">
             <div className="flex items-center gap-2 min-w-0">
               <span className="inline-flex items-center gap-1 shrink-0">

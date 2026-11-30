@@ -45,6 +45,14 @@ pub struct GitStatus {
     pub changed_preview_paths: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repo_state: Option<String>,
+    #[serde(default)]
+    pub local_branch_count: usize,
+    #[serde(default)]
+    pub stash_count: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub latest_tag: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_identity_override: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -107,6 +107,13 @@
       "modified": "Modified {{count}}",
       "untracked": "Untracked {{count}}"
     },
+    "profile": {
+      "branches": "{{count}} branches",
+      "stashes": "Stash {{count}}",
+      "stashTooltip": "{{count}} saved stash entry/entries in this repo",
+      "tagTooltip": "Latest reachable tag: {{tag}}",
+      "identityTooltip": "Local Git identity override (differs from global): {{identity}}"
+    },
     "worktreesCount": "Worktrees ({{count}})",
     "worktreesDirtyCount": "{{count}} dirty",
     "worktreesToggleTooltip": "Expand or collapse linked Git worktrees",

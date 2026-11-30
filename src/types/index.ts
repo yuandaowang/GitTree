@@ -17,6 +17,10 @@ export interface GitStatus {
   conflictedFiles?: number;
   changedPreviewPaths?: string[];
   repoState?: 'merge' | 'rebase' | 'bisect' | 'cherry_pick' | 'revert' | 'am' | string | null;
+  localBranchCount?: number;
+  stashCount?: number;
+  latestTag?: string | null;
+  localIdentityOverride?: string | null;
 }
 
 export type ProjectStatus =

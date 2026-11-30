@@ -105,9 +105,87 @@ pub(crate) fn collect_diff(
     })
 }
 
+fn resolve_latest_tag(repo: &Repository) -> Option<String> {
+    let tag_names = repo.tag_names(None).ok()?;
+    if tag_names.is_empty() {
+        return None;
+    }
+
+    let mut commit_to_tag: HashMap<Oid, String> = HashMap::new();
+    if let Ok(refs) = repo.references_glob("refs/tags/*") {
+        for r in refs.flatten().take(500) {
+            let short = r.shorthand().unwrap_or("").trim().to_string();
+            if short.is_empty() {
+                continue;
+            }
+            if let Ok(commit) = r.peel_to_commit() {
+                commit_to_tag.entry(commit.id()).or_insert(short);
+            }
+        }
+    }
+
+    if !commit_to_tag.is_empty() {
+        if let Ok(mut revwalk) = repo.revwalk() {
+            if revwalk.push_head().is_ok() {
+                let _ = revwalk.set_sorting(Sort::TIME);
+                for oid in revwalk.take(200).flatten() {
+                    if let Some(tag) = commit_to_tag.get(&oid) {
+                        return Some(tag.clone());
+                    }
+                }
+            }
+        }
+    }
+
+    tag_names.iter().flatten().max().map(|s| s.to_string())
+}
+
+fn detect_local_identity_override(repo: &Repository) -> Option<String> {
+    let cfg = repo.config().ok()?;
+    let local_cfg = cfg.open_level(git2::ConfigLevel::Local).ok()?;
+    let local_email = local_cfg
+        .get_string("user.email")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let local_name = local_cfg
+        .get_string("user.name")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+
+    if local_email.is_none() && local_name.is_none() {
+        return None;
+    }
+
+    let global_cfg = cfg.open_level(git2::ConfigLevel::Global).ok();
+    let global_email = global_cfg
+        .as_ref()
+        .and_then(|g| g.get_string("user.email").ok())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    let global_name = global_cfg
+        .as_ref()
+        .and_then(|g| g.get_string("user.name").ok())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+
+    let email_differs = local_email
+        .as_deref()
+        .is_some_and(|le| global_email.as_deref().is_some_and(|ge| le != ge));
+    let name_differs = local_name
+        .as_deref()
+        .is_some_and(|ln| global_name.as_deref().is_some_and(|gn| ln != gn));
+
+    if email_differs || name_differs {
+        return local_email.or(local_name);
+    }
+    None
+}
+
 impl GitReader {
     pub fn get_repo_status(repo_path: &Path) -> Result<GitStatus, String> {
-        let repo = Repository::open(repo_path).map_err(|e| e.to_string())?;
+        let mut repo = Repository::open(repo_path).map_err(|e| e.to_string())?;
 
         let head = repo.head().ok();
         let current_branch = head.as_ref().and_then(|h| {
@@ -231,6 +309,24 @@ impl GitReader {
             .and_then(|c| c.author().name().map(|s| s.trim().to_string()))
             .filter(|s| !s.is_empty());
 
+        let local_branch_count = repo
+            .branches(Some(BranchType::Local))
+            .map(|iter| iter.flatten().count())
+            .unwrap_or(0);
+        let latest_tag = resolve_latest_tag(&repo);
+        let local_identity_override = detect_local_identity_override(&repo);
+
+        // Drop immutable borrows of `repo` before calling `stash_foreach(&mut self)`.
+        drop(latest_commit);
+        drop(head);
+        drop(statuses);
+
+        let mut stash_count = 0usize;
+        let _ = repo.stash_foreach(|_, _, _| {
+            stash_count += 1;
+            true
+        });
+
         Ok(GitStatus {
             is_repo: true,
             current_branch,
@@ -250,6 +346,10 @@ impl GitReader {
             conflicted_files,
             changed_preview_paths,
             repo_state,
+            local_branch_count,
+            stash_count,
+            latest_tag,
+            local_identity_override,
         })
     }
 
@@ -1132,6 +1232,10 @@ mod tests {
                 .expect("commit diff");
         assert_eq!(commit_diff.added_lines, 1);
 
+        let commit_obj = repo.find_object(commit_oid, None).expect("find commit obj");
+        repo.tag_lightweight("v0.1.0", &commit_obj, false)
+            .expect("create lightweight tag");
+
         let status = GitReader::get_repo_status(temp.path()).expect("get status");
         assert!(status.is_repo);
         assert_eq!(status.uncommitted_files, 1);
@@ -1143,6 +1247,9 @@ mod tests {
             vec!["new_file.txt".to_string()]
         );
         assert!(status.repo_state.is_none());
+        assert!(status.local_branch_count >= 1);
+        assert_eq!(status.stash_count, 0);
+        assert_eq!(status.latest_tag.as_deref(), Some("v0.1.0"));
         assert_eq!(status.last_commit_summary.as_deref(), Some("Initial commit"));
         assert_eq!(status.last_commit_author.as_deref(), Some("Test User"));
         assert_eq!(
