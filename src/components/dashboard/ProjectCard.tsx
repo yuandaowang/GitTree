@@ -8,6 +8,7 @@ import { Tooltip } from '../common/Tooltip';
 import { labelCatalog, labelColorClass } from '../../lib/labels';
 import { resolveProjectStatusStyle } from '../../lib/projectStatus';
 import { formatRelativeTime } from '../../lib/format';
+import { resolveProjectRemote } from '../../lib/gitRemote';
 import { tauriApi } from '../../lib/tauri';
 import {
   snapshotCardRects,
@@ -205,9 +206,14 @@ export const ProjectCard = React.memo(function ProjectCard({
     if (syncAction) return;
     setSyncAction('pull');
     try {
+      const remote = await resolveProjectRemote(project, (path) => tauriApi.getRemotes(path));
+      if (!remote) {
+        toast.error(t('dashboard:toast.noRemote'));
+        return;
+      }
       const res = await tauriApi.gitPull(
         project.localPath,
-        'origin',
+        remote,
         undefined,
         defaultPullRebase
       );
@@ -229,7 +235,12 @@ export const ProjectCard = React.memo(function ProjectCard({
     if (syncAction) return;
     setSyncAction('push');
     try {
-      const res = await tauriApi.gitPush(project.localPath, 'origin');
+      const remote = await resolveProjectRemote(project, (path) => tauriApi.getRemotes(path));
+      if (!remote) {
+        toast.error(t('dashboard:toast.noRemote'));
+        return;
+      }
+      const res = await tauriApi.gitPush(project.localPath, remote);
       if (res.success) {
         toast.success(t('dashboard:toast.quickPushDone', { name: project.name }));
         await refreshSingleProject(project.id, true);

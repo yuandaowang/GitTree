@@ -1,6 +1,6 @@
 # GitTree 竞争力补强路线图（Git 能力补齐 · 阅读体验 · 多仓库差异化 · 工程质量）
 
-> **文档状态**：规划已确认，尚未实施（2026-11-30）  
+> **文档状态**：Phase 0 已实施（2026-11-30）；Phase 1 起尚未实施  
 > **目标目录**：`plans/competitive-feature-roadmap.md`  
 > **前置文档**：[feature-roadmap-ux-and-visualization.md](./feature-roadmap-ux-and-visualization.md)（Phase 1 ~ 4 已完成）、[code-audit-remediation-plan.md](./code-audit-remediation-plan.md)、[settings-enhancement-plan.md](./settings-enhancement-plan.md)  
 > **关联核心模块**：[cli.rs](file:///Users/wang/Desktop/Coding/GitTree/src-tauri/src/git/cli.rs)、[reader.rs](file:///Users/wang/Desktop/Coding/GitTree/src-tauri/src/git/reader.rs)、[pool.rs](file:///Users/wang/Desktop/Coding/GitTree/src-tauri/src/git/pool.rs)、[commands.rs](file:///Users/wang/Desktop/Coding/GitTree/src-tauri/src/commands.rs)、[models.rs](file:///Users/wang/Desktop/Coding/GitTree/src-tauri/src/models.rs)、[scanner.rs](file:///Users/wang/Desktop/Coding/GitTree/src-tauri/src/scanner.rs)、[DiffViewer.tsx](file:///Users/wang/Desktop/Coding/GitTree/src/components/repo/DiffViewer.tsx)、[PushModal.tsx](file:///Users/wang/Desktop/Coding/GitTree/src/components/repo/dialogs/PushModal.tsx)、[RepoSidebar.tsx](file:///Users/wang/Desktop/Coding/GitTree/src/components/repo/RepoSidebar.tsx)、[BulkDock.tsx](file:///Users/wang/Desktop/Coding/GitTree/src/components/dashboard/BulkDock.tsx)、[useWorkspaceStore.ts](file:///Users/wang/Desktop/Coding/GitTree/src/stores/useWorkspaceStore.ts)、[useRepoStore.ts](file:///Users/wang/Desktop/Coding/GitTree/src/stores/useRepoStore.ts)
@@ -101,7 +101,7 @@ GitTree 的多仓库看板、活跃度仪表盘和 Insights 可视化已经领�
 - **后端**：在 `GitCli::run_git_with_env` 中把最近 200 次调用写入进程内环形缓冲（`Mutex<VecDeque<GitCallRecord>>`，不跨 `.await` 持锁），记录：子命令与参数、耗时、退出码、stderr 前 500 字符。
   - 脱敏：URL 中的凭据（`https://user:token@host` → `https://***@host`）与 `-c http.extraHeader=...` 一类参数值必须替换。
 - **命令**：`export_diagnostics(target_path: String)`，写出一个文本 / JSON 文件，包含应用版本、操作系统、`git --version`、设置（不含扫描目录以外的路径）、项目数量与状态分布、最近 Git 调用记录。
-- **前端**：设置 → 诊断页增加「导出诊断信息」按钮，使用 `dialog.save` 选择保存位置。
+- **前端**：设置 → 诊断页增加「导出诊断信息」按钮。保存对话框由 Rust 命令通过已接入的 `tauri-plugin-dialog` 打开，与现有备份导出一致，前端不另引 dialog 的 JS 包。
 - **验收**：Rust 单测覆盖脱敏规则；导出文件中不出现明文凭据。
 
 ---

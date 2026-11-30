@@ -1,0 +1,221 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Project, ProjectStatus } from '../types';
+import {
+  filterProjects,
+  pruneSelectedProjectIds,
+  readDashboardView,
+  reconcileRepoTabs,
+  sortProjects,
+  writeDashboardView,
+  type DashboardFilterCriteria,
+} from './dashboardView';
+
+function project(overrides: Partial<Project> & Pick<Project, 'id' | 'name'>): Project {
+  return {
+    localPath: `/repos/${overrides.name}`,
+    remoteUrl: null,
+    remoteHost: 'local',
+    projectStatus: 'ready',
+    gitStatus: null,
+    createdAt: '2026-01-01T00:00:00Z',
+    lastSynced: null,
+    lastActivity: null,
+    favorite: false,
+    archived: false,
+    labels: [],
+    ...overrides,
+  };
+}
+
+const openCriteria: DashboardFilterCriteria = {
+  searchQuery: '',
+  statusFilter: 'all',
+  selectedLabels: [],
+  favoritesOnly: false,
+  showArchived: true,
+};
+
+describe('filterProjects', () => {
+  const projects = [
+    project({
+      id: 'a',
+      name: 'Alpha',
+      localPath: '/work/alpha',
+      remoteUrl: 'https://example.com/alpha.git',
+      projectStatus: 'dirty',
+      labels: ['Work'],
+      gitStatus: {
+        isRepo: true,
+        currentBranch: 'feature/search',
+        unpushedCommits: 0,
+        behindCommits: 0,
+        uncommittedFiles: 2,
+        hasRemote: true,
+        upstream: 'origin/feature/search',
+        remoteUrl: 'https://example.com/alpha.git',
+        lastChecked: '',
+      },
+    }),
+    project({ id: 'b', name: 'Beta', projectStatus: 'synced', favorite: true, labels: ['home'] }),
+    project({ id: 'c', name: 'Gamma', projectStatus: 'local_only', archived: true }),
+    project({
+      id: 'd',
+      name: 'Delta',
+      projectStatus: 'needs_sync',
+      gitStatus: {
+        isRepo: true,
+        currentBranch: 'main',
+        unpushedCommits: 1,
+        behindCommits: 1,
+        uncommittedFiles: 0,
+        hasRemote: true,
+        upstream: 'upstream/main',
+        remoteUrl: null,
+        lastChecked: '',
+      },
+    }),
+  ];
+
+  it('matches name, path, remote, branch, and label', () => {
+    expect(filterProjects(projects, { ...openCriteria, searchQuery: 'ALPHA' }).map((p) => p.id)).toEqual([
+      'a',
+    ]);
+    expect(filterProjects(projects, { ...openCriteria, searchQuery: '/work/alpha' }).map((p) => p.id)).toEqual([
+      'a',
+    ]);
+    expect(filterProjects(projects, { ...openCriteria, searchQuery: 'example.com' }).map((p) => p.id)).toEqual([
+      'a',
+    ]);
+    expect(filterProjects(projects, { ...openCriteria, searchQuery: 'feature/search' }).map((p) => p.id)).toEqual([
+      'a',
+    ]);
+    expect(filterProjects(projects, { ...openCriteria, searchQuery: 'home' }).map((p) => p.id)).toEqual(['b']);
+  });
+
+  it('treats dirty and needs_sync as the dirty status filter', () => {
+    const ids = filterProjects(projects, { ...openCriteria, statusFilter: 'dirty' }).map((p) => p.id);
+    expect(ids).toEqual(['a', 'd']);
+  });
+
+  it('keeps repositories without a remote in the local-only filter', () => {
+    const ids = filterProjects(projects, { ...openCriteria, statusFilter: 'local_only' }).map((p) => p.id);
+    expect(ids).toEqual(['b', 'c']);
+  });
+
+  it('applies favorites, archive, and label filters together', () => {
+    expect(
+      filterProjects(projects, { ...openCriteria, favoritesOnly: true, showArchived: false }).map((p) => p.id)
+    ).toEqual(['b']);
+    expect(
+      filterProjects(projects, { ...openCriteria, selectedLabels: ['work'], showArchived: false }).map(
+        (p) => p.id
+      )
+    ).toEqual(['a']);
+  });
+});
+
+describe('pruneSelectedProjectIds', () => {
+  const projects = [
+    project({ id: 'visible', name: 'Visible' }),
+    project({ id: 'archived', name: 'Archived', archived: true }),
+  ];
+
+  it('drops selected repositories hidden by the current filter', () => {
+    const kept = pruneSelectedProjectIds(['visible', 'archived', 'missing'], projects, {
+      ...openCriteria,
+      showArchived: false,
+    });
+    expect(kept).toEqual(['visible']);
+  });
+});
+
+describe('readDashboardView', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('rejects unknown values and caps stored labels and search text', () => {
+    writeDashboardView({
+      density: 'detail',
+      layout: 'list',
+      groupBy: 'label',
+      sortBy: 'name',
+      statusFilter: 'not-a-status' as ProjectStatus,
+      selectedLabels: ['A', 'a', ...Array.from({ length: 50 }, (_, i) => `L${i}`)],
+      favoritesOnly: true,
+      showArchived: false,
+      searchQuery: 'x'.repeat(250),
+      dashboardView: 'projects',
+    });
+    const stored = readDashboardView();
+    expect(stored.statusFilter).toBe('all');
+    expect(stored.selectedLabels).toHaveLength(40);
+    expect(stored.selectedLabels[0]).toBe('A');
+    expect(stored.searchQuery).toHaveLength(200);
+    expect(stored.favoritesOnly).toBe(true);
+
+    localStorage.setItem('gittree.dashboard.view', '{');
+    expect(readDashboardView().density).toBe('simple');
+  });
+});
+
+describe('reconcileRepoTabs', () => {
+  const projects = [project({ id: 'p1', name: 'Renamed', localPath: '/new/path' })];
+
+  it('drops missing projects and refreshes the main tab path while keeping worktree paths', () => {
+    const session = reconcileRepoTabs(
+      {
+        activeTabId: 'gone',
+        tabs: [
+          { id: 'p1', title: 'Old', repoPath: '/old/path', projectId: 'p1' },
+          { id: 'wt:p1:/tmp/wt', title: 'Feature', repoPath: '/tmp/wt', projectId: 'p1' },
+          { id: 'missing', title: 'Missing', repoPath: '/missing', projectId: 'missing' },
+        ],
+      },
+      projects
+    );
+    expect(session.activeTabId).toBe('home');
+    expect(session.tabs).toEqual([
+      { id: 'p1', title: 'Renamed', repoPath: '/new/path', projectId: 'p1' },
+      { id: 'wt:p1:/tmp/wt', title: 'Feature', repoPath: '/tmp/wt', projectId: 'p1' },
+    ]);
+  });
+});
+
+describe('sortProjects', () => {
+  it('orders by favorite, then by name', () => {
+    const sorted = sortProjects(
+      [
+        project({ id: 'b', name: 'Bravo' }),
+        project({ id: 'a', name: 'Alpha', favorite: true }),
+      ],
+      'favorite'
+    );
+    expect(sorted.map((p) => p.id)).toEqual(['a', 'b']);
+  });
+
+  it('orders dirtier repositories first', () => {
+    const sorted = sortProjects(
+      [
+        project({ id: 'clean', name: 'Clean' }),
+        project({
+          id: 'dirty',
+          name: 'Zed',
+          gitStatus: {
+            isRepo: true,
+            currentBranch: 'main',
+            unpushedCommits: 3,
+            behindCommits: 0,
+            uncommittedFiles: 1,
+            hasRemote: true,
+            upstream: null,
+            remoteUrl: null,
+            lastChecked: '',
+          },
+        }),
+      ],
+      'dirty'
+    );
+    expect(sorted.map((p) => p.id)).toEqual(['dirty', 'clean']);
+  });
+});

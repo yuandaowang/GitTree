@@ -120,6 +120,9 @@
   "diagnosticsProjectCount": "Tracked Repositories",
   "diagnosticsDataDir": "Local Data Directory",
   "openDataDir": "Open in Finder",
+  "exportDiagnostics": "Export Diagnostics",
+  "exportingDiagnostics": "Exporting...",
+  "diagnosticsExportHint": "Includes the app version, OS, Git version, settings, repository status counts, and recent Git commands. Credentials are removed. Repository paths and the default clone directory are left out.",
   "toast": {
     "saved": "Settings saved",
     "saveFailed": "Failed to save settings: {{error}}",
@@ -131,6 +134,8 @@
     "backupImportFailed": "Failed to import backup: {{error}}",
     "scannedSynced": "Scanned and added {{count}} new repositories",
     "scanNoneNew": "Scan finished, no new untracked repositories found",
-    "scanFailed": "Scan failed: {{error}}"
+    "scanFailed": "Scan failed: {{error}}",
+    "diagnosticsExported": "Diagnostics exported to {{path}}",
+    "diagnosticsExportFailed": "Failed to export diagnostics: {{error}}"
   }
 }

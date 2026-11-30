@@ -48,6 +48,9 @@ jobs:
       - name: Build frontend & typecheck
         run: npm run build
 
+      - name: Run frontend unit tests
+        run: npm test
+
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -60,7 +63,7 @@ jobs:
           key: ci-${{ matrix.os }}
 
       - name: Run Clippy
-        run: cargo clippy --manifest-path src-tauri/Cargo.toml -- -D warnings
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 
       - name: Run Rust unit & benchmark tests
         run: cargo test --manifest-path src-tauri/Cargo.toml

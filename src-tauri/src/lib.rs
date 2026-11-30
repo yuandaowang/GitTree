@@ -125,6 +125,7 @@ pub fn run() {
             commands::get_global_git_identity,
             commands::set_global_git_identity,
             commands::get_diagnostics_info,
+            commands::export_diagnostics,
             commands::export_workspace_bundle,
             commands::import_workspace_bundle,
             commands::pick_directory,

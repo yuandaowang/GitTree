@@ -61,6 +61,20 @@ export function filterProjects(
   });
 }
 
+/** Keep only selected ids that are still visible under the active dashboard filters. */
+export function pruneSelectedProjectIds(
+  selectedIds: Iterable<string>,
+  projects: Project[],
+  criteria: DashboardFilterCriteria
+): string[] {
+  const visible = new Set(filterProjects(projects, criteria).map((project) => project.id));
+  const kept: string[] = [];
+  for (const id of selectedIds) {
+    if (visible.has(id)) kept.push(id);
+  }
+  return kept;
+}
+
 export type DashboardSubView = 'projects' | 'activity';
 
 const STATUS_FILTERS = new Set<ProjectStatus>([

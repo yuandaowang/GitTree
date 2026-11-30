@@ -172,7 +172,8 @@
     "pushSkippedDirty": "Skipped: Working tree has uncommitted changes",
     "pushUpToDate": "Up to date: No unpushed commits",
     "pushSuccess": "Push successful",
-    "pushFailed": "Push failed"
+    "pushFailed": "Push failed",
+    "noRemote": "Skipped: no remote is configured"
   },
   "addModal": {
     "title": "Add Repositories to GitTree",
@@ -352,6 +353,7 @@
     "descriptionFailed": "Failed to save note: {{error}}",
     "quickPullDone": "Pulled latest changes for {{name}}",
     "quickPullFailed": "Pull failed: {{error}}",
+    "noRemote": "This repository has no remote",
     "quickPushDone": "Pushed commits for {{name}}",
     "quickPushFailed": "Push failed: {{error}}",
     "favoriteFailed": "Toggle favorite failed: {{error}}",

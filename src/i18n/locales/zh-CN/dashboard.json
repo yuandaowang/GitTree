@@ -172,7 +172,8 @@
     "pushSkippedDirty": "已跳过：工作区存在未提交改动",
     "pushUpToDate": "已是最新：无待推送提交",
     "pushSuccess": "Push 成功",
-    "pushFailed": "Push 失败"
+    "pushFailed": "Push 失败",
+    "noRemote": "已跳过：没有可用的远程仓库"
   },
   "addModal": {
     "title": "添加仓库到 GitTree",
@@ -352,6 +353,7 @@
     "descriptionFailed": "保存备注失败: {{error}}",
     "quickPullDone": "已拉取 {{name}} 的最新更新",
     "quickPullFailed": "拉取失败: {{error}}",
+    "noRemote": "这个仓库没有可用的远程",
     "quickPushDone": "已推送 {{name}} 的本地提交",
     "quickPushFailed": "推送失败: {{error}}",
     "favoriteFailed": "切换收藏状态失败: {{error}}",

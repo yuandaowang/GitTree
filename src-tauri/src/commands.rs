@@ -1,3 +1,4 @@
+use crate::git::cli::{sanitize_recorded_text, GitCallRecord};
 use crate::git::{graph::GraphNode, GitCli, GitGraph, GitInsights, GitPool, GitReader};
 use crate::importer::SourceTreeImporter;
 use crate::models::{
@@ -10,7 +11,7 @@ use crate::models::{
 use crate::scanner::RepositoryScanner;
 use crate::store::ProjectStore;
 use crate::watcher::RepoWatcher;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -1156,6 +1157,124 @@ pub async fn get_diagnostics_info(state: State<'_, AppState>) -> Result<Diagnost
     })
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DiagnosticsExport<'a> {
+    app_version: &'a str,
+    os: &'a str,
+    arch: &'a str,
+    git_version: &'a str,
+    settings: &'a AppSettings,
+    project_count: usize,
+    status_counts: &'a BTreeMap<String, usize>,
+    recent_git_calls: &'a [GitCallRecord],
+}
+
+pub(crate) struct DiagnosticsReport<'a> {
+    pub app_version: &'a str,
+    pub os: &'a str,
+    pub arch: &'a str,
+    pub git_version: &'a str,
+    pub settings: &'a AppSettings,
+    pub project_count: usize,
+    pub status_counts: &'a BTreeMap<String, usize>,
+    pub calls: &'a [GitCallRecord],
+}
+
+/// Build the diagnostics document. Clone directories are omitted and Git output is sanitized again.
+pub(crate) fn render_diagnostics_json(report: DiagnosticsReport<'_>) -> Result<String, String> {
+    let mut exported_settings = report.settings.clone();
+    exported_settings.default_clone_dir.clear();
+    let recent_git_calls: Vec<GitCallRecord> = report
+        .calls
+        .iter()
+        .map(|call| GitCallRecord {
+            args: call
+                .args
+                .iter()
+                .map(|arg| sanitize_recorded_text(arg))
+                .collect(),
+            duration_ms: call.duration_ms,
+            code: call.code,
+            stderr: sanitize_recorded_text(&call.stderr)
+                .chars()
+                .take(500)
+                .collect(),
+        })
+        .collect();
+    serde_json::to_string_pretty(&DiagnosticsExport {
+        app_version: report.app_version,
+        os: report.os,
+        arch: report.arch,
+        git_version: report.git_version,
+        settings: &exported_settings,
+        project_count: report.project_count,
+        status_counts: report.status_counts,
+        recent_git_calls: &recent_git_calls,
+    })
+    .map_err(|err| err.to_string())
+}
+
+fn project_status_counts(projects: &[Project]) -> BTreeMap<String, usize> {
+    let mut counts = BTreeMap::new();
+    for project in projects {
+        let key = match serde_json::to_value(&project.project_status) {
+            Ok(serde_json::Value::String(name)) => name,
+            _ => "unknown".to_string(),
+        };
+        *counts.entry(key).or_insert(0) += 1;
+    }
+    counts
+}
+
+#[tauri::command]
+pub async fn export_diagnostics(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Option<String>, String> {
+    let default_name = format!(
+        "gittree-diagnostics-{}.json",
+        chrono::Local::now().format("%Y-%m-%d")
+    );
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.dialog()
+        .file()
+        .add_filter("JSON", &["json"])
+        .set_file_name(&default_name)
+        .save_file(move |file| {
+            let path = file.and_then(|f| f.into_path().ok());
+            let _ = tx.send(path);
+        });
+
+    let Some(target_path) = rx.await.map_err(|err| err.to_string())? else {
+        return Ok(None);
+    };
+
+    let store = state.store.clone();
+    let json = tokio::task::spawn_blocking(move || {
+        let settings = store.load_settings();
+        let projects = store.load_projects();
+        let counts = project_status_counts(&projects);
+        let git_version = GitCli::git_version();
+        let calls = GitCli::recent_git_calls();
+        render_diagnostics_json(DiagnosticsReport {
+            app_version: env!("CARGO_PKG_VERSION"),
+            os: std::env::consts::OS,
+            arch: std::env::consts::ARCH,
+            git_version: &git_version,
+            settings: &settings,
+            project_count: projects.len(),
+            status_counts: &counts,
+            calls: &calls,
+        })
+    })
+    .await
+    .map_err(|err| err.to_string())??;
+
+    std::fs::write(&target_path, json).map_err(|err| err.to_string())?;
+    Ok(Some(target_path.to_string_lossy().to_string()))
+}
+
 #[tauri::command]
 pub async fn export_workspace_bundle(
     app: AppHandle,
@@ -1659,7 +1778,8 @@ mod tests {
         let nested = parent.join("nested");
         std::fs::create_dir_all(parent.join(".git")).expect("parent git");
         std::fs::create_dir_all(nested.join(".git")).expect("nested git");
-        let rejected = delete_local_repository(&parent, &[nested.clone()]).expect_err("nested");
+        let rejected =
+            delete_local_repository(&parent, std::slice::from_ref(&nested)).expect_err("nested");
         assert!(rejected.contains("inside this folder"));
         assert!(parent.exists());
     }
@@ -1673,5 +1793,42 @@ mod tests {
         assert!(resolve_safe_repo_path(&root, "").is_err());
         let ok = resolve_safe_repo_path(&root, "src/main.rs").expect("valid relative path");
         assert_eq!(ok, dir.path().join("src/main.rs"));
+    }
+
+    #[test]
+    fn test_diagnostics_export_redacts_secrets_and_clone_dir() {
+        let settings = AppSettings {
+            default_clone_dir: "/Users/me/secret-clones".into(),
+            scan_directories: vec!["/work".into()],
+            ..AppSettings::default()
+        };
+        let mut counts = BTreeMap::new();
+        counts.insert("ready".to_string(), 2usize);
+        let calls = vec![GitCallRecord {
+            args: vec![
+                "clone".into(),
+                "https://user:sekret@github.com/acme/app.git".into(),
+                "http.extraHeader=Authorization: Bearer sekret".into(),
+            ],
+            duration_ms: 12,
+            code: 0,
+            stderr: "fatal: https://user:sekret@github.com/acme/app.git\n".into(),
+        }];
+        let json = render_diagnostics_json(DiagnosticsReport {
+            app_version: "0.1.0",
+            os: "test-os",
+            arch: "test-arch",
+            git_version: "git version 2.0",
+            settings: &settings,
+            project_count: 2,
+            status_counts: &counts,
+            calls: &calls,
+        })
+        .expect("json");
+        assert!(!json.contains("sekret"), "{json}");
+        assert!(!json.contains("secret-clones"), "{json}");
+        assert!(json.contains("/work"));
+        assert!(json.contains("https://***@github.com/acme/app.git"));
+        assert!(json.contains("\"ready\": 2"));
     }
 }

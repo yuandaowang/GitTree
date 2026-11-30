@@ -19,6 +19,7 @@ import i18n, {
   resolveLocale,
 } from '../i18n';
 import {
+  pruneSelectedProjectIds,
   readDashboardView,
   writeDashboardView,
   readWorkspaceSession,
@@ -32,6 +33,7 @@ import {
   type DashboardSubView,
   type DashboardViewPreference,
 } from '../lib/dashboardView';
+import { resolveProjectRemote } from '../lib/gitRemote';
 import toast from 'react-hot-toast';
 
 export interface WorkspaceTab {
@@ -638,8 +640,18 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         });
         continue;
       }
+      const remote = await resolveProjectRemote(p, (path) => tauriApi.getRemotes(path));
+      if (!remote) {
+        results.push({
+          projectId: p.id,
+          name: p.name,
+          success: false,
+          message: i18n.t('dashboard:bulk.noRemote'),
+        });
+        continue;
+      }
       try {
-        const res = await tauriApi.gitPull(p.localPath, 'origin', undefined, useRebase, useFfOnly);
+        const res = await tauriApi.gitPull(p.localPath, remote, undefined, useRebase, useFfOnly);
         results.push({
           projectId: p.id,
           name: p.name,
@@ -689,8 +701,18 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         });
         continue;
       }
+      const remote = await resolveProjectRemote(p, (path) => tauriApi.getRemotes(path));
+      if (!remote) {
+        results.push({
+          projectId: p.id,
+          name: p.name,
+          success: false,
+          message: i18n.t('dashboard:bulk.noRemote'),
+        });
+        continue;
+      }
       try {
-        const res = await tauriApi.gitPush(p.localPath);
+        const res = await tauriApi.gitPush(p.localPath, remote);
         results.push({
           projectId: p.id,
           name: p.name,
@@ -792,6 +814,27 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 }));
 
 useWorkspaceStore.subscribe((state, prev) => {
+  const selectionScopeChanged =
+    state.projects !== prev.projects ||
+    state.searchQuery !== prev.searchQuery ||
+    state.statusFilter !== prev.statusFilter ||
+    state.selectedLabels !== prev.selectedLabels ||
+    state.favoritesOnly !== prev.favoritesOnly ||
+    state.showArchived !== prev.showArchived ||
+    state.selectedProjectIds !== prev.selectedProjectIds;
+  if (selectionScopeChanged && state.selectedProjectIds.size > 0) {
+    const kept = pruneSelectedProjectIds(state.selectedProjectIds, state.projects, {
+      searchQuery: state.searchQuery,
+      statusFilter: state.statusFilter,
+      selectedLabels: state.selectedLabels,
+      favoritesOnly: state.favoritesOnly,
+      showArchived: state.showArchived,
+    });
+    if (kept.length !== state.selectedProjectIds.size) {
+      useWorkspaceStore.setState({ selectedProjectIds: new Set(kept) });
+    }
+  }
+
   const nextPref = dashboardPreferenceFrom(state);
   const prevPref = dashboardPreferenceFrom(prev);
   if (JSON.stringify(nextPref) !== JSON.stringify(prevPref)) {

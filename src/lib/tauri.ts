@@ -307,6 +307,7 @@ export const tauriApi = {
   setGlobalGitIdentity: (name: string, email: string) =>
     invoke<void>('set_global_git_identity', { name, email }),
   getDiagnosticsInfo: () => invoke<DiagnosticsInfo>('get_diagnostics_info'),
+  exportDiagnostics: () => invoke<string | null>('export_diagnostics'),
   exportWorkspaceBundle: () => invoke<string | null>('export_workspace_bundle'),
   importWorkspaceBundle: () => invoke<WorkspaceImportResult | null>('import_workspace_bundle'),
   pickDirectory: () => invoke<string | null>('pick_directory'),

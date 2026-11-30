@@ -4,12 +4,61 @@ use crate::models::{
     WorktreeInfo,
 };
 use regex::Regex;
-use std::collections::{HashMap, HashSet};
+use serde::Serialize;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{Read, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
+
+const GIT_CALL_LOG_LIMIT: usize = 200;
+
+/// One sanitized Git invocation kept for the diagnostics export.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitCallRecord {
+    pub args: Vec<String>,
+    pub duration_ms: u64,
+    pub code: i32,
+    pub stderr: String,
+}
+
+/// In-memory ring of recent Git invocations. Tests use their own instance so they
+/// do not race the process-wide log.
+pub(crate) struct GitCallLog {
+    records: Mutex<VecDeque<GitCallRecord>>,
+}
+
+impl GitCallLog {
+    pub(crate) fn new() -> Self {
+        Self {
+            records: Mutex::new(VecDeque::new()),
+        }
+    }
+
+    pub(crate) fn record(&self, record: GitCallRecord) {
+        let mut guard = self.records.lock().unwrap_or_else(|err| err.into_inner());
+        if guard.len() >= GIT_CALL_LOG_LIMIT {
+            guard.pop_front();
+        }
+        guard.push_back(record);
+    }
+
+    pub(crate) fn snapshot(&self) -> Vec<GitCallRecord> {
+        self.records
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .iter()
+            .cloned()
+            .collect()
+    }
+}
+
+fn global_git_call_log() -> &'static GitCallLog {
+    static LOG: OnceLock<GitCallLog> = OnceLock::new();
+    LOG.get_or_init(GitCallLog::new)
+}
 
 pub struct GitCli;
 
@@ -25,6 +74,36 @@ fn redact_secrets(input: &str) -> String {
     } else {
         input.to_string()
     }
+}
+
+/// Remove URL userinfo and `http.extraHeader` values before anything is logged or exported.
+pub(crate) fn sanitize_recorded_text(input: &str) -> String {
+    redact_extra_headers(&redact_secrets(input))
+}
+
+fn redact_extra_headers(input: &str) -> String {
+    let lower = input.to_ascii_lowercase();
+    let needle = "http.extraheader";
+    let mut out = String::with_capacity(input.len());
+    let mut cursor = 0;
+    while let Some(rel) = lower[cursor..].find(needle) {
+        let start = cursor + rel;
+        out.push_str(&input[cursor..start]);
+        let after_key = start + needle.len();
+        if let Some(eq_rel) = input[after_key..].find('=') {
+            let value_start = after_key + eq_rel + 1;
+            out.push_str(&input[start..value_start]);
+            out.push_str("***");
+            let rest = &input[value_start..];
+            let value_len = rest.find(['\n', '\r']).unwrap_or(rest.len());
+            cursor = value_start + value_len;
+        } else {
+            out.push_str(&input[start..after_key]);
+            cursor = after_key;
+        }
+    }
+    out.push_str(&input[cursor..]);
+    out
 }
 
 fn posix_shell_quote(value: &str) -> String {
@@ -91,6 +170,10 @@ impl GitCli {
         Self::run_git_internal(repo_path, args, None, extra_envs, timeout)
     }
 
+    pub fn recent_git_calls() -> Vec<GitCallRecord> {
+        global_git_call_log().snapshot()
+    }
+
     fn run_git_internal(
         repo_path: &Path,
         args: &[&str],
@@ -98,6 +181,24 @@ impl GitCli {
         extra_envs: &[(&str, &str)],
         timeout: Duration,
     ) -> GitExecResult {
+        let started = Instant::now();
+        let recorded_args: Vec<String> = args.iter().copied().map(sanitize_recorded_text).collect();
+        let finish = |code: i32, result: GitExecResult| -> GitExecResult {
+            let stderr = sanitize_recorded_text(&result.stderr)
+                .chars()
+                .take(500)
+                .collect();
+            let duration_ms =
+                u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+            global_git_call_log().record(GitCallRecord {
+                args: recorded_args,
+                duration_ms,
+                code,
+                stderr,
+            });
+            result
+        };
+
         let mut cmd = Command::new("git");
         cmd.current_dir(repo_path);
         cmd.args(["--literal-pathspecs", "-c", "core.quotepath=false"]);
@@ -116,12 +217,15 @@ impl GitCli {
         let mut child = match cmd.spawn() {
             Ok(c) => c,
             Err(e) => {
-                return GitExecResult {
-                    success: false,
-                    code: -1,
-                    stdout: String::new(),
-                    stderr: format!("Failed to spawn git process: {e}"),
-                };
+                return finish(
+                    -1,
+                    GitExecResult {
+                        success: false,
+                        code: -1,
+                        stdout: String::new(),
+                        stderr: format!("Failed to spawn git process: {e}"),
+                    },
+                );
             }
         };
 
@@ -189,12 +293,15 @@ impl GitCli {
             } else {
                 stderr = format!("{stderr}\n{timeout_msg}");
             }
-            return GitExecResult {
-                success: false,
-                code: -1,
-                stdout,
-                stderr,
-            };
+            return finish(
+                -1,
+                GitExecResult {
+                    success: false,
+                    code: -1,
+                    stdout,
+                    stderr,
+                },
+            );
         }
 
         let (success, code) = match exit_status {
@@ -202,12 +309,15 @@ impl GitCli {
             None => (false, -1),
         };
 
-        GitExecResult {
-            success,
+        finish(
             code,
-            stdout,
-            stderr,
-        }
+            GitExecResult {
+                success,
+                code,
+                stdout,
+                stderr,
+            },
+        )
     }
 
     pub fn clone_repo(url: &str, target_dir: &Path) -> GitExecResult {
@@ -2424,5 +2534,35 @@ mod tests {
         )
         .expect("pre-rename commit diff");
         assert_eq!(initial_diff.added_lines, 2);
+    }
+
+    #[test]
+    fn test_sanitize_recorded_text_strips_credentials_and_headers() {
+        let raw = "clone https://user:sekret@github.com/acme/app.git -c http.extraHeader=Authorization: Bearer sekret\n";
+        let clean = sanitize_recorded_text(raw);
+        assert!(!clean.contains("sekret"));
+        assert!(clean.contains("https://***@github.com/acme/app.git"));
+        assert!(clean.contains("http.extraHeader=***"));
+        assert_eq!(sanitize_recorded_text("status --short"), "status --short");
+    }
+
+    #[test]
+    fn test_git_call_log_keeps_the_newest_two_hundred() {
+        let log = GitCallLog::new();
+        for index in 0..=GIT_CALL_LOG_LIMIT {
+            log.record(GitCallRecord {
+                args: vec![format!("cmd-{index}")],
+                duration_ms: index as u64,
+                code: 0,
+                stderr: String::new(),
+            });
+        }
+        let snapshot = log.snapshot();
+        assert_eq!(snapshot.len(), GIT_CALL_LOG_LIMIT);
+        assert_eq!(snapshot[0].args, vec!["cmd-1".to_string()]);
+        assert_eq!(
+            snapshot.last().map(|record| record.duration_ms),
+            Some(GIT_CALL_LOG_LIMIT as u64)
+        );
     }
 }

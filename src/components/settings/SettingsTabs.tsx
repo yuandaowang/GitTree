@@ -499,6 +499,7 @@ export function WorkspaceDataTab({
   const [diag, setDiag] = useState<DiagnosticsInfo | null>(null);
   const [isExporting, setIsExporting] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
+  const [isExportingDiagnostics, setIsExportingDiagnostics] = useState(false);
 
   const loadDiagnostics = () => {
     void tauriApi
@@ -522,6 +523,20 @@ export function WorkspaceDataTab({
       toast.error(t('toast.backupExportFailed', { error: String(e) }));
     } finally {
       setIsExporting(false);
+    }
+  };
+
+  const handleExportDiagnostics = async () => {
+    setIsExportingDiagnostics(true);
+    try {
+      const path = await tauriApi.exportDiagnostics();
+      if (path) {
+        toast.success(t('toast.diagnosticsExported', { path }));
+      }
+    } catch (e: unknown) {
+      toast.error(t('toast.diagnosticsExportFailed', { error: String(e) }));
+    } finally {
+      setIsExportingDiagnostics(false);
     }
   };
 
@@ -670,6 +685,17 @@ export function WorkspaceDataTab({
               {diag?.dataDir ?? '...'}
             </div>
           </div>
+          <button
+            type="button"
+            disabled={isExportingDiagnostics}
+            onClick={() => void handleExportDiagnostics()}
+            className="px-2.5 py-1 rounded-md bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200 font-medium inline-flex items-center gap-1 shrink-0 disabled:opacity-50"
+          >
+            <Download className="w-3 h-3" />
+            <span>
+              {isExportingDiagnostics ? t('exportingDiagnostics') : t('exportDiagnostics')}
+            </span>
+          </button>
           {diag?.dataDir && (
             <button
               type="button"
@@ -681,6 +707,7 @@ export function WorkspaceDataTab({
             </button>
           )}
         </div>
+        <p className="text-[11px] text-gray-500 dark:text-gray-400">{t('diagnosticsExportHint')}</p>
       </div>
     </div>
   );
