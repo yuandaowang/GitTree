@@ -128,6 +128,24 @@ fn validate_submodule_path(path: &str) -> Result<(), String> {
 }
 
 /// Reject values that Git would parse as options, including a leading `-` or control characters.
+fn safe_patch_path(file_path: &str) -> bool {
+    if file_path.is_empty()
+        || file_path.contains(['\n', '\r', '\0', '\\', '"'])
+        || file_path.starts_with(['/', '\\'])
+    {
+        return false;
+    }
+    let path = Path::new(file_path);
+    if path.is_absolute() {
+        return false;
+    }
+    path.components().all(|component| match component {
+        std::path::Component::Normal(part) => part != ".git" && !part.to_string_lossy().is_empty(),
+        std::path::Component::CurDir => true,
+        _ => false,
+    })
+}
+
 pub(crate) fn reject_option_token(value: &str) -> Result<&str, String> {
     let value = value.trim();
     if value.is_empty() || value.starts_with('-') || value.chars().any(char::is_control) {
@@ -918,7 +936,7 @@ impl GitCli {
         selected_line_indices: Option<&[usize]>,
         reverse_from_new: bool,
     ) -> Result<(String, u32, u32), String> {
-        if file_path.is_empty() || file_path.contains('\n') || file_path.contains('\r') {
+        if !safe_patch_path(file_path) {
             return Err("Invalid file path for patch".to_string());
         }
 
@@ -3561,6 +3579,15 @@ mod tests {
             ["push", "--force-with-lease", "--", "origin", "dev"]
         );
         assert!(push_arg_list(false, false, false, "--force", Some("main")).is_err());
+    }
+
+    #[test]
+    fn patch_paths_reject_traversal() {
+        assert!(!safe_patch_path("../etc/passwd"));
+        assert!(!safe_patch_path(".git/config"));
+        assert!(!safe_patch_path("/abs"));
+        assert!(!safe_patch_path("src\\main.rs"));
+        assert!(safe_patch_path("src/main.rs"));
     }
 
     #[test]
