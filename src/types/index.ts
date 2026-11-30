@@ -50,6 +50,7 @@ export interface Project {
   lastActivity: string | null;
   favorite: boolean;
   archived: boolean;
+  trusted: boolean;
   labels: string[];
   description?: string;
 }

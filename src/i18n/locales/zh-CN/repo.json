@@ -2,6 +2,15 @@
   "layout": {
     "resizeHint": "拖动调整布局大小（双击恢复默认）"
   },
+  "trust": {
+    "banner": "此仓库尚未信任。抓取、拉取、推送、提交、切换分支，以及会运行仓库钩子的操作已暂停。",
+    "trustAction": "信任此仓库",
+    "revokeAction": "取消信任",
+    "trusted": "已信任此仓库，Git 钩子和仓库配置会按原样执行",
+    "untrusted": "已取消信任。危险 Git 操作已再次暂停",
+    "failed": "无法更新信任状态：{{error}}",
+    "blocked": "此仓库尚未信任"
+  },
   "toolbar": {
     "history": "提交历史",
     "historyTooltip": "提交历史与分支拓扑图",

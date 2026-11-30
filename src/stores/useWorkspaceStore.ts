@@ -144,6 +144,7 @@ interface WorkspaceState {
   setProjectDescription: (projectId: string, description: string | null) => Promise<void>;
   toggleFavorite: (projectId: string) => Promise<void>;
   toggleArchive: (projectId: string) => Promise<void>;
+  setProjectTrust: (projectId: string, trusted: boolean) => Promise<void>;
   deleteProject: (projectId: string, deleteLocalFiles?: boolean) => Promise<void>;
 
   // Bulk dock
@@ -574,6 +575,20 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     }
   },
 
+  setProjectTrust: async (projectId: string, trusted: boolean) => {
+    try {
+      const value = await tauriApi.setProjectTrust(projectId, trusted);
+      set((state) => ({
+        projects: state.projects.map((p) => (p.id === projectId ? { ...p, trusted: value } : p)),
+      }));
+      toast.success(
+        value ? i18n.t('repo:trust.trusted') : i18n.t('repo:trust.untrusted')
+      );
+    } catch (e: unknown) {
+      toast.error(i18n.t('repo:trust.failed', { error: String(e) }));
+    }
+  },
+
   toggleArchive: async (projectId: string) => {
     try {
       const arch = await tauriApi.toggleArchive(projectId);
@@ -627,6 +642,15 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     const results: BulkResultItem[] = [];
 
     for (const p of targets) {
+      if (!p.trusted) {
+        results.push({
+          projectId: p.id,
+          name: p.name,
+          success: false,
+          message: i18n.t('dashboard:bulk.skippedUntrusted'),
+        });
+        continue;
+      }
       try {
         const res = await tauriApi.gitFetch(p.localPath);
         results.push({
@@ -662,6 +686,15 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     const useFfOnly = !useRebase;
 
     for (const p of targets) {
+      if (!p.trusted) {
+        results.push({
+          projectId: p.id,
+          name: p.name,
+          success: false,
+          message: i18n.t('dashboard:bulk.skippedUntrusted'),
+        });
+        continue;
+      }
       if ((p.gitStatus?.uncommittedFiles ?? 0) > 0) {
         results.push({
           projectId: p.id,
@@ -714,6 +747,15 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     const results: BulkResultItem[] = [];
 
     for (const p of targets) {
+      if (!p.trusted) {
+        results.push({
+          projectId: p.id,
+          name: p.name,
+          success: false,
+          message: i18n.t('dashboard:bulk.skippedUntrusted'),
+        });
+        continue;
+      }
       if ((p.gitStatus?.uncommittedFiles ?? 0) > 0) {
         results.push({
           projectId: p.id,

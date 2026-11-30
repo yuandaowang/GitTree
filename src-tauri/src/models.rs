@@ -102,10 +102,18 @@ pub struct Project {
     pub last_activity: Option<String>,
     pub favorite: bool,
     pub archived: bool,
+    /// Existing installs omitted this field and are treated as trusted.
+    /// Newly added repositories set it to false until the user opts in.
+    #[serde(default = "default_trusted")]
+    pub trusted: bool,
     #[serde(default)]
     pub labels: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+}
+
+fn default_trusted() -> bool {
+    true
 }
 
 pub const MAX_LABELS: usize = 8;
@@ -823,6 +831,28 @@ impl Default for AppSettings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn project_without_trusted_field_stays_trusted() {
+        let parsed: Project = serde_json::from_str(
+            r#"{
+                "id": "1",
+                "name": "demo",
+                "localPath": "/tmp/demo",
+                "remoteUrl": null,
+                "remoteHost": "local",
+                "projectStatus": "ready",
+                "gitStatus": null,
+                "createdAt": "2026-01-01T00:00:00Z",
+                "lastSynced": null,
+                "lastActivity": null,
+                "favorite": false,
+                "archived": false
+            }"#,
+        )
+        .expect("legacy project");
+        assert!(parsed.trusted);
+    }
 
     #[test]
     fn test_label_normalization() {

@@ -158,6 +158,7 @@ fn walk_sourcetree_node(
                     archived: false,
                     labels,
                     description: None,
+                    trusted: false,
                 });
             }
         }

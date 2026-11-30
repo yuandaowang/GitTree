@@ -21,7 +21,8 @@ import { ReflogModal } from './dialogs/ReflogModal';
 import { CompareModal } from './dialogs/CompareModal';
 import { InteractiveRebaseModal } from './dialogs/InteractiveRebaseModal';
 import { BisectModal } from './dialogs/BisectModal';
-import { Terminal, CheckCircle2, AlertCircle, X, ChevronUp, ChevronDown } from 'lucide-react';
+import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
+import { Terminal, CheckCircle2, AlertCircle, X, ChevronUp, ChevronDown, ShieldAlert } from 'lucide-react';
 
 interface RepoWorkspaceProps {
   project: Project;
@@ -40,6 +41,7 @@ export function RepoWorkspace({ project, repoPath }: RepoWorkspaceProps) {
       clearCmdResult: s.clearCmdResult,
     }))
   );
+  const setProjectTrust = useWorkspaceStore((s) => s.setProjectTrust);
   const [logExpanded, setLogExpanded] = useState(false);
   const {
     size: sidebarWidth,
@@ -60,8 +62,20 @@ export function RepoWorkspace({ project, repoPath }: RepoWorkspaceProps) {
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden bg-white dark:bg-gray-900 select-none">
-      {/* Top SourceTree-style Toolbar */}
       <RepoToolbar project={project} repoPath={effectiveRepoPath} />
+      {!project.trusted && (
+        <div className="flex items-center gap-3 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-100">
+          <ShieldAlert className="h-4 w-4 shrink-0" />
+          <p className="min-w-0 flex-1">{t('trust.banner')}</p>
+          <button
+            type="button"
+            onClick={() => void setProjectTrust(project.id, true)}
+            className="shrink-0 rounded-md bg-amber-700 px-2.5 py-1 font-semibold text-white hover:bg-amber-800"
+          >
+            {t('trust.trustAction')}
+          </button>
+        </div>
+      )}
 
       {/* Active Git Bisect Wizard Bar */}
       <BisectWizardBar />

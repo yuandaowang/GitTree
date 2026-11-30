@@ -44,6 +44,8 @@ export const tauriApi = {
     invoke<void>('set_project_description', { projectId, description }),
   toggleFavorite: (projectId: string) => invoke<boolean>('toggle_favorite', { projectId }),
   toggleArchive: (projectId: string) => invoke<boolean>('toggle_archive', { projectId }),
+  setProjectTrust: (projectId: string, trusted: boolean) =>
+    invoke<boolean>('set_project_trust', { projectId, trusted }),
 
   // Scanner, Importer & Clone
   scanDirectory: (path: string, maxDepth?: number) =>

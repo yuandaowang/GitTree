@@ -23,6 +23,7 @@ function project(overrides: Partial<Project> & Pick<Project, 'id' | 'name'>): Pr
     lastActivity: null,
     favorite: false,
     archived: false,
+    trusted: true,
     labels: [],
     ...overrides,
   };

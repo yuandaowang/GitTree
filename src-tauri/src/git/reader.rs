@@ -1681,6 +1681,7 @@ mod tests {
             archived: false,
             labels: Vec::new(),
             description: None,
+            trusted: true,
         };
         let report = GitReader::inspect_repo_hygiene(&project, "Global User", "global@home.test");
 

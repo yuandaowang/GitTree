@@ -67,6 +67,7 @@
     "dragSourceBadge": "正在拖拽此卡片...",
     "dragDropHereBadge": "松手移至此处",
     "repoErrorTooltip": "检查仓库状态失败",
+    "untrusted": "未信任",
     "openRemoteTooltip": "在浏览器中打开远程仓库",
     "favoriteTooltip": "收藏",
     "unfavoriteTooltip": "取消收藏",
@@ -174,7 +175,8 @@
     "pushUpToDate": "已是最新：无待推送提交",
     "pushSuccess": "Push 成功",
     "pushFailed": "Push 失败",
-    "noRemote": "已跳过：没有可用的远程仓库"
+    "noRemote": "已跳过：没有可用的远程仓库",
+    "skippedUntrusted": "已跳过：仓库尚未信任"
   },
   "addModal": {
     "title": "添加仓库到 GitTree",

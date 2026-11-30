@@ -208,6 +208,17 @@ impl ProjectStore {
         Ok(new_val)
     }
 
+    pub fn set_project_trust(&self, project_id: &str, trusted: bool) -> Result<bool> {
+        let mut projects = self.load_projects();
+        let Some(project) = projects.iter_mut().find(|p| p.id == project_id) else {
+            bail!("Project not found: {project_id}");
+        };
+        project.trusted = trusted;
+        let value = project.trusted;
+        self.save_projects(&projects)?;
+        Ok(value)
+    }
+
     pub fn toggle_archive(&self, project_id: &str) -> Result<bool> {
         let mut projects = self.load_projects();
         let mut new_val = false;
@@ -322,6 +333,7 @@ mod tests {
             archived: false,
             labels: vec!["test".to_string()],
             description: None,
+            trusted: true,
         };
 
         store
@@ -359,6 +371,7 @@ mod tests {
             archived: false,
             labels: Vec::new(),
             description: None,
+            trusted: true,
         };
 
         store
@@ -391,6 +404,7 @@ mod tests {
             archived: false,
             labels: vec!["Backend".to_string()],
             description: None,
+            trusted: true,
         };
         store_a.save_projects(&[project]).expect("save projects");
         let custom_settings = AppSettings {

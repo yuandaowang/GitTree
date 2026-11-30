@@ -24,6 +24,66 @@ pub struct AppState {
     pub watcher: Arc<RepoWatcher>,
 }
 
+const UNTRUSTED_REPOSITORY: &str = "UNTRUSTED_REPOSITORY";
+
+fn normalized_git_common_dir(path: &Path) -> Option<PathBuf> {
+    let repo = git2::Repository::discover(path).ok()?;
+    let common = repo.commondir();
+    Some(
+        common
+            .canonicalize()
+            .unwrap_or_else(|_| common.to_path_buf()),
+    )
+}
+
+/// A path is trusted when it is a trusted project checkout or a linked worktree of one.
+pub(crate) fn path_is_trusted(repo_path: &Path, trusted_paths: &[PathBuf]) -> bool {
+    if trusted_paths.is_empty() {
+        return false;
+    }
+    let candidate = repo_path
+        .canonicalize()
+        .unwrap_or_else(|_| repo_path.to_path_buf());
+    if trusted_paths
+        .iter()
+        .any(|path| path.canonicalize().unwrap_or_else(|_| path.clone()) == candidate)
+    {
+        return true;
+    }
+    let Some(candidate_common) = normalized_git_common_dir(&candidate) else {
+        return false;
+    };
+    trusted_paths
+        .iter()
+        .any(|path| normalized_git_common_dir(path).as_ref() == Some(&candidate_common))
+}
+
+fn ensure_trusted(state: &AppState, repo_path: &str) -> Result<(), String> {
+    let trusted_paths = state
+        .store
+        .load_projects()
+        .into_iter()
+        .filter(|project| project.trusted)
+        .map(|project| PathBuf::from(project.local_path))
+        .collect::<Vec<_>>();
+    if path_is_trusted(Path::new(repo_path), &trusted_paths) {
+        Ok(())
+    } else {
+        Err(UNTRUSTED_REPOSITORY.to_string())
+    }
+}
+
+async fn run_trusted_git<T, F>(state: &AppState, repo_path: &str, work: F) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce() -> T + Send + 'static,
+{
+    ensure_trusted(state, repo_path)?;
+    tokio::task::spawn_blocking(move || GitCli::with_repo_config(work))
+        .await
+        .map_err(|err| err.to_string())
+}
+
 fn fnv1a_hash(bytes: &[u8]) -> u64 {
     let mut h: u64 = 0xcbf29ce484222325;
     for &b in bytes {
@@ -192,6 +252,18 @@ pub async fn toggle_archive(
 }
 
 #[tauri::command]
+pub async fn set_project_trust(
+    state: State<'_, AppState>,
+    project_id: String,
+    trusted: bool,
+) -> Result<bool, String> {
+    state
+        .store
+        .set_project_trust(&project_id, trusted)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub async fn scan_directory(path: String, max_depth: usize) -> Result<Vec<Project>, String> {
     let p = PathBuf::from(path);
     let scanner = RepositoryScanner::new(max_depth);
@@ -269,12 +341,16 @@ pub async fn git_clone(
     let settings = state.store.load_settings();
     let clone_timeout = Duration::from_secs(settings.git_command_timeout_secs.max(120));
     let exec = tokio::task::spawn_blocking(move || {
-        GitCli::clone_repo_with_timeout(
-            &url_clone,
-            &target_clone,
-            clone_timeout,
-            recurse_submodules.unwrap_or(true),
-        )
+        // Clone has no repository config yet. Honor the user's global Git config so SSH
+        // and credential helpers keep working; the new project stays untrusted.
+        GitCli::with_repo_config(|| {
+            GitCli::clone_repo_with_timeout(
+                &url_clone,
+                &target_clone,
+                clone_timeout,
+                recurse_submodules.unwrap_or(true),
+            )
+        })
     })
     .await
     .map_err(|e| e.to_string())?;
@@ -308,6 +384,7 @@ pub async fn git_clone(
         archived: false,
         labels: Vec::new(),
         description: None,
+        trusted: false,
     };
 
     let updated = state.git_pool.refresh_project(project).await;
@@ -485,14 +562,15 @@ pub async fn get_worktrees(repo_path: String) -> Result<Vec<WorktreeInfo>, Strin
 
 #[tauri::command]
 pub async fn git_add_worktree(
+    state: State<'_, AppState>,
     repo_path: String,
     target_path: String,
     branch: String,
     create_new_branch: bool,
     base_ref: Option<String>,
 ) -> Result<GitExecResult, String> {
-    let path = PathBuf::from(repo_path);
-    tokio::task::spawn_blocking(move || {
+    let path = PathBuf::from(&repo_path);
+    run_trusted_git(&state, &repo_path, move || {
         GitCli::add_worktree(
             &path,
             &target_path,
@@ -502,7 +580,6 @@ pub async fn git_add_worktree(
         )
     })
     .await
-    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -691,12 +768,11 @@ pub async fn git_fetch(
     let settings = state.store.load_settings();
     let use_prune = prune.unwrap_or(settings.fetch_prune);
     let timeout = Duration::from_secs(settings.git_command_timeout_secs);
-    let path = PathBuf::from(repo_path);
-    tokio::task::spawn_blocking(move || {
+    let path = PathBuf::from(&repo_path);
+    run_trusted_git(&state, &repo_path, move || {
         GitCli::fetch_with_options(&path, &remote, use_prune, timeout)
     })
     .await
-    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -710,13 +786,12 @@ pub async fn git_pull(
 ) -> Result<GitExecResult, String> {
     let settings = state.store.load_settings();
     let timeout = Duration::from_secs(settings.git_command_timeout_secs);
-    let path = PathBuf::from(repo_path);
+    let path = PathBuf::from(&repo_path);
     let ff = ff_only.unwrap_or(false);
-    tokio::task::spawn_blocking(move || {
+    run_trusted_git(&state, &repo_path, move || {
         GitCli::pull_with_timeout(&path, &remote, branch.as_deref(), rebase, ff, timeout)
     })
     .await
-    .map_err(|e| e.to_string())
 }
 
 async fn run_remote_change(
@@ -767,6 +842,7 @@ pub async fn get_submodules(
 
 #[tauri::command]
 pub async fn git_submodule_update(
+    state: State<'_, AppState>,
     repo_path: String,
     init: bool,
     remote: bool,
@@ -775,42 +851,49 @@ pub async fn git_submodule_update(
     if let Some(sub_path) = path.as_deref().filter(|sub_path| !sub_path.is_empty()) {
         resolve_safe_repo_path(&repo_path, sub_path)?;
     }
-    let repo = PathBuf::from(repo_path);
-    tokio::task::spawn_blocking(move || {
+    let repo = PathBuf::from(&repo_path);
+    run_trusted_git(&state, &repo_path, move || {
         GitCli::submodule_update(&repo, init, remote, path.as_deref())
     })
     .await
-    .map_err(|err| err.to_string())
 }
 
 #[tauri::command]
-pub async fn git_submodule_sync(repo_path: String) -> Result<GitExecResult, String> {
-    let path = PathBuf::from(repo_path);
-    tokio::task::spawn_blocking(move || GitCli::submodule_sync(&path))
-        .await
-        .map_err(|err| err.to_string())
+pub async fn git_submodule_sync(
+    state: State<'_, AppState>,
+    repo_path: String,
+) -> Result<GitExecResult, String> {
+    let path = PathBuf::from(&repo_path);
+    run_trusted_git(&state, &repo_path, move || GitCli::submodule_sync(&path)).await
 }
 
 #[tauri::command]
 pub async fn git_submodule_add(
+    state: State<'_, AppState>,
     repo_path: String,
     url: String,
     path: String,
 ) -> Result<GitExecResult, String> {
     resolve_safe_repo_path(&repo_path, &path)?;
-    let repo = PathBuf::from(repo_path);
-    tokio::task::spawn_blocking(move || GitCli::submodule_add(&repo, &url, &path))
-        .await
-        .map_err(|err| err.to_string())
+    let repo = PathBuf::from(&repo_path);
+    run_trusted_git(&state, &repo_path, move || {
+        GitCli::submodule_add(&repo, &url, &path)
+    })
+    .await
 }
 
 #[tauri::command]
-pub async fn git_submodule_remove(repo_path: String, path: String) -> Result<(), String> {
+pub async fn git_submodule_remove(
+    state: State<'_, AppState>,
+    repo_path: String,
+    path: String,
+) -> Result<(), String> {
     resolve_safe_repo_path(&repo_path, &path)?;
-    let repo = PathBuf::from(repo_path);
-    tokio::task::spawn_blocking(move || GitCli::remove_submodule(&repo, &path))
-        .await
-        .map_err(|err| err.to_string())?
+    let repo = PathBuf::from(&repo_path);
+    run_trusted_git(&state, &repo_path, move || {
+        GitCli::remove_submodule(&repo, &path)
+    })
+    .await?
 }
 
 #[tauri::command]
@@ -851,8 +934,8 @@ pub async fn git_push(
             ));
         }
     }
-    let path = PathBuf::from(repo_path);
-    tokio::task::spawn_blocking(move || {
+    let path = PathBuf::from(&repo_path);
+    run_trusted_git(&state, &repo_path, move || {
         GitCli::push_with_options(
             &path,
             &remote,
@@ -863,7 +946,6 @@ pub async fn git_push(
         )
     })
     .await
-    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -928,81 +1010,95 @@ pub async fn add_to_gitignore(repo_path: String, pattern: String) -> Result<GitE
 
 #[tauri::command]
 pub async fn git_commit(
+    state: State<'_, AppState>,
     repo_path: String,
     message: String,
     amend: bool,
 ) -> Result<GitExecResult, String> {
-    let path = PathBuf::from(repo_path);
-    tokio::task::spawn_blocking(move || GitCli::commit(&path, &message, amend))
-        .await
-        .map_err(|e| e.to_string())
+    let path = PathBuf::from(&repo_path);
+    run_trusted_git(&state, &repo_path, move || {
+        GitCli::commit(&path, &message, amend)
+    })
+    .await
 }
 
 #[tauri::command]
 pub async fn git_checkout(
+    state: State<'_, AppState>,
     repo_path: String,
     target: String,
     is_new: bool,
 ) -> Result<GitExecResult, String> {
-    let path = PathBuf::from(repo_path);
-    tokio::task::spawn_blocking(move || GitCli::checkout(&path, &target, is_new))
-        .await
-        .map_err(|e| e.to_string())
+    let path = PathBuf::from(&repo_path);
+    run_trusted_git(&state, &repo_path, move || {
+        GitCli::checkout(&path, &target, is_new)
+    })
+    .await
 }
 
 #[tauri::command]
 pub async fn git_merge(
+    state: State<'_, AppState>,
     repo_path: String,
     branch_name: String,
     no_ff: bool,
 ) -> Result<GitExecResult, String> {
-    let path = PathBuf::from(repo_path);
-    tokio::task::spawn_blocking(move || GitCli::merge_branch(&path, &branch_name, no_ff))
-        .await
-        .map_err(|e| e.to_string())
+    let path = PathBuf::from(&repo_path);
+    run_trusted_git(&state, &repo_path, move || {
+        GitCli::merge_branch(&path, &branch_name, no_ff)
+    })
+    .await
 }
 
 #[tauri::command]
 pub async fn git_cherry_pick(
+    state: State<'_, AppState>,
     repo_path: String,
     commit_id: String,
 ) -> Result<GitExecResult, String> {
-    let path = PathBuf::from(repo_path);
-    tokio::task::spawn_blocking(move || GitCli::cherry_pick(&path, &commit_id))
-        .await
-        .map_err(|e| e.to_string())
+    let path = PathBuf::from(&repo_path);
+    run_trusted_git(&state, &repo_path, move || {
+        GitCli::cherry_pick(&path, &commit_id)
+    })
+    .await
 }
 
 #[tauri::command]
 pub async fn git_revert_commit(
+    state: State<'_, AppState>,
     repo_path: String,
     commit_id: String,
     mainline: Option<u32>,
 ) -> Result<GitExecResult, String> {
-    let path = PathBuf::from(repo_path);
-    tokio::task::spawn_blocking(move || GitCli::revert_commit(&path, &commit_id, mainline))
-        .await
-        .map_err(|e| e.to_string())
+    let path = PathBuf::from(&repo_path);
+    run_trusted_git(&state, &repo_path, move || {
+        GitCli::revert_commit(&path, &commit_id, mainline)
+    })
+    .await
 }
 
 #[tauri::command]
 pub async fn git_reset_to_commit(
+    state: State<'_, AppState>,
     repo_path: String,
     commit_id: String,
     mode: String,
 ) -> Result<GitExecResult, String> {
-    let path = PathBuf::from(repo_path);
-    tokio::task::spawn_blocking(move || GitCli::reset_to_commit(&path, &commit_id, &mode))
-        .await
-        .map_err(|e| e.to_string())
+    let path = PathBuf::from(&repo_path);
+    run_trusted_git(&state, &repo_path, move || {
+        GitCli::reset_to_commit(&path, &commit_id, &mode)
+    })
+    .await
 }
 
 #[tauri::command]
-pub async fn git_rebase(repo_path: String, upstream: String) -> Result<GitExecResult, String> {
-    let path = PathBuf::from(repo_path);
-    tokio::task::spawn_blocking(move || GitCli::rebase(&path, &upstream))
-        .await
-        .map_err(|e| e.to_string())
+pub async fn git_rebase(
+    state: State<'_, AppState>,
+    repo_path: String,
+    upstream: String,
+) -> Result<GitExecResult, String> {
+    let path = PathBuf::from(&repo_path);
+    run_trusted_git(&state, &repo_path, move || GitCli::rebase(&path, &upstream)).await
 }
 
 #[tauri::command]
@@ -1026,24 +1122,29 @@ pub async fn get_rebase_commits(
 
 #[tauri::command]
 pub async fn git_interactive_rebase(
+    state: State<'_, AppState>,
     repo_path: String,
     base_commit_id: String,
     items: Vec<RebaseTodoItem>,
 ) -> Result<GitExecResult, String> {
-    let path = PathBuf::from(repo_path);
-    tokio::task::spawn_blocking(move || {
+    let path = PathBuf::from(&repo_path);
+    run_trusted_git(&state, &repo_path, move || {
         GitCli::run_interactive_rebase(&path, &base_commit_id, &items)
     })
     .await
-    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub async fn git_rebase_action(repo_path: String, action: String) -> Result<GitExecResult, String> {
-    let path = PathBuf::from(repo_path);
-    tokio::task::spawn_blocking(move || GitCli::rebase_action(&path, &action))
-        .await
-        .map_err(|e| e.to_string())
+pub async fn git_rebase_action(
+    state: State<'_, AppState>,
+    repo_path: String,
+    action: String,
+) -> Result<GitExecResult, String> {
+    let path = PathBuf::from(&repo_path);
+    run_trusted_git(&state, &repo_path, move || {
+        GitCli::rebase_action(&path, &action)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -1056,30 +1157,38 @@ pub async fn get_bisect_state(repo_path: String) -> Result<BisectStateInfo, Stri
 
 #[tauri::command]
 pub async fn git_bisect_start(
+    state: State<'_, AppState>,
     repo_path: String,
     bad_ref: String,
     good_ref: String,
 ) -> Result<GitExecResult, String> {
-    let path = PathBuf::from(repo_path);
-    tokio::task::spawn_blocking(move || GitCli::bisect_start(&path, &bad_ref, &good_ref))
-        .await
-        .map_err(|e| e.to_string())
+    let path = PathBuf::from(&repo_path);
+    run_trusted_git(&state, &repo_path, move || {
+        GitCli::bisect_start(&path, &bad_ref, &good_ref)
+    })
+    .await
 }
 
 #[tauri::command]
-pub async fn git_bisect_step(repo_path: String, verdict: String) -> Result<GitExecResult, String> {
-    let path = PathBuf::from(repo_path);
-    tokio::task::spawn_blocking(move || GitCli::bisect_step(&path, &verdict))
-        .await
-        .map_err(|e| e.to_string())
+pub async fn git_bisect_step(
+    state: State<'_, AppState>,
+    repo_path: String,
+    verdict: String,
+) -> Result<GitExecResult, String> {
+    let path = PathBuf::from(&repo_path);
+    run_trusted_git(&state, &repo_path, move || {
+        GitCli::bisect_step(&path, &verdict)
+    })
+    .await
 }
 
 #[tauri::command]
-pub async fn git_bisect_reset(repo_path: String) -> Result<GitExecResult, String> {
-    let path = PathBuf::from(repo_path);
-    tokio::task::spawn_blocking(move || GitCli::bisect_reset(&path))
-        .await
-        .map_err(|e| e.to_string())
+pub async fn git_bisect_reset(
+    state: State<'_, AppState>,
+    repo_path: String,
+) -> Result<GitExecResult, String> {
+    let path = PathBuf::from(&repo_path);
+    run_trusted_git(&state, &repo_path, move || GitCli::bisect_reset(&path)).await
 }
 
 #[tauri::command]
@@ -1123,12 +1232,11 @@ pub async fn git_push_tag(
 ) -> Result<GitExecResult, String> {
     let settings = state.store.load_settings();
     let timeout = Duration::from_secs(settings.git_command_timeout_secs);
-    let path = PathBuf::from(repo_path);
-    tokio::task::spawn_blocking(move || {
+    let path = PathBuf::from(&repo_path);
+    run_trusted_git(&state, &repo_path, move || {
         GitCli::push_tag_with_timeout(&path, &remote, tag_name.as_deref(), timeout)
     })
     .await
-    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -1141,14 +1249,16 @@ pub async fn git_delete_tag(repo_path: String, tag_name: String) -> Result<GitEx
 
 #[tauri::command]
 pub async fn git_delete_remote_tag(
+    state: State<'_, AppState>,
     repo_path: String,
     remote: String,
     tag_name: String,
 ) -> Result<GitExecResult, String> {
-    let path = PathBuf::from(repo_path);
-    tokio::task::spawn_blocking(move || GitCli::delete_remote_tag(&path, &remote, &tag_name))
-        .await
-        .map_err(|e| e.to_string())
+    let path = PathBuf::from(&repo_path);
+    run_trusted_git(&state, &repo_path, move || {
+        GitCli::delete_remote_tag(&path, &remote, &tag_name)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -1164,19 +1274,26 @@ pub async fn git_stash(
 }
 
 #[tauri::command]
-pub async fn git_stash_apply(repo_path: String, index: usize) -> Result<GitExecResult, String> {
-    let path = PathBuf::from(repo_path);
-    tokio::task::spawn_blocking(move || GitCli::stash_apply(&path, index))
-        .await
-        .map_err(|e| e.to_string())
+pub async fn git_stash_apply(
+    state: State<'_, AppState>,
+    repo_path: String,
+    index: usize,
+) -> Result<GitExecResult, String> {
+    let path = PathBuf::from(&repo_path);
+    run_trusted_git(&state, &repo_path, move || {
+        GitCli::stash_apply(&path, index)
+    })
+    .await
 }
 
 #[tauri::command]
-pub async fn git_stash_pop(repo_path: String, index: usize) -> Result<GitExecResult, String> {
-    let path = PathBuf::from(repo_path);
-    tokio::task::spawn_blocking(move || GitCli::stash_pop(&path, index))
-        .await
-        .map_err(|e| e.to_string())
+pub async fn git_stash_pop(
+    state: State<'_, AppState>,
+    repo_path: String,
+    index: usize,
+) -> Result<GitExecResult, String> {
+    let path = PathBuf::from(&repo_path);
+    run_trusted_git(&state, &repo_path, move || GitCli::stash_pop(&path, index)).await
 }
 
 #[tauri::command]
@@ -1201,24 +1318,35 @@ pub async fn get_commit_graph(
 
 #[tauri::command]
 pub async fn git_create_branch(
+    state: State<'_, AppState>,
     repo_path: String,
     branch_name: String,
     checkout: bool,
     start_point: Option<String>,
 ) -> Result<GitExecResult, String> {
+    if checkout {
+        ensure_trusted(&state, &repo_path)?;
+    }
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || {
-        let mut args = if checkout {
-            vec!["checkout", "-b", &branch_name]
-        } else {
-            vec!["branch", &branch_name]
-        };
-        if let Some(ref sp) = start_point {
-            if !sp.trim().is_empty() {
-                args.push(sp.trim());
+        let run = || {
+            let mut args = if checkout {
+                vec!["checkout", "-b", &branch_name]
+            } else {
+                vec!["branch", &branch_name]
+            };
+            if let Some(ref sp) = start_point {
+                if !sp.trim().is_empty() {
+                    args.push(sp.trim());
+                }
             }
+            GitCli::run_git(&path, &args, std::time::Duration::from_secs(10))
+        };
+        if checkout {
+            GitCli::with_repo_config(run)
+        } else {
+            run()
         }
-        GitCli::run_git(&path, &args, std::time::Duration::from_secs(10))
     })
     .await
     .map_err(|e| e.to_string())
@@ -1238,14 +1366,16 @@ pub async fn git_delete_branch(
 
 #[tauri::command]
 pub async fn git_delete_remote_branch(
+    state: State<'_, AppState>,
     repo_path: String,
     remote: String,
     branch_name: String,
 ) -> Result<GitExecResult, String> {
-    let path = PathBuf::from(repo_path);
-    tokio::task::spawn_blocking(move || GitCli::delete_remote_branch(&path, &remote, &branch_name))
-        .await
-        .map_err(|e| e.to_string())
+    let path = PathBuf::from(&repo_path);
+    run_trusted_git(&state, &repo_path, move || {
+        GitCli::delete_remote_branch(&path, &remote, &branch_name)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -1794,14 +1924,16 @@ pub async fn git_stop_tracking(
 
 #[tauri::command]
 pub async fn git_resolve_conflict(
+    state: State<'_, AppState>,
     repo_path: String,
     file_path: String,
     strategy: String,
 ) -> Result<GitExecResult, String> {
-    let path = PathBuf::from(repo_path);
-    tokio::task::spawn_blocking(move || GitCli::resolve_conflict(&path, &file_path, &strategy))
-        .await
-        .map_err(|e| e.to_string())
+    let path = PathBuf::from(&repo_path);
+    run_trusted_git(&state, &repo_path, move || {
+        GitCli::resolve_conflict(&path, &file_path, &strategy)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -1915,6 +2047,7 @@ pub async fn save_conflict_resolution(
 
 #[tauri::command]
 pub async fn checkout_conflict_style(
+    state: State<'_, AppState>,
     repo_path: String,
     file_path: String,
     style: String,
@@ -1923,8 +2056,8 @@ pub async fn checkout_conflict_style(
         return Err("Only the diff3 conflict style can be regenerated".to_string());
     }
     resolve_safe_repo_path(&repo_path, &file_path)?;
-    let path = PathBuf::from(repo_path);
-    tokio::task::spawn_blocking(move || {
+    let path = PathBuf::from(&repo_path);
+    run_trusted_git(&state, &repo_path, move || {
         let result = GitCli::run_git(
             &path,
             &["checkout", "--conflict=diff3", "--", &file_path],
@@ -1940,8 +2073,7 @@ pub async fn checkout_conflict_style(
             })
         }
     })
-    .await
-    .map_err(|err| err.to_string())?
+    .await?
 }
 
 #[tauri::command]
@@ -2153,5 +2285,53 @@ mod tests {
         assert!(json.contains("/work"));
         assert!(json.contains("https://***@github.com/acme/app.git"));
         assert!(json.contains("\"ready\": 2"));
+    }
+
+    fn init_committed_repo(path: &std::path::Path) {
+        let repo = git2::Repository::init(path).expect("init");
+        let mut config = repo.config().expect("config");
+        config.set_str("user.name", "Tester").expect("name");
+        config
+            .set_str("user.email", "tester@example.com")
+            .expect("email");
+        std::fs::write(path.join("README.md"), "hi\n").expect("write");
+        let mut index = repo.index().expect("index");
+        index.add_path(Path::new("README.md")).expect("add");
+        index.write().expect("write index");
+        let tree_id = index.write_tree().expect("tree");
+        let tree = repo.find_tree(tree_id).expect("find tree");
+        let sig = git2::Signature::now("Tester", "tester@example.com").expect("sig");
+        repo.commit(Some("HEAD"), &sig, &sig, "init", &tree, &[])
+            .expect("commit");
+    }
+
+    #[test]
+    fn trusted_repository_includes_its_linked_worktree_only() {
+        let root = tempdir().expect("tempdir");
+        let main = root.path().join("main");
+        let worktree = root.path().join("feature-wt");
+        let other = root.path().join("other");
+        std::fs::create_dir_all(&main).expect("main");
+        std::fs::create_dir_all(&other).expect("other");
+        init_committed_repo(&main);
+        init_committed_repo(&other);
+        let added = std::process::Command::new("git")
+            .args([
+                "worktree",
+                "add",
+                "-b",
+                "feature",
+                worktree.to_str().expect("worktree path"),
+            ])
+            .current_dir(&main)
+            .status()
+            .expect("git worktree");
+        assert!(added.success());
+
+        let trusted = vec![main.clone()];
+        assert!(path_is_trusted(&main, &trusted));
+        assert!(path_is_trusted(&worktree, &trusted));
+        assert!(!path_is_trusted(&other, &trusted));
+        assert!(!path_is_trusted(&main, &[]));
     }
 }

@@ -59,7 +59,7 @@ export const ProjectCard = React.memo(function ProjectCard({
   isFloatingClone = false,
   isLastCard = false,
 }: ProjectCardProps) {
-  const { t } = useTranslation(['dashboard', 'common']);
+  const { t } = useTranslation(['dashboard', 'common', 'repo']);
   const {
     density,
     defaultPullRebase,
@@ -205,6 +205,10 @@ export const ProjectCard = React.memo(function ProjectCard({
   const handleQuickPull = async (e: React.MouseEvent) => {
     e.stopPropagation();
     if (syncAction) return;
+    if (!project.trusted) {
+      toast.error(t('repo:trust.blocked'));
+      return;
+    }
     setSyncAction('pull');
     try {
       const remote = await resolveProjectRemote(project, (path) => tauriApi.getRemotes(path));
@@ -234,6 +238,10 @@ export const ProjectCard = React.memo(function ProjectCard({
   const handleQuickPush = async (e: React.MouseEvent) => {
     e.stopPropagation();
     if (syncAction) return;
+    if (!project.trusted) {
+      toast.error(t('repo:trust.blocked'));
+      return;
+    }
     setSyncAction('push');
     try {
       const remote = await resolveProjectRemote(project, (path) => tauriApi.getRemotes(path));
@@ -530,6 +538,11 @@ export const ProjectCard = React.memo(function ProjectCard({
               {project.archived && (
                 <span className="text-[9px] px-1.5 py-0.2 rounded bg-orange-100 dark:bg-orange-950 text-orange-700 dark:text-orange-300 font-semibold">
                   {t('common:status.archived')}
+                </span>
+              )}
+              {!project.trusted && (
+                <span className="text-[9px] px-1.5 py-0.2 rounded bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-200 font-semibold">
+                  {t('dashboard:card.untrusted')}
                 </span>
               )}
             </h3>

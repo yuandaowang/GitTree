@@ -67,6 +67,7 @@
     "dragSourceBadge": "Dragging card...",
     "dragDropHereBadge": "Drop here to move",
     "repoErrorTooltip": "Error checking repository",
+    "untrusted": "Untrusted",
     "openRemoteTooltip": "Open repository in browser",
     "favoriteTooltip": "Favorite",
     "unfavoriteTooltip": "Unfavorite",
@@ -174,7 +175,8 @@
     "pushUpToDate": "Up to date: No unpushed commits",
     "pushSuccess": "Push successful",
     "pushFailed": "Push failed",
-    "noRemote": "Skipped: no remote is configured"
+    "noRemote": "Skipped: no remote is configured",
+    "skippedUntrusted": "Skipped: repository is not trusted"
   },
   "addModal": {
     "title": "Add Repositories to GitTree",

@@ -109,6 +109,7 @@ impl GitPool {
         let mut handles = Vec::new();
         for p in projects {
             let should_skip = p.archived
+                || !p.trusted
                 || matches!(
                     p.project_status,
                     ProjectStatus::NotConfigured | ProjectStatus::LocalOnly

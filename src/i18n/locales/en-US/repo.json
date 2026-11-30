@@ -2,6 +2,15 @@
   "layout": {
     "resizeHint": "Drag to resize (double-click to reset)"
   },
+  "trust": {
+    "banner": "This repository is not trusted. Fetch, pull, push, commit, checkout, and other commands that run repository hooks are paused.",
+    "trustAction": "Trust this repository",
+    "revokeAction": "Revoke trust",
+    "trusted": "Repository trusted. Git hooks and repository config will run as configured",
+    "untrusted": "Trust revoked. Dangerous Git commands are paused again",
+    "failed": "Could not update trust: {{error}}",
+    "blocked": "This repository is not trusted"
+  },
   "toolbar": {
     "history": "History",
     "historyTooltip": "Commit History & Graph",

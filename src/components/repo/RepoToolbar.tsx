@@ -85,6 +85,7 @@ export function RepoToolbar({ project, repoPath }: RepoToolbarProps) {
     };
   }, [undoMenuOpen]);
 
+  const repoTrusted = project.trusted;
   const ahead = project.gitStatus?.unpushedCommits ?? 0;
   const behind = project.gitStatus?.behindCommits ?? 0;
   const dirtyCount = files.length;
@@ -204,9 +205,9 @@ export function RepoToolbar({ project, repoPath }: RepoToolbarProps) {
         <button
           type="button"
           onClick={() => setActiveModal('pull')}
-          disabled={executingCmd}
-          className="relative flex flex-col items-center justify-center px-3 py-1 rounded-md text-[11px] font-medium text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/50 dark:hover:bg-gray-800/50 transition-colors"
-          title={t('repo:toolbar.pullTooltip')}
+          disabled={executingCmd || !repoTrusted}
+          className="relative flex flex-col items-center justify-center px-3 py-1 rounded-md text-[11px] font-medium text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/50 dark:hover:bg-gray-800/50 transition-colors disabled:opacity-40"
+          title={repoTrusted ? t('repo:toolbar.pullTooltip') : t('repo:trust.blocked')}
         >
           <div className="relative">
             <Download className="w-4 h-4 mb-0.5" />
@@ -224,9 +225,9 @@ export function RepoToolbar({ project, repoPath }: RepoToolbarProps) {
         <button
           type="button"
           onClick={() => setActiveModal('push')}
-          disabled={executingCmd}
-          className="relative flex flex-col items-center justify-center px-3 py-1 rounded-md text-[11px] font-medium text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/50 dark:hover:bg-gray-800/50 transition-colors"
-          title={t('repo:toolbar.pushTooltip')}
+          disabled={executingCmd || !repoTrusted}
+          className="relative flex flex-col items-center justify-center px-3 py-1 rounded-md text-[11px] font-medium text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/50 dark:hover:bg-gray-800/50 transition-colors disabled:opacity-40"
+          title={repoTrusted ? t('repo:toolbar.pushTooltip') : t('repo:trust.blocked')}
         >
           <div className="relative">
             <Upload className="w-4 h-4 mb-0.5" />
@@ -244,9 +245,9 @@ export function RepoToolbar({ project, repoPath }: RepoToolbarProps) {
         <button
           type="button"
           onClick={() => void doFetch()}
-          disabled={executingCmd}
-          className="flex flex-col items-center justify-center px-3 py-1 rounded-md text-[11px] font-medium text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/50 dark:hover:bg-gray-800/50 transition-colors"
-          title={t('repo:toolbar.fetchTooltip')}
+          disabled={executingCmd || !repoTrusted}
+          className="flex flex-col items-center justify-center px-3 py-1 rounded-md text-[11px] font-medium text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/50 dark:hover:bg-gray-800/50 transition-colors disabled:opacity-40"
+          title={repoTrusted ? t('repo:toolbar.fetchTooltip') : t('repo:trust.blocked')}
         >
           <RefreshCw className={`w-4 h-4 mb-0.5 ${executingCmd ? 'animate-spin text-teal-600' : ''}`} />
           <span>{t('repo:toolbar.fetch')}</span>

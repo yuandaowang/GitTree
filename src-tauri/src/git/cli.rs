@@ -5,9 +5,10 @@ use crate::models::{
 };
 use regex::Regex;
 use serde::Serialize;
+use std::cell::Cell;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -61,6 +62,41 @@ fn global_git_call_log() -> &'static GitCallLog {
 }
 
 pub struct GitCli;
+
+thread_local! {
+    /// When true, the next Git invocation keeps the repository's own config and hooks.
+    /// Untrusted repositories leave this false so local `core.fsmonitor`, hooks, and
+    /// `ext` transport cannot run.
+    static HONOR_REPO_CONFIG: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Directory with no hook scripts. Used as `core.hooksPath` for untrusted invocations.
+/// A real directory is required: `/dev/null` is not a directory on Windows.
+pub(crate) fn isolated_hooks_dir() -> PathBuf {
+    static DIR: OnceLock<PathBuf> = OnceLock::new();
+    DIR.get_or_init(|| {
+        let dir = std::env::temp_dir().join(format!("gittree-no-hooks-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        dir
+    })
+    .clone()
+}
+
+/// Config overrides that win over repository-local config.
+/// `core.sshCommand=ssh` keeps normal SSH and rejects a repo-supplied command.
+pub(crate) fn protective_git_args(hooks_dir: &Path) -> Vec<String> {
+    let hooks = hooks_dir.to_string_lossy().replace('\\', "/");
+    vec![
+        "-c".to_string(),
+        "core.fsmonitor=".to_string(),
+        "-c".to_string(),
+        "core.sshCommand=ssh".to_string(),
+        "-c".to_string(),
+        "protocol.ext.allow=never".to_string(),
+        "-c".to_string(),
+        format!("core.hooksPath={hooks}"),
+    ]
+}
 
 fn secret_regex() -> Option<&'static Regex> {
     static RE: OnceLock<Option<Regex>> = OnceLock::new();
@@ -211,6 +247,22 @@ impl Drop for RebaseScratchDir {
 }
 
 impl GitCli {
+    /// Run `f` while Git is allowed to read this repository's config and hooks.
+    /// Callers must already have checked that the repository is trusted.
+    pub fn with_repo_config<T>(f: impl FnOnce() -> T) -> T {
+        HONOR_REPO_CONFIG.with(|flag| {
+            let previous = flag.replace(true);
+            struct Restore<'a>(&'a Cell<bool>, bool);
+            impl Drop for Restore<'_> {
+                fn drop(&mut self) {
+                    self.0.set(self.1);
+                }
+            }
+            let _restore = Restore(flag, previous);
+            f()
+        })
+    }
+
     pub fn run_git(repo_path: &Path, args: &[&str], timeout: Duration) -> GitExecResult {
         Self::run_git_internal(repo_path, args, None, &[], timeout)
     }
@@ -265,6 +317,10 @@ impl GitCli {
         let mut cmd = Command::new("git");
         cmd.current_dir(repo_path);
         cmd.args(["--literal-pathspecs", "-c", "core.quotepath=false"]);
+        let honor_repo_config = HONOR_REPO_CONFIG.with(Cell::get);
+        if !honor_repo_config {
+            cmd.args(protective_git_args(&isolated_hooks_dir()));
+        }
         cmd.args(args);
         cmd.env("GIT_TERMINAL_PROMPT", "0");
         cmd.env("LC_ALL", "C");
@@ -2352,6 +2408,33 @@ mod tests {
     use super::*;
     use crate::models::SubmoduleState;
     use tempfile::tempdir;
+
+    #[test]
+    fn protective_git_args_disable_repo_hooks_and_ext_transport() {
+        let hooks = Path::new("/tmp/gittree-no-hooks");
+        let args = protective_git_args(hooks);
+        assert!(args
+            .windows(2)
+            .any(|pair| pair == ["-c", "core.fsmonitor="]));
+        assert!(args
+            .windows(2)
+            .any(|pair| pair == ["-c", "core.sshCommand=ssh"]));
+        assert!(args
+            .windows(2)
+            .any(|pair| pair == ["-c", "protocol.ext.allow=never"]));
+        assert!(args
+            .windows(2)
+            .any(|pair| { pair[0] == "-c" && pair[1] == "core.hooksPath=/tmp/gittree-no-hooks" }));
+    }
+
+    #[test]
+    fn with_repo_config_restores_the_previous_flag() {
+        HONOR_REPO_CONFIG.with(|flag| flag.set(false));
+        GitCli::with_repo_config(|| {
+            assert!(HONOR_REPO_CONFIG.with(Cell::get));
+        });
+        assert!(!HONOR_REPO_CONFIG.with(Cell::get));
+    }
 
     /// Local fixture repositories need the `file` transport, which Git disables for submodules.
     const ALLOW_FILE_TRANSPORT: &[(&str, &str)] = &[

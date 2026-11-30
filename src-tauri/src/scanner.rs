@@ -111,6 +111,7 @@ impl RepositoryScanner {
             archived: false,
             labels: Vec::new(),
             description: None,
+            trusted: false,
         })
     }
 }

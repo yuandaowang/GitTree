@@ -45,6 +45,7 @@ pub fn run() {
             commands::set_project_description,
             commands::toggle_favorite,
             commands::toggle_archive,
+            commands::set_project_trust,
             commands::scan_directory,
             commands::preview_sourcetree_projects,
             commands::import_sourcetree_projects,
