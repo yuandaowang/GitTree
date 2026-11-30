@@ -90,12 +90,55 @@ impl ProjectStore {
 
     pub fn upsert_project(&self, project: Project) -> Result<()> {
         let mut projects = self.load_projects();
-        if let Some(existing) = projects.iter_mut().find(|p| p.id == project.id) {
+        if let Some(existing) = projects
+            .iter_mut()
+            .find(|p| p.id == project.id || p.local_path == project.local_path)
+        {
             *existing = project;
         } else {
             projects.push(project);
         }
         self.save_projects(&projects)
+    }
+
+    /// Merge imported projects by `local_path` (preserving existing flags and merging labels).
+    pub fn merge_imported_projects(&self, incoming: Vec<Project>) -> Result<Vec<Project>> {
+        let mut projects = self.load_projects();
+        for mut item in incoming {
+            if let Some(existing) = projects
+                .iter_mut()
+                .find(|p| p.id == item.id || p.local_path == item.local_path)
+            {
+                let mut merged_labels = existing.labels.clone();
+                for lbl in item.labels {
+                    if !merged_labels
+                        .iter()
+                        .any(|e| e.eq_ignore_ascii_case(&lbl))
+                    {
+                        merged_labels.push(lbl);
+                    }
+                }
+                merged_labels.truncate(crate::models::MAX_LABELS);
+                existing.labels = merged_labels;
+                if existing.remote_url.is_none() && item.remote_url.is_some() {
+                    existing.remote_url = item.remote_url;
+                    existing.remote_host = item.remote_host;
+                }
+                if existing.git_status.is_none() && item.git_status.is_some() {
+                    existing.git_status = item.git_status;
+                    existing.project_status = item.project_status;
+                }
+                if existing.last_activity.is_none() && item.last_activity.is_some() {
+                    existing.last_activity = item.last_activity;
+                }
+            } else {
+                // Keep newly imported item
+                item.labels.truncate(crate::models::MAX_LABELS);
+                projects.push(item);
+            }
+        }
+        self.save_projects(&projects)?;
+        Ok(projects)
     }
 
     pub fn delete_project(&self, project_id: &str) -> Result<()> {

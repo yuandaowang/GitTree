@@ -1,5 +1,5 @@
 use crate::git::{graph::GraphNode, GitCli, GitGraph, GitPool, GitReader};
-use crate::importer::BitGitImporter;
+use crate::importer::{BitGitImporter, SourceTreeImporter};
 use crate::models::{
     normalize_labels, AppSettings, BranchInfo, CommitFileChange, CommitInfo, DiffFile, FileChange,
     GitExecResult, Project, ProjectStatus, RemoteHost, StashInfo, TagInfo,
@@ -115,9 +115,64 @@ pub async fn import_bitgit_projects(state: State<'_, AppState>) -> Result<Vec<Pr
 
     let imported = BitGitImporter::import_from_file(&cache_path).map_err(|e| e.to_string())?;
     let refreshed = state.git_pool.refresh_batch(imported).await;
-    for p in &refreshed {
-        let _ = state.store.upsert_project(p.clone());
+    state
+        .store
+        .merge_imported_projects(refreshed.clone())
+        .map_err(|e| e.to_string())?;
+    let paths: Vec<PathBuf> = state
+        .store
+        .load_projects()
+        .into_iter()
+        .map(|p| PathBuf::from(&p.local_path))
+        .collect();
+    state.watcher.sync_paths(paths);
+    Ok(refreshed)
+}
+
+#[tauri::command]
+pub async fn preview_sourcetree_projects(
+    custom_path: Option<String>,
+) -> Result<Vec<Project>, String> {
+    let cache_path = match custom_path.filter(|s| !s.trim().is_empty()) {
+        Some(p) => PathBuf::from(p),
+        None => SourceTreeImporter::locate_sourcetree_cache()
+            .ok_or_else(|| "Could not locate SourceTree browser.plist on this system".to_string())?,
+    };
+    tokio::task::spawn_blocking(move || SourceTreeImporter::import_from_file(&cache_path))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn import_sourcetree_projects(
+    state: State<'_, AppState>,
+    selected_paths: Option<Vec<String>>,
+    custom_path: Option<String>,
+) -> Result<Vec<Project>, String> {
+    let cache_path = match custom_path.filter(|s| !s.trim().is_empty()) {
+        Some(p) => PathBuf::from(p),
+        None => SourceTreeImporter::locate_sourcetree_cache()
+            .ok_or_else(|| "Could not locate SourceTree browser.plist on this system".to_string())?,
+    };
+
+    let mut imported =
+        tokio::task::spawn_blocking(move || SourceTreeImporter::import_from_file(&cache_path))
+            .await
+            .map_err(|e| e.to_string())?
+            .map_err(|e| e.to_string())?;
+
+    if let Some(selected) = selected_paths {
+        let selected_set: std::collections::HashSet<String> = selected.into_iter().collect();
+        imported.retain(|p| selected_set.contains(&p.local_path));
     }
+
+    let refreshed = state.git_pool.refresh_batch(imported).await;
+    state
+        .store
+        .merge_imported_projects(refreshed.clone())
+        .map_err(|e| e.to_string())?;
+
     let paths: Vec<PathBuf> = state
         .store
         .load_projects()

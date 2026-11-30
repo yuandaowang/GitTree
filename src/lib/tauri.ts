@@ -27,6 +27,10 @@ export const tauriApi = {
   scanDirectory: (path: string, maxDepth?: number) =>
     invoke<Project[]>('scan_directory', { path, maxDepth: maxDepth ?? 3 }),
   importBitgitProjects: () => invoke<Project[]>('import_bitgit_projects'),
+  previewSourcetreeProjects: (customPath?: string) =>
+    invoke<Project[]>('preview_sourcetree_projects', { customPath }),
+  importSourcetreeProjects: (selectedPaths?: string[], customPath?: string) =>
+    invoke<Project[]>('import_sourcetree_projects', { selectedPaths, customPath }),
   gitClone: (url: string, targetDir: string) =>
     invoke<Project>('git_clone', { url, targetDir }),
 

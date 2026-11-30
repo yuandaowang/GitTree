@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { tauriApi } from '../../lib/tauri';
+import { labelColorClass } from '../../lib/labels';
 import toast from 'react-hot-toast';
 import {
   FolderPlus,
@@ -12,6 +13,8 @@ import {
   FolderSearch,
   Globe,
   FolderOpen,
+  GitBranch,
+  RefreshCw,
 } from 'lucide-react';
 import type { Project } from '../../types';
 
@@ -20,7 +23,7 @@ interface AddProjectModalProps {
   onClose: () => void;
 }
 
-type TabMode = 'scan' | 'local' | 'clone' | 'bitgit';
+type TabMode = 'scan' | 'local' | 'clone' | 'sourcetree' | 'bitgit';
 
 export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
   const { loadProjects, refreshAllProjects } = useWorkspaceStore();
@@ -42,8 +45,39 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
   const [cloneTargetDir, setCloneTargetDir] = useState('/Users/wang/Desktop/Coding');
   const [isCloning, setIsCloning] = useState(false);
 
+  // SourceTree Import
+  const [stPreview, setStPreview] = useState<Project[]>([]);
+  const [stSelectedPaths, setStSelectedPaths] = useState<Set<string>>(new Set());
+  const [stLoading, setStLoading] = useState(false);
+  const [stError, setStError] = useState<string | null>(null);
+  const [isImportingSt, setIsImportingSt] = useState(false);
+
   // BitGit Import
   const [isImporting, setIsImporting] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen || mode !== 'sourcetree') return;
+    let cancelled = false;
+    setStLoading(true);
+    setStError(null);
+    void tauriApi
+      .previewSourcetreeProjects()
+      .then((list) => {
+        if (cancelled) return;
+        setStPreview(list);
+        setStSelectedPaths(new Set(list.map((p) => p.localPath)));
+        setStLoading(false);
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setStPreview([]);
+        setStError(String(err));
+        setStLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, mode]);
 
   if (!isOpen) return null;
 
@@ -124,10 +158,11 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
     const baseDir = cloneTargetDir.trim();
     if (!url || !baseDir) return;
 
-    const repoName = url
-      .split('/')
-      .pop()
-      ?.replace(/\.git$/, '') || 'cloned-repo';
+    const repoName =
+      url
+        .split('/')
+        .pop()
+        ?.replace(/\.git$/, '') || 'cloned-repo';
     const fullTarget = baseDir.endsWith(`/${repoName}`) ? baseDir : `${baseDir}/${repoName}`;
 
     setIsCloning(true);
@@ -140,6 +175,24 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
       toast.error(`Clone failed: ${String(err)}`);
     } finally {
       setIsCloning(false);
+    }
+  };
+
+  const handleImportSourcetree = async () => {
+    const selected = Array.from(stSelectedPaths);
+    if (selected.length === 0) return;
+    setIsImportingSt(true);
+    try {
+      const imported = await tauriApi.importSourcetreeProjects(selected);
+      await loadProjects();
+      toast.success(
+        `Successfully imported ${imported.length} repositories and group labels from SourceTree!`
+      );
+      onClose();
+    } catch (err: unknown) {
+      toast.error(`SourceTree import failed: ${String(err)}`);
+    } finally {
+      setIsImportingSt(false);
     }
   };
 
@@ -159,7 +212,7 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
 
   return (
     <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl shadow-2xl w-full max-w-xl overflow-hidden flex flex-col">
+      <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col">
         {/* Modal Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-800">
           <h2 className="text-base font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
@@ -176,11 +229,11 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
         </div>
 
         {/* Mode Tabs */}
-        <div className="flex border-b border-gray-100 dark:border-gray-800 px-5 pt-2 bg-gray-50/50 dark:bg-gray-950/40 gap-4 text-xs font-semibold">
+        <div className="flex border-b border-gray-100 dark:border-gray-800 px-5 pt-2 bg-gray-50/50 dark:bg-gray-950/40 gap-4 text-xs font-semibold overflow-x-auto">
           <button
             type="button"
             onClick={() => setMode('scan')}
-            className={`pb-2.5 flex items-center gap-1.5 border-b-2 transition-colors ${
+            className={`pb-2.5 flex items-center gap-1.5 border-b-2 transition-colors whitespace-nowrap ${
               mode === 'scan'
                 ? 'border-teal-600 text-teal-600 dark:text-teal-400'
                 : 'border-transparent text-gray-500 hover:text-gray-800 dark:hover:text-gray-200'
@@ -193,7 +246,7 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
           <button
             type="button"
             onClick={() => setMode('local')}
-            className={`pb-2.5 flex items-center gap-1.5 border-b-2 transition-colors ${
+            className={`pb-2.5 flex items-center gap-1.5 border-b-2 transition-colors whitespace-nowrap ${
               mode === 'local'
                 ? 'border-teal-600 text-teal-600 dark:text-teal-400'
                 : 'border-transparent text-gray-500 hover:text-gray-800 dark:hover:text-gray-200'
@@ -206,7 +259,7 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
           <button
             type="button"
             onClick={() => setMode('clone')}
-            className={`pb-2.5 flex items-center gap-1.5 border-b-2 transition-colors ${
+            className={`pb-2.5 flex items-center gap-1.5 border-b-2 transition-colors whitespace-nowrap ${
               mode === 'clone'
                 ? 'border-teal-600 text-teal-600 dark:text-teal-400'
                 : 'border-transparent text-gray-500 hover:text-gray-800 dark:hover:text-gray-200'
@@ -218,8 +271,21 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
 
           <button
             type="button"
+            onClick={() => setMode('sourcetree')}
+            className={`pb-2.5 flex items-center gap-1.5 border-b-2 transition-colors whitespace-nowrap ${
+              mode === 'sourcetree'
+                ? 'border-teal-600 text-teal-600 dark:text-teal-400'
+                : 'border-transparent text-gray-500 hover:text-gray-800 dark:hover:text-gray-200'
+            }`}
+          >
+            <GitBranch className="w-4 h-4" />
+            <span>Import SourceTree</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setMode('bitgit')}
-            className={`pb-2.5 flex items-center gap-1.5 border-b-2 transition-colors ${
+            className={`pb-2.5 flex items-center gap-1.5 border-b-2 transition-colors whitespace-nowrap ${
               mode === 'bitgit'
                 ? 'border-teal-600 text-teal-600 dark:text-teal-400'
                 : 'border-transparent text-gray-500 hover:text-gray-800 dark:hover:text-gray-200'
@@ -231,7 +297,7 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
         </div>
 
         {/* Tab Content */}
-        <div className="p-5 flex-1 overflow-y-auto max-h-[60vh]">
+        <div className="p-5 flex-1 overflow-y-auto max-h-[65vh]">
           {mode === 'scan' && (
             <div className="space-y-4">
               <p className="text-xs text-gray-500">
@@ -428,6 +494,118 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
                 </button>
               </div>
             </form>
+          )}
+
+          {mode === 'sourcetree' && (
+            <div className="space-y-4">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-bold text-gray-900 dark:text-gray-100">
+                    Migrate from SourceTree
+                  </h3>
+                  <p className="text-xs text-gray-500 mt-0.5">
+                    Reads SourceTree bookmarks (`browser.plist`), preserves your folder groups as
+                    GitTree labels, and skips deleted paths automatically.
+                  </p>
+                </div>
+              </div>
+
+              {stLoading ? (
+                <div className="py-10 flex items-center justify-center gap-2 text-xs text-gray-400">
+                  <RefreshCw className="w-4 h-4 animate-spin text-teal-600" />
+                  <span>Reading SourceTree bookmarks...</span>
+                </div>
+              ) : stError ? (
+                <div className="p-4 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300">
+                  {stError}
+                </div>
+              ) : stPreview.length === 0 ? (
+                <div className="py-8 text-center text-xs text-gray-400">
+                  No existing local Git repositories found in SourceTree bookmarks.
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between text-xs font-semibold text-gray-700 dark:text-gray-300">
+                    <span>
+                      Found {stPreview.length} valid repositories ({stSelectedPaths.size} selected)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setStSelectedPaths(
+                          stSelectedPaths.size === stPreview.length
+                            ? new Set()
+                            : new Set(stPreview.map((p) => p.localPath))
+                        )
+                      }
+                      className="text-teal-600 dark:text-teal-400 font-medium"
+                    >
+                      {stSelectedPaths.size === stPreview.length ? 'Deselect All' : 'Select All'}
+                    </button>
+                  </div>
+
+                  <div className="max-h-56 overflow-y-auto space-y-1.5 pr-1">
+                    {stPreview.map((repo) => {
+                      const checked = stSelectedPaths.has(repo.localPath);
+                      return (
+                        <label
+                          key={repo.localPath}
+                          className="flex items-center gap-2.5 p-2 rounded-lg bg-gray-50 dark:bg-gray-800/60 border border-gray-100 dark:border-gray-800 text-xs cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-800"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => {
+                              const next = new Set(stSelectedPaths);
+                              if (next.has(repo.localPath)) next.delete(repo.localPath);
+                              else next.add(repo.localPath);
+                              setStSelectedPaths(next);
+                            }}
+                            className="rounded border-gray-300 text-teal-600 shrink-0"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="font-bold text-gray-900 dark:text-gray-100">
+                                {repo.name}
+                              </span>
+                              {repo.labels.map((lbl) => (
+                                <span
+                                  key={lbl}
+                                  className={`px-1.5 py-0.2 rounded text-[10px] border font-medium ${labelColorClass(
+                                    lbl
+                                  )}`}
+                                >
+                                  {lbl}
+                                </span>
+                              ))}
+                            </div>
+                            <span className="text-gray-400 font-mono text-[10px] truncate block">
+                              {repo.localPath}
+                            </span>
+                          </div>
+                        </label>
+                      );
+                    })}
+                  </div>
+
+                  <div className="pt-2 flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => void handleImportSourcetree()}
+                      disabled={isImportingSt || stSelectedPaths.size === 0}
+                      className="px-5 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-semibold inline-flex items-center gap-2 shadow-xs transition-colors disabled:opacity-50"
+                    >
+                      <Download className={`w-4 h-4 ${isImportingSt ? 'animate-spin' : ''}`} />
+                      <span>
+                        {isImportingSt
+                          ? 'Importing...'
+                          : `One-Click Import from SourceTree (${stSelectedPaths.size})`}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           )}
 
           {mode === 'bitgit' && (
