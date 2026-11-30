@@ -14,8 +14,8 @@ export function ProjectGroup({ title, projects, layout }: ProjectGroupProps) {
 
   const containerClass =
     layout === 'grid'
-      ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3'
-      : 'flex flex-col gap-2.5';
+      ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5'
+      : 'flex flex-col gap-3';
 
   return (
     <div className="space-y-2">

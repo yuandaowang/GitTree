@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { FilterToolbar } from './FilterToolbar';
@@ -32,6 +32,19 @@ export function Dashboard({ isAddModalOpen, setIsAddModalOpen }: DashboardProps)
   } = useWorkspaceStore();
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const [containerWidth, setContainerWidth] = useState<number>(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 1280
+  );
+
+  useEffect(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const updateWidth = () => setContainerWidth(el.clientWidth);
+    updateWidth();
+    const observer = new ResizeObserver(updateWidth);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   // 1. Filter
   const filtered = useMemo(() => {
@@ -137,7 +150,8 @@ export function Dashboard({ isAddModalOpen, setIsAddModalOpen }: DashboardProps)
 
   // Chunk into rows for virtualized grid when > 30 repos in flat mode
   const useVirtual = dashboardView === 'projects' && groupBy === 'none' && sorted.length > 30;
-  const cols = layout === 'grid' ? 3 : 1;
+  const cols =
+    layout === 'list' ? 1 : containerWidth >= 1024 ? 3 : containerWidth >= 768 ? 2 : 1;
   const virtualRows = useMemo(() => {
     if (!useVirtual) return [];
     const rows: Project[][] = [];
@@ -150,10 +164,16 @@ export function Dashboard({ isAddModalOpen, setIsAddModalOpen }: DashboardProps)
   const rowVirtualizer = useVirtualizer({
     count: virtualRows.length,
     getScrollElement: () => scrollContainerRef.current,
-    estimateSize: () => (density === 'detail' ? 210 : 165),
+    estimateSize: () => (density === 'detail' ? 236 : 186),
     overscan: 4,
     enabled: useVirtual,
   });
+
+  useEffect(() => {
+    if (useVirtual) {
+      rowVirtualizer.measure();
+    }
+  }, [useVirtual, cols, density, layout, rowVirtualizer]);
 
   const activityItems = useMemo(() => {
     return [...filtered].sort((a, b) => {
@@ -165,8 +185,8 @@ export function Dashboard({ isAddModalOpen, setIsAddModalOpen }: DashboardProps)
 
   const containerClass =
     layout === 'grid'
-      ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3'
-      : 'flex flex-col gap-2.5';
+      ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5'
+      : 'flex flex-col gap-3';
 
   return (
     <div
@@ -282,9 +302,13 @@ export function Dashboard({ isAddModalOpen, setIsAddModalOpen }: DashboardProps)
           >
             {rowVirtualizer.getVirtualItems().map((virtualRow) => {
               const rowProjects = virtualRows[virtualRow.index] ?? [];
+              const gridColsClass =
+                cols === 3 ? 'grid-cols-3' : cols === 2 ? 'grid-cols-2' : 'grid-cols-1';
               return (
                 <div
                   key={virtualRow.key}
+                  data-index={virtualRow.index}
+                  ref={rowVirtualizer.measureElement}
                   style={{
                     position: 'absolute',
                     top: 0,
@@ -294,8 +318,8 @@ export function Dashboard({ isAddModalOpen, setIsAddModalOpen }: DashboardProps)
                   }}
                   className={
                     layout === 'grid'
-                      ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 pb-3'
-                      : 'pb-2.5'
+                      ? `grid ${gridColsClass} gap-3.5 pb-3.5`
+                      : 'pb-3'
                   }
                 >
                   {rowProjects.map((p) => (
