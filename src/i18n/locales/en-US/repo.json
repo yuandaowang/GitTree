@@ -117,7 +117,47 @@
     },
     "noFilterMatch": "No commits match your filter",
     "changedFiles": "Changed Files ({{count}})",
-    "commitBadge": "Commit {{sha}}"
+    "commitBadge": "Commit {{sha}}",
+    "contextMenu": {
+      "checkoutBranch": "Checkout Branch \"{{name}}\"",
+      "checkoutCommit": "Checkout Commit \"{{sha}}\" (Detached HEAD)",
+      "createBranch": "Branch...",
+      "createTag": "Tag...",
+      "cherryPick": "Cherry-pick...",
+      "merge": "Merge into Current Branch...",
+      "rebase": "Rebase Current Branch onto This...",
+      "revert": "Reverse Commit (Revert)...",
+      "resetSubmenu": "Reset Current Branch to This Commit",
+      "resetSoft": "Soft — Keep All Local Changes & Staged",
+      "resetMixed": "Mixed — Keep Working Changes, Unstage",
+      "resetHard": "Hard — Discard All Local Changes!",
+      "copySubmenu": "Copy",
+      "copyShortSha": "Copy Short SHA ({{sha}})",
+      "copyFullSha": "Copy Full SHA",
+      "copyMessage": "Copy Commit Message",
+      "copyShaSummary": "Copy SHA & Summary",
+      "confirmCheckoutCommit": "Checkout commit \"{{sha}}\" into detached HEAD state?",
+      "confirmCherryPick": "Cherry-pick commit \"{{sha}}\" ({{summary}}) onto current branch \"{{branch}}\"?",
+      "confirmMergeCommit": "Merge commit \"{{sha}}\" into current branch \"{{branch}}\"?",
+      "confirmRebaseCommit": "Rebase current branch \"{{branch}}\" onto commit \"{{sha}}\"?",
+      "confirmRevert": "Create a new commit reverting changes from \"{{sha}}\" ({{summary}})?",
+      "confirmResetSoft": "Soft reset branch \"{{branch}}\" to \"{{sha}}\"? Your index and working files will be kept.",
+      "confirmResetMixed": "Mixed reset branch \"{{branch}}\" to \"{{sha}}\"? Working files will be kept unstaged.",
+      "confirmResetHard": "HARD reset branch \"{{branch}}\" to \"{{sha}}\"? ALL uncommitted changes and commits after it will be permanently lost!"
+    },
+    "prompt": {
+      "branchTitle": "Create Branch at {{sha}}",
+      "branchNameLabel": "New Branch Name",
+      "branchPlaceholder": "e.g. hotfix/fix-login",
+      "checkoutAfterCreate": "Checkout new branch immediately",
+      "branchSubmit": "Create Branch",
+      "tagTitle": "Create Tag at {{sha}}",
+      "tagNameLabel": "Tag Name",
+      "tagPlaceholder": "e.g. v1.2.0",
+      "tagMessageLabel": "Annotation Message (optional)",
+      "tagMessagePlaceholder": "Leave empty for lightweight tag...",
+      "tagSubmit": "Create Tag"
+    }
   },
   "log": {
     "completed": "Completed",
@@ -281,6 +321,14 @@
     "pullError": "Pull error: {{error}}",
     "pushDone": "Push completed successfully",
     "pushFailed": "Push failed: {{error}}",
-    "pushError": "Push error: {{error}}"
+    "pushError": "Push error: {{error}}",
+    "cherryPickDone": "Cherry-picked \"{{sha}}\"",
+    "cherryPickFailed": "Cherry-pick needs attention: {{error}}",
+    "revertDone": "Reverted \"{{sha}}\"",
+    "revertFailed": "Revert failed: {{error}}",
+    "resetDone": "Reset ({{mode}}) to \"{{sha}}\"",
+    "resetFailed": "Reset failed: {{error}}",
+    "rebaseDone": "Rebased onto \"{{sha}}\"",
+    "rebaseFailed": "Rebase needs attention: {{error}}"
   }
 }

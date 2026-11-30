@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useRepoStore } from '../../stores/useRepoStore';
 import { DiffViewer } from './DiffViewer';
+import { CommitContextMenu, type CommitContextTarget } from './CommitContextMenu';
 import { SplitResizer, usePersistentSplit } from './SplitResizer';
 import { formatDateTime, formatShortDate } from '../../lib/format';
 import type { BranchInfo, CommitFileChange, GraphNode, TagInfo } from '../../types';
@@ -55,6 +56,7 @@ export function CommitGraphView() {
   );
 
   const [searchTerm, setSearchTerm] = useState('');
+  const [contextTarget, setContextTarget] = useState<CommitContextTarget | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [bounds, setBounds] = useState({ width: 0, height: 0 });
 
@@ -183,7 +185,20 @@ export function CommitGraphView() {
         selectedCommitId={selectedNode?.commit.id ?? null}
         showSvg={!searchTerm}
         onSelectCommit={(id) => void setSelectedCommitId(id)}
+        onContextMenuCommit={(e, node, pointingBranches) => {
+          e.preventDefault();
+          e.stopPropagation();
+          void setSelectedCommitId(node.commit.id);
+          setContextTarget({
+            commit: node.commit,
+            pointingBranches,
+            x: e.clientX,
+            y: e.clientY,
+          });
+        }}
       />
+
+      <CommitContextMenu target={contextTarget} onClose={() => setContextTarget(null)} />
 
       {/* Bottom Detail Split Drawer: Commit Meta + Changed Files | File Diff */}
       {selectedNode && (
@@ -345,6 +360,7 @@ function CommitGraphRows({
   selectedCommitId,
   showSvg,
   onSelectCommit,
+  onContextMenuCommit,
 }: {
   filteredNodes: GraphNode[];
   branches: BranchInfo[];
@@ -352,6 +368,11 @@ function CommitGraphRows({
   selectedCommitId: string | null;
   showSvg: boolean;
   onSelectCommit: (id: string) => void;
+  onContextMenuCommit: (
+    e: React.MouseEvent,
+    node: GraphNode,
+    pointingBranches: BranchInfo[]
+  ) => void;
 }) {
   const { t } = useTranslation('repo');
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -408,6 +429,7 @@ function CommitGraphRows({
       <div
         key={commit.id}
         onClick={() => onSelectCommit(commit.id)}
+        onContextMenu={(e) => onContextMenuCommit(e, node, pointingBranches)}
         style={{ height: `${ROW_HEIGHT}px`, ...style }}
         className={`grid grid-cols-[120px_76px_1fr_130px_96px] items-center px-3 text-xs cursor-pointer border-b border-gray-100/70 dark:border-gray-800/40 transition-colors ${
           isSelected

@@ -510,6 +510,46 @@ pub async fn git_merge(
 }
 
 #[tauri::command]
+pub async fn git_cherry_pick(repo_path: String, commit_id: String) -> Result<GitExecResult, String> {
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || GitCli::cherry_pick(&path, &commit_id))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn git_revert_commit(
+    repo_path: String,
+    commit_id: String,
+    mainline: Option<u32>,
+) -> Result<GitExecResult, String> {
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || GitCli::revert_commit(&path, &commit_id, mainline))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn git_reset_to_commit(
+    repo_path: String,
+    commit_id: String,
+    mode: String,
+) -> Result<GitExecResult, String> {
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || GitCli::reset_to_commit(&path, &commit_id, &mode))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn git_rebase(repo_path: String, upstream: String) -> Result<GitExecResult, String> {
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || GitCli::rebase(&path, &upstream))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub async fn git_rename_branch(
     repo_path: String,
     old_name: String,

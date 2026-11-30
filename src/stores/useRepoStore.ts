@@ -110,6 +110,10 @@ interface RepoState {
   ) => Promise<boolean>;
   deleteBranch: (branchName: string, force?: boolean) => Promise<{ ok: boolean; unmerged?: boolean }>;
   mergeBranch: (branchName: string, noFf?: boolean) => Promise<boolean>;
+  cherryPickCommit: (commitId: string) => Promise<boolean>;
+  revertCommit: (commitId: string, mainline?: number) => Promise<boolean>;
+  resetToCommit: (commitId: string, mode: 'soft' | 'mixed' | 'hard') => Promise<boolean>;
+  rebaseOnto: (upstream: string) => Promise<boolean>;
   renameBranch: (oldName: string, newName: string) => Promise<boolean>;
   createTag: (
     tagName: string,
@@ -515,6 +519,114 @@ export const useRepoStore = create<RepoState>((set, get) => ({
       return false;
     } catch (e: unknown) {
       toast.error(i18n.t('repo:toast.mergeError', { error: String(e) }));
+      return false;
+    }
+  },
+
+  cherryPickCommit: async (commitId: string) => {
+    const { currentRepoPath } = get();
+    if (!currentRepoPath) return false;
+    const sha = commitId.slice(0, 7);
+    try {
+      const res = await tauriApi.gitCherryPick(currentRepoPath, commitId);
+      set({
+        lastCmdResult: {
+          ...res,
+          commandLabel: `git cherry-pick ${sha}`,
+          timestamp: new Date().toLocaleTimeString(),
+        },
+      });
+      await get().loadRepoData({ silent: true });
+      syncDashboardCard(currentRepoPath);
+      if (res.success) {
+        toast.success(i18n.t('repo:toast.cherryPickDone', { sha }));
+        return true;
+      }
+      toast.error(i18n.t('repo:toast.cherryPickFailed', { error: res.stderr || res.stdout }));
+      return false;
+    } catch (e: unknown) {
+      toast.error(i18n.t('repo:toast.cherryPickFailed', { error: String(e) }));
+      return false;
+    }
+  },
+
+  revertCommit: async (commitId: string, mainline?: number) => {
+    const { currentRepoPath } = get();
+    if (!currentRepoPath) return false;
+    const sha = commitId.slice(0, 7);
+    try {
+      const res = await tauriApi.gitRevertCommit(currentRepoPath, commitId, mainline);
+      set({
+        lastCmdResult: {
+          ...res,
+          commandLabel: `git revert ${sha}`,
+          timestamp: new Date().toLocaleTimeString(),
+        },
+      });
+      await get().loadRepoData({ silent: true });
+      syncDashboardCard(currentRepoPath);
+      if (res.success) {
+        toast.success(i18n.t('repo:toast.revertDone', { sha }));
+        return true;
+      }
+      toast.error(i18n.t('repo:toast.revertFailed', { error: res.stderr || res.stdout }));
+      return false;
+    } catch (e: unknown) {
+      toast.error(i18n.t('repo:toast.revertFailed', { error: String(e) }));
+      return false;
+    }
+  },
+
+  resetToCommit: async (commitId: string, mode: 'soft' | 'mixed' | 'hard') => {
+    const { currentRepoPath } = get();
+    if (!currentRepoPath) return false;
+    const sha = commitId.slice(0, 7);
+    try {
+      const res = await tauriApi.gitResetToCommit(currentRepoPath, commitId, mode);
+      set({
+        lastCmdResult: {
+          ...res,
+          commandLabel: `git reset --${mode} ${sha}`,
+          timestamp: new Date().toLocaleTimeString(),
+        },
+      });
+      await get().loadRepoData({ silent: true });
+      syncDashboardCard(currentRepoPath);
+      if (res.success) {
+        toast.success(i18n.t('repo:toast.resetDone', { mode, sha }));
+        return true;
+      }
+      toast.error(i18n.t('repo:toast.resetFailed', { error: res.stderr || res.stdout }));
+      return false;
+    } catch (e: unknown) {
+      toast.error(i18n.t('repo:toast.resetFailed', { error: String(e) }));
+      return false;
+    }
+  },
+
+  rebaseOnto: async (upstream: string) => {
+    const { currentRepoPath } = get();
+    if (!currentRepoPath) return false;
+    const sha = upstream.slice(0, 7);
+    try {
+      const res = await tauriApi.gitRebase(currentRepoPath, upstream);
+      set({
+        lastCmdResult: {
+          ...res,
+          commandLabel: `git rebase ${sha}`,
+          timestamp: new Date().toLocaleTimeString(),
+        },
+      });
+      await get().loadRepoData({ silent: true });
+      syncDashboardCard(currentRepoPath);
+      if (res.success) {
+        toast.success(i18n.t('repo:toast.rebaseDone', { sha }));
+        return true;
+      }
+      toast.error(i18n.t('repo:toast.rebaseFailed', { error: res.stderr || res.stdout }));
+      return false;
+    } catch (e: unknown) {
+      toast.error(i18n.t('repo:toast.rebaseFailed', { error: String(e) }));
       return false;
     }
   },

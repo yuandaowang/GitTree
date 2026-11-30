@@ -501,6 +501,52 @@ impl GitCli {
 
         Ok(commits)
     }
+
+    pub fn cherry_pick(repo_path: &Path, commit_id: &str) -> GitExecResult {
+        Self::run_git(
+            repo_path,
+            &["cherry-pick", commit_id],
+            Duration::from_secs(30),
+        )
+    }
+
+    pub fn revert_commit(repo_path: &Path, commit_id: &str, mainline: Option<u32>) -> GitExecResult {
+        if let Some(parent_idx) = mainline {
+            let parent_str = parent_idx.to_string();
+            Self::run_git(
+                repo_path,
+                &["revert", "--no-edit", "-m", &parent_str, commit_id],
+                Duration::from_secs(30),
+            )
+        } else {
+            Self::run_git(
+                repo_path,
+                &["revert", "--no-edit", commit_id],
+                Duration::from_secs(30),
+            )
+        }
+    }
+
+    pub fn reset_to_commit(repo_path: &Path, commit_id: &str, mode: &str) -> GitExecResult {
+        let flag = match mode {
+            "soft" => "--soft",
+            "mixed" => "--mixed",
+            "hard" => "--hard",
+            other => {
+                return GitExecResult {
+                    success: false,
+                    code: -1,
+                    stdout: String::new(),
+                    stderr: format!("Unsupported reset mode: {other}"),
+                };
+            }
+        };
+        Self::run_git(repo_path, &["reset", flag, commit_id], Duration::from_secs(15))
+    }
+
+    pub fn rebase(repo_path: &Path, upstream: &str) -> GitExecResult {
+        Self::run_git(repo_path, &["rebase", upstream], Duration::from_secs(30))
+    }
 }
 
 #[cfg(test)]
@@ -555,5 +601,31 @@ mod tests {
         let stop = GitCli::stop_tracking(temp.path(), "notes.txt");
         assert!(stop.success, "stop_tracking failed: {}", stop.stderr);
         assert!(file_path.exists(), "stop_tracking should keep working tree file");
+    }
+
+    #[test]
+    fn test_reset_mode_validation_and_revert_commit() {
+        let temp = tempdir().expect("tempdir");
+        let repo = git2::Repository::init(temp.path()).expect("init");
+        let mut config = repo.config().expect("config");
+        config.set_str("user.name", "Tester").expect("name");
+        config.set_str("user.email", "tester@example.com").expect("email");
+
+        let file_path = temp.path().join("app.txt");
+        std::fs::write(&file_path, b"v1\n").expect("write v1");
+        assert!(GitCli::stage_file(temp.path(), "app.txt").success);
+        assert!(GitCli::commit(temp.path(), "Commit v1", false).success);
+
+        std::fs::write(&file_path, b"v2\n").expect("write v2");
+        assert!(GitCli::stage_file(temp.path(), "app.txt").success);
+        assert!(GitCli::commit(temp.path(), "Commit v2", false).success);
+
+        let head_oid = repo.head().expect("head").target().expect("oid").to_string();
+        let bad_reset = GitCli::reset_to_commit(temp.path(), &head_oid, "bogus");
+        assert!(!bad_reset.success);
+
+        let reverted = GitCli::revert_commit(temp.path(), &head_oid, None);
+        assert!(reverted.success, "revert failed: {}", reverted.stderr);
+        assert_eq!(std::fs::read_to_string(&file_path).expect("read"), "v1\n");
     }
 }

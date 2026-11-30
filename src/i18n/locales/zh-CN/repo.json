@@ -117,7 +117,47 @@
     },
     "noFilterMatch": "没有符合过滤条件的提交记录",
     "changedFiles": "变更文件 ({{count}})",
-    "commitBadge": "提交 {{sha}}"
+    "commitBadge": "提交 {{sha}}",
+    "contextMenu": {
+      "checkoutBranch": "检出分支“{{name}}”",
+      "checkoutCommit": "检出提交“{{sha}}”（分离头指针）",
+      "createBranch": "创建分支...",
+      "createTag": "打标签...",
+      "cherryPick": "拣选此提交 (Cherry-pick)...",
+      "merge": "合并到当前分支...",
+      "rebase": "将当前分支变基到此提交 (Rebase)...",
+      "revert": "反转此提交 (Revert)...",
+      "resetSubmenu": "重置当前分支到此提交",
+      "resetSoft": "软重置 (Soft) — 保留工作区与暂存区改动",
+      "resetMixed": "混合重置 (Mixed) — 保留工作区改动，清空暂存",
+      "resetHard": "硬重置 (Hard) — 彻底丢弃未提交与后续改动！",
+      "copySubmenu": "复制",
+      "copyShortSha": "复制短 SHA ({{sha}})",
+      "copyFullSha": "复制完整 SHA",
+      "copyMessage": "复制完整提交信息",
+      "copyShaSummary": "复制 SHA 与摘要",
+      "confirmCheckoutCommit": "确定检出提交“{{sha}}”吗？这将进入分离 HEAD 状态。",
+      "confirmCherryPick": "确定将提交“{{sha}}”（{{summary}}）拣选 (Cherry-pick) 到当前分支“{{branch}}”吗？",
+      "confirmMergeCommit": "确定将提交“{{sha}}”合并到当前分支“{{branch}}”吗？",
+      "confirmRebaseCommit": "确定将当前分支“{{branch}}”变基 (Rebase) 到提交“{{sha}}”之上吗？",
+      "confirmRevert": "确定创建一个反向提交，撤销“{{sha}}”（{{summary}}）的改动吗？",
+      "confirmResetSoft": "确定软重置 (Soft) 分支“{{branch}}”到“{{sha}}”吗？工作区与暂存区改动将被保留。",
+      "confirmResetMixed": "确定混合重置 (Mixed) 分支“{{branch}}”到“{{sha}}”吗？工作区文件将保留为未暂存状态。",
+      "confirmResetHard": "确定对分支“{{branch}}”执行硬重置 (HARD Reset) 到“{{sha}}”吗？所有未提交改动与之后的提交都将被永久丢弃！"
+    },
+    "prompt": {
+      "branchTitle": "基于提交 {{sha}} 创建分支",
+      "branchNameLabel": "新分支名称",
+      "branchPlaceholder": "例如: hotfix/fix-login",
+      "checkoutAfterCreate": "创建后立即切换到该分支",
+      "branchSubmit": "创建分支",
+      "tagTitle": "在提交 {{sha}} 上打标签",
+      "tagNameLabel": "标签名称",
+      "tagPlaceholder": "例如: v1.2.0",
+      "tagMessageLabel": "附注说明（可选）",
+      "tagMessagePlaceholder": "留空将创建轻量标签...",
+      "tagSubmit": "创建标签"
+    }
   },
   "log": {
     "completed": "已完成",
@@ -281,6 +321,14 @@
     "pullError": "Pull 出错: {{error}}",
     "pushDone": "Push 推送成功",
     "pushFailed": "Push 失败: {{error}}",
-    "pushError": "Push 出错: {{error}}"
+    "pushError": "Push 出错: {{error}}",
+    "cherryPickDone": "已拣选提交“{{sha}}”",
+    "cherryPickFailed": "Cherry-pick 需要注意: {{error}}",
+    "revertDone": "已反转提交“{{sha}}”",
+    "revertFailed": "Revert 失败: {{error}}",
+    "resetDone": "已执行 {{mode}} 重置至“{{sha}}”",
+    "resetFailed": "Reset 失败: {{error}}",
+    "rebaseDone": "已变基至“{{sha}}”",
+    "rebaseFailed": "Rebase 需要注意: {{error}}"
   }
 }

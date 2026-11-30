@@ -136,6 +136,14 @@ export const tauriApi = {
     }),
   gitMerge: (repoPath: string, branchName: string, noFf?: boolean) =>
     invoke<GitExecResult>('git_merge', { repoPath, branchName, noFf: noFf ?? false }),
+  gitCherryPick: (repoPath: string, commitId: string) =>
+    invoke<GitExecResult>('git_cherry_pick', { repoPath, commitId }),
+  gitRevertCommit: (repoPath: string, commitId: string, mainline?: number) =>
+    invoke<GitExecResult>('git_revert_commit', { repoPath, commitId, mainline }),
+  gitResetToCommit: (repoPath: string, commitId: string, mode: 'soft' | 'mixed' | 'hard') =>
+    invoke<GitExecResult>('git_reset_to_commit', { repoPath, commitId, mode }),
+  gitRebase: (repoPath: string, upstream: string) =>
+    invoke<GitExecResult>('git_rebase', { repoPath, upstream }),
   gitRenameBranch: (repoPath: string, oldName: string, newName: string) =>
     invoke<GitExecResult>('git_rename_branch', { repoPath, oldName, newName }),
   gitCreateTag: (
