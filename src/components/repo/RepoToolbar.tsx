@@ -21,6 +21,7 @@ import {
   RotateCcw,
   BarChart3,
   GitCompare,
+  SearchCode,
 } from 'lucide-react';
 
 interface RepoToolbarProps {
@@ -240,6 +241,17 @@ export function RepoToolbar({ project }: RepoToolbarProps) {
         >
           <GitCompare className="w-4 h-4 mb-0.5" />
           <span>{t('repo:toolbar.compare')}</span>
+        </button>
+
+        {/* Git Bisect Wizard */}
+        <button
+          type="button"
+          onClick={() => setActiveModal('bisect')}
+          className="flex flex-col items-center justify-center px-3 py-1 rounded-md text-[11px] font-medium text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/50 dark:hover:bg-gray-800/50 transition-colors"
+          title={t('repo:toolbar.bisectTooltip')}
+        >
+          <SearchCode className="w-4 h-4 mb-0.5" />
+          <span>{t('repo:toolbar.bisect')}</span>
         </button>
       </div>
 

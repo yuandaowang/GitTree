@@ -296,6 +296,22 @@ pub struct RebaseStateInfo {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct BisectStateInfo {
+    pub active: bool,
+    pub start_ref: Option<String>,
+    pub current_commit_id: Option<String>,
+    pub current_short_id: Option<String>,
+    pub current_summary: Option<String>,
+    pub bad_commit_id: Option<String>,
+    pub good_commit_ids: Vec<String>,
+    pub skipped_commit_ids: Vec<String>,
+    pub remaining_commits: usize,
+    pub estimated_steps: usize,
+    pub culprit_commit: Option<CommitInfo>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct GlobalGitIdentity {
     pub name: String,
     pub email: String,

@@ -413,3 +413,17 @@ export interface RebaseStateInfo {
   onto: string | null;
   conflictedFiles: string[];
 }
+
+export interface BisectStateInfo {
+  active: boolean;
+  startRef: string | null;
+  currentCommitId: string | null;
+  currentShortId: string | null;
+  currentSummary: string | null;
+  badCommitId: string | null;
+  goodCommitIds: string[];
+  skippedCommitIds: string[];
+  remainingCommits: number;
+  estimatedSteps: number;
+  culpritCommit: CommitInfo | null;
+}

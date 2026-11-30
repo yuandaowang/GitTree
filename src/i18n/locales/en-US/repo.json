@@ -27,6 +27,8 @@
     "insightsTooltip": "Code Hotspots, Ownership & Branch Radar",
     "compare": "Compare",
     "compareTooltip": "Compare Branches/Tags & Generate Changelog",
+    "bisect": "Bisect",
+    "bisectTooltip": "Visual Git Bisect Wizard (Binary Bug Search)",
     "editor": "Editor",
     "editorTooltip": "Open Repository in Default Editor",
     "terminal": "Terminal",
@@ -230,6 +232,7 @@
       "merge": "Merge into Current Branch...",
       "rebase": "Rebase Current Branch onto This...",
       "interactiveRebase": "Interactive Rebase from Here...",
+      "bisectFromBad": "Start Bisect (Mark as Bad)...",
       "revert": "Reverse Commit (Revert)...",
       "resetSubmenu": "Reset Current Branch to This Commit",
       "resetSoft": "Soft — Keep All Local Changes & Staged",
@@ -461,6 +464,31 @@
       "toastFailed": "Interactive rebase failed: {{error}}",
       "toastContinued": "Rebase continued",
       "toastAborted": "Rebase aborted cleanly"
+    },
+    "bisect": {
+      "title": "Visual Git Bisect Wizard",
+      "subtitle": "Binary-search commit history to pinpoint the exact commit that introduced a bug",
+      "badLabel": "Known Bad Ref (Broken)",
+      "goodLabel": "Known Good Ref (Working)",
+      "badPlaceholder": "e.g. HEAD",
+      "goodPlaceholder": "e.g. v0.1.0 or commit SHA",
+      "startBtn": "Start Bisect",
+      "starting": "Starting...",
+      "bannerTitle": "Git Bisect Active",
+      "progressBadge": "~{{steps}} step(s) · {{remaining}} candidate(s)",
+      "testingCommit": "Testing {{sha}}: {{summary}}",
+      "culpritTitle": "Culprit Commit Identified!",
+      "culpritDesc": "{{sha}} ({{summary}}) by {{author}}",
+      "goodBtn": "Good (Works)",
+      "badBtn": "Bad (Broken)",
+      "skipBtn": "Skip",
+      "jumpCulprit": "Jump to Culprit",
+      "resetBtn": "Exit Bisect",
+      "graphBad": "BAD",
+      "graphGood": "GOOD",
+      "graphSkip": "SKIP",
+      "graphHead": "BISECT",
+      "graphCulprit": "CULPRIT"
     }
   },
   "insights": {
@@ -636,6 +664,9 @@
     "worktreePruneFailed": "Failed to prune worktrees: {{error}}",
     "reflogLoadFailed": "Failed to load reflog: {{error}}",
     "insightsLoadFailed": "Failed to analyze repository insights: {{error}}",
-    "compareFailed": "Failed to compare references: {{error}}"
+    "compareFailed": "Failed to compare references: {{error}}",
+    "bisectStarted": "Bisect started — test the checked-out commit and mark Good or Bad",
+    "bisectReset": "Exited bisect and restored original branch",
+    "bisectFailed": "Bisect operation failed: {{error}}"
   }
 }

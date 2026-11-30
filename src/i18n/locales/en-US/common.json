@@ -70,6 +70,7 @@
       "repoWorktree": "Manage Worktrees",
       "repoReflog": "Open Reflog Time Machine",
       "repoInteractiveRebase": "Interactive Rebase Builder",
+      "repoBisect": "Start Git Bisect Wizard",
       "repoStageAll": "Stage All Changes",
       "repoUnstageAll": "Unstage All Changes",
       "repoOpenEditor": "Open Current Repo in Editor",

@@ -70,6 +70,7 @@
       "repoWorktree": "管理并行 Worktrees",
       "repoReflog": "打开 Reflog 操作时光机",
       "repoInteractiveRebase": "打开可视化交互式变基",
+      "repoBisect": "启动 Git Bisect 二分定位向导",
       "repoStageAll": "暂存全部变更 (Stage All)",
       "repoUnstageAll": "取消暂存全部 (Unstage All)",
       "repoOpenEditor": "在代码编辑器中打开当前仓库",

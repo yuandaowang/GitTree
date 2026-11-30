@@ -25,6 +25,7 @@ import type {
   FileBlameResult,
   RebaseTodoItem,
   RebaseStateInfo,
+  BisectStateInfo,
 } from '../types';
 
 export const tauriApi = {
@@ -248,6 +249,14 @@ export const tauriApi = {
     invoke<GitExecResult>('git_interactive_rebase', { repoPath, baseCommitId, items }),
   gitRebaseAction: (repoPath: string, action: 'continue' | 'skip' | 'abort') =>
     invoke<GitExecResult>('git_rebase_action', { repoPath, action }),
+  getBisectState: (repoPath: string) =>
+    invoke<BisectStateInfo>('get_bisect_state', { repoPath }),
+  gitBisectStart: (repoPath: string, badRef: string, goodRef: string) =>
+    invoke<GitExecResult>('git_bisect_start', { repoPath, badRef, goodRef }),
+  gitBisectStep: (repoPath: string, verdict: 'good' | 'bad' | 'skip') =>
+    invoke<GitExecResult>('git_bisect_step', { repoPath, verdict }),
+  gitBisectReset: (repoPath: string) =>
+    invoke<GitExecResult>('git_bisect_reset', { repoPath }),
   gitRenameBranch: (repoPath: string, oldName: string, newName: string) =>
     invoke<GitExecResult>('git_rename_branch', { repoPath, oldName, newName }),
   gitCreateTag: (

@@ -30,6 +30,7 @@ import {
   BarChart3,
   GitCompare,
   Layers,
+  SearchCode,
 } from 'lucide-react';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { useRepoStore } from '../../stores/useRepoStore';
@@ -233,6 +234,14 @@ export function CommandPalette({
           keywords: 'rebase interactive squash fixup reword reorder',
           icon: <Layers className="w-4 h-4 text-teal-600" />,
           run: () => useRepoStore.getState().openInteractiveRebase(),
+        },
+        {
+          id: 'repo-bisect',
+          group: 'currentRepo',
+          title: t('commandPalette.items.repoBisect'),
+          keywords: 'bisect binary search bug good bad',
+          icon: <SearchCode className="w-4 h-4 text-amber-600" />,
+          run: () => useRepoStore.getState().openBisectModal(),
         },
         {
           id: 'repo-editor',

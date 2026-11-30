@@ -1,6 +1,7 @@
 use crate::models::{
-    BlameLineInfo, CommitInfo, DiffHunk, FileBlameResult, GitExecResult, GlobalGitIdentity,
-    RebaseStateInfo, RebaseTodoAction, RebaseTodoItem, ReflogEntry, WorktreeInfo,
+    BisectStateInfo, BlameLineInfo, CommitInfo, DiffHunk, FileBlameResult, GitExecResult,
+    GlobalGitIdentity, RebaseStateInfo, RebaseTodoAction, RebaseTodoItem, ReflogEntry,
+    WorktreeInfo,
 };
 use regex::Regex;
 use std::collections::{HashMap, HashSet};
@@ -1667,6 +1668,168 @@ impl GitCli {
             Duration::from_secs(60),
         )
     }
+
+    /// Inspect active `git bisect` session state, marked refs, remaining candidate count,
+    /// estimated steps, and culprit commit if narrowed down to a single bad commit.
+    pub fn get_bisect_state(repo_path: &Path) -> Result<BisectStateInfo, String> {
+        let repo = git2::Repository::open(repo_path).map_err(|e| e.to_string())?;
+        let git_dir = repo.path();
+        let start_file = git_dir.join("BISECT_START");
+
+        if !start_file.exists() {
+            return Ok(BisectStateInfo {
+                active: false,
+                start_ref: None,
+                current_commit_id: None,
+                current_short_id: None,
+                current_summary: None,
+                bad_commit_id: None,
+                good_commit_ids: Vec::new(),
+                skipped_commit_ids: Vec::new(),
+                remaining_commits: 0,
+                estimated_steps: 0,
+                culprit_commit: None,
+            });
+        }
+
+        let start_ref = std::fs::read_to_string(&start_file)
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+
+        let head_commit = repo.head().ok().and_then(|h| h.peel_to_commit().ok());
+        let (current_commit_id, current_short_id, current_summary) =
+            if let Some(ref c) = head_commit {
+                let id_str = c.id().to_string();
+                let short = if id_str.len() > 7 {
+                    id_str[..7].to_string()
+                } else {
+                    id_str.clone()
+                };
+                (
+                    Some(id_str),
+                    Some(short),
+                    Some(c.summary().unwrap_or("").to_string()),
+                )
+            } else {
+                (None, None, None)
+            };
+
+        let bad_oid = repo
+            .find_reference("refs/bisect/bad")
+            .ok()
+            .and_then(|r| r.target());
+        let bad_commit_id = bad_oid.map(|o| o.to_string());
+
+        let mut good_oids = Vec::new();
+        if let Ok(refs) = repo.references_glob("refs/bisect/good-*") {
+            for r in refs.flatten() {
+                if let Some(oid) = r.target() {
+                    good_oids.push(oid);
+                }
+            }
+        }
+        let good_commit_ids: Vec<String> = good_oids.iter().map(|o| o.to_string()).collect();
+
+        let mut skipped_oids = Vec::new();
+        if let Ok(refs) = repo.references_glob("refs/bisect/skip-*") {
+            for r in refs.flatten() {
+                if let Some(oid) = r.target() {
+                    skipped_oids.push(oid);
+                }
+            }
+        }
+        let skipped_commit_ids: Vec<String> = skipped_oids.iter().map(|o| o.to_string()).collect();
+
+        let mut remaining_commits = 0usize;
+        if let Some(bad) = bad_oid {
+            if !good_oids.is_empty() {
+                if let Ok(mut rw) = repo.revwalk() {
+                    if rw.push(bad).is_ok() {
+                        for g in &good_oids {
+                            let _ = rw.hide(*g);
+                        }
+                        remaining_commits = rw.count();
+                    }
+                }
+            }
+        }
+
+        let unskipped_remaining = remaining_commits.saturating_sub(skipped_oids.len());
+        let estimated_steps = if unskipped_remaining <= 1 {
+            0
+        } else {
+            (unskipped_remaining as f64).log2().ceil() as usize
+        };
+
+        // When `remaining_commits == 1` (only `bad` itself remains unhidden), `bad` is the first bad commit.
+        let culprit_commit = if remaining_commits == 1 {
+            bad_oid.and_then(|oid| repo.find_commit(oid).ok()).map(|c| {
+                let id_str = c.id().to_string();
+                let short_id = if id_str.len() > 7 {
+                    id_str[..7].to_string()
+                } else {
+                    id_str.clone()
+                };
+                CommitInfo {
+                    id: id_str,
+                    short_id,
+                    author_name: c.author().name().unwrap_or("Unknown").to_string(),
+                    author_email: c.author().email().unwrap_or("").to_string(),
+                    timestamp: c.time().seconds(),
+                    summary: c.summary().unwrap_or("").to_string(),
+                    message: c.message().unwrap_or("").to_string(),
+                    parent_ids: c.parent_ids().map(|p| p.to_string()).collect(),
+                }
+            })
+        } else {
+            None
+        };
+
+        Ok(BisectStateInfo {
+            active: true,
+            start_ref,
+            current_commit_id,
+            current_short_id,
+            current_summary,
+            bad_commit_id,
+            good_commit_ids,
+            skipped_commit_ids,
+            remaining_commits,
+            estimated_steps,
+            culprit_commit,
+        })
+    }
+
+    pub fn bisect_start(repo_path: &Path, bad_ref: &str, good_ref: &str) -> GitExecResult {
+        let bad = bad_ref.trim();
+        let good = good_ref.trim();
+        if bad.is_empty() || good.is_empty() {
+            return GitExecResult {
+                success: false,
+                code: -1,
+                stdout: String::new(),
+                stderr: "Bad and good references cannot be empty".to_string(),
+            };
+        }
+        Self::run_git(repo_path, &["bisect", "start", bad, good], Duration::from_secs(15))
+    }
+
+    pub fn bisect_step(repo_path: &Path, verdict: &str) -> GitExecResult {
+        if !matches!(verdict, "good" | "bad" | "skip") {
+            return GitExecResult {
+                success: false,
+                code: -1,
+                stdout: String::new(),
+                stderr: format!("Invalid bisect verdict: {verdict}"),
+            };
+        }
+        Self::run_git(repo_path, &["bisect", verdict], Duration::from_secs(15))
+    }
+
+    pub fn bisect_reset(repo_path: &Path) -> GitExecResult {
+        Self::run_git(repo_path, &["bisect", "reset"], Duration::from_secs(15))
+    }
 }
 
 #[cfg(test)]
@@ -2026,5 +2189,56 @@ mod tests {
         assert!(!temp.path().join("f1.txt").exists());
         assert!(temp.path().join("f2.txt").exists());
         assert!(temp.path().join("f3.txt").exists());
+    }
+
+    #[test]
+    fn test_bisect_wizard_finds_culprit_and_resets() {
+        let temp = tempdir().expect("tempdir");
+        let repo = git2::Repository::init(temp.path()).expect("init");
+        let mut config = repo.config().expect("config");
+        config.set_str("user.name", "Tester").expect("name");
+        config.set_str("user.email", "tester@example.com").expect("email");
+
+        let mut oids = Vec::new();
+        for idx in 1..=5 {
+            std::fs::write(temp.path().join("step.txt"), format!("step {idx}\n")).expect("write");
+            assert!(GitCli::stage_file(temp.path(), "step.txt").success);
+            assert!(GitCli::commit(temp.path(), &format!("Step {idx}"), false).success);
+            oids.push(repo.head().expect("head").target().expect("oid").to_string());
+        }
+
+        // Suppose Step 3 (oids[2]) introduced the bug: Step 1..2 good, Step 3..5 bad.
+        let culprit_target = &oids[2];
+        let start_res = GitCli::bisect_start(temp.path(), &oids[4], &oids[0]);
+        assert!(start_res.success, "bisect_start failed: {}", start_res.stderr);
+
+        for _ in 0..6 {
+            let state = GitCli::get_bisect_state(temp.path()).expect("bisect state");
+            assert!(state.active);
+            if let Some(culprit) = state.culprit_commit {
+                assert_eq!(&culprit.id, culprit_target);
+                break;
+            }
+            let cur_content = std::fs::read_to_string(temp.path().join("step.txt")).expect("read");
+            let step_num: usize = cur_content
+                .trim()
+                .strip_prefix("step ")
+                .expect("prefix")
+                .parse()
+                .expect("num");
+            let verdict = if step_num >= 3 { "bad" } else { "good" };
+            assert!(GitCli::bisect_step(temp.path(), verdict).success);
+        }
+
+        let final_state = GitCli::get_bisect_state(temp.path()).expect("final state");
+        assert_eq!(
+            final_state.culprit_commit.as_ref().map(|c| c.id.as_str()),
+            Some(culprit_target.as_str())
+        );
+
+        let reset_res = GitCli::bisect_reset(temp.path());
+        assert!(reset_res.success, "bisect_reset failed: {}", reset_res.stderr);
+        let after_reset = GitCli::get_bisect_state(temp.path()).expect("after reset");
+        assert!(!after_reset.active);
     }
 }

@@ -8,6 +8,7 @@ import { RepoSidebar } from './RepoSidebar';
 import { FileStatusView } from './FileStatusView';
 import { CommitGraphView } from './CommitGraphView';
 import { InsightsView } from './InsightsView';
+import { BisectWizardBar } from './BisectWizardBar';
 import { SplitResizer, usePersistentSplit } from './SplitResizer';
 import { PullModal } from './dialogs/PullModal';
 import { PushModal } from './dialogs/PushModal';
@@ -18,6 +19,7 @@ import { WorktreeModal } from './dialogs/WorktreeModal';
 import { ReflogModal } from './dialogs/ReflogModal';
 import { CompareModal } from './dialogs/CompareModal';
 import { InteractiveRebaseModal } from './dialogs/InteractiveRebaseModal';
+import { BisectModal } from './dialogs/BisectModal';
 import { Terminal, CheckCircle2, AlertCircle, X, ChevronUp, ChevronDown } from 'lucide-react';
 
 interface RepoWorkspaceProps {
@@ -57,6 +59,9 @@ export function RepoWorkspace({ project }: RepoWorkspaceProps) {
     <div className="flex-1 flex flex-col overflow-hidden bg-white dark:bg-gray-900 select-none">
       {/* Top SourceTree-style Toolbar */}
       <RepoToolbar project={project} />
+
+      {/* Active Git Bisect Wizard Bar */}
+      <BisectWizardBar />
 
       {/* Main Body: Sidebar + Active View */}
       <div className="flex-1 flex overflow-hidden min-h-0">
@@ -146,6 +151,7 @@ export function RepoWorkspace({ project }: RepoWorkspaceProps) {
       <ReflogModal />
       <CompareModal />
       <InteractiveRebaseModal />
+      <BisectModal />
     </div>
   );
 }

@@ -27,6 +27,8 @@
     "insightsTooltip": "代码热点图、归属分析与分支分歧雷达",
     "compare": "对比",
     "compareTooltip": "任意分支/标签对比与 Changelog 生成",
+    "bisect": "二分排查",
+    "bisectTooltip": "Git Bisect 图形化二分定位 Bug 向导",
     "editor": "编辑器",
     "editorTooltip": "在默认代码编辑器中打开当前仓库",
     "terminal": "终端",
@@ -230,6 +232,7 @@
       "merge": "合并到当前分支...",
       "rebase": "将当前分支变基到此提交 (Rebase)...",
       "interactiveRebase": "从此提交开始交互式变基 (Rebase -i)...",
+      "bisectFromBad": "标记为 Bad 并启动二分排查 (Bisect)...",
       "revert": "反转此提交 (Revert)...",
       "resetSubmenu": "重置当前分支到此提交",
       "resetSoft": "软重置 (Soft) — 保留工作区与暂存区改动",
@@ -461,6 +464,31 @@
       "toastFailed": "交互式变基失败: {{error}}",
       "toastContinued": "已继续完成变基",
       "toastAborted": "已中止并还原变基前状态"
+    },
+    "bisect": {
+      "title": "Git Bisect 二分定位向导",
+      "subtitle": "通过二分查找快速定位首次引入 Bug 的罪魁祸首提交",
+      "badLabel": "已知异常提交 / 引用 (Bad)",
+      "goodLabel": "已知正常提交 / 标签 (Good)",
+      "badPlaceholder": "例如 HEAD",
+      "goodPlaceholder": "例如 v0.1.0 或正常版本的 SHA",
+      "startBtn": "开始二分排查",
+      "starting": "启动中...",
+      "bannerTitle": "Git Bisect 二分排查进行中",
+      "progressBadge": "预计剩余 {{steps}} 步 · 候选 {{remaining}} 个提交",
+      "testingCommit": "当前测试 {{sha}}: {{summary}}",
+      "culpritTitle": "已精准定位问题引入提交！",
+      "culpritDesc": "{{sha}}（{{summary}}）· 作者 {{author}}",
+      "goodBtn": "测试通过 (Good)",
+      "badBtn": "依然复现 (Bad)",
+      "skipBtn": "跳过 (Skip)",
+      "jumpCulprit": "定位罪魁提交",
+      "resetBtn": "退出 Bisect",
+      "graphBad": "BAD",
+      "graphGood": "GOOD",
+      "graphSkip": "SKIP",
+      "graphHead": "BISECT",
+      "graphCulprit": "问题源头"
     }
   },
   "insights": {
@@ -636,6 +664,9 @@
     "worktreePruneFailed": "清理 Worktree 失败: {{error}}",
     "reflogLoadFailed": "加载 Reflog 失败: {{error}}",
     "insightsLoadFailed": "分析仓库洞察失败: {{error}}",
-    "compareFailed": "对比引用失败: {{error}}"
+    "compareFailed": "对比引用失败: {{error}}",
+    "bisectStarted": "已启动 Bisect，请验证当前检出版本并点击 Good 或 Bad",
+    "bisectReset": "已退出 Bisect 并切回原分支",
+    "bisectFailed": "Bisect 操作失败: {{error}}"
   }
 }

@@ -1,9 +1,9 @@
 use crate::git::{graph::GraphNode, GitCli, GitGraph, GitInsights, GitPool, GitReader};
 use crate::importer::SourceTreeImporter;
 use crate::models::{
-    normalize_labels, AppSettings, BranchInfo, CommitFileChange, CommitInfo, DiagnosticsInfo,
-    DiffFile, DiffHunk, FileBlameResult, FileChange, GitExecResult, GlobalGitIdentity, Project,
-    ProjectStatus, RebaseStateInfo, RebaseTodoItem, ReflogEntry, RemoteHost, RemoteInfo,
+    normalize_labels, AppSettings, BisectStateInfo, BranchInfo, CommitFileChange, CommitInfo,
+    DiagnosticsInfo, DiffFile, DiffHunk, FileBlameResult, FileChange, GitExecResult,
+    GlobalGitIdentity, Project, ProjectStatus, RebaseStateInfo, RebaseTodoItem, ReflogEntry, RemoteHost, RemoteInfo,
     RepoCompareSummary, RepoInsightsSummary, StashInfo, TagInfo, WorkspaceActivitySummary,
     WorkspaceHygieneSummary, WorkspaceImportResult, WorktreeInfo,
 };
@@ -814,6 +814,42 @@ pub async fn git_interactive_rebase(
 pub async fn git_rebase_action(repo_path: String, action: String) -> Result<GitExecResult, String> {
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || GitCli::rebase_action(&path, &action))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn get_bisect_state(repo_path: String) -> Result<BisectStateInfo, String> {
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || GitCli::get_bisect_state(&path))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn git_bisect_start(
+    repo_path: String,
+    bad_ref: String,
+    good_ref: String,
+) -> Result<GitExecResult, String> {
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || GitCli::bisect_start(&path, &bad_ref, &good_ref))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn git_bisect_step(repo_path: String, verdict: String) -> Result<GitExecResult, String> {
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || GitCli::bisect_step(&path, &verdict))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn git_bisect_reset(repo_path: String) -> Result<GitExecResult, String> {
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || GitCli::bisect_reset(&path))
         .await
         .map_err(|e| e.to_string())
 }

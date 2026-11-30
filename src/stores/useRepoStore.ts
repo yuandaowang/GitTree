@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type {
+  BisectStateInfo,
   BranchInfo,
   CommitFileChange,
   DiffFile,
@@ -38,6 +39,7 @@ export interface RepoSessionSnapshot {
   tags: TagInfo[];
   stashes: StashInfo[];
   worktrees: WorktreeInfo[];
+  bisectState: BisectStateInfo | null;
   graphNodes: GraphNode[];
   graphLimit: number;
   hasMoreGraph: boolean;
@@ -64,6 +66,7 @@ const DEFAULT_SESSION: RepoSessionSnapshot = {
   tags: [],
   stashes: [],
   worktrees: [],
+  bisectState: null,
   graphNodes: [],
   graphLimit: INITIAL_GRAPH_LIMIT,
   hasMoreGraph: false,
@@ -98,6 +101,7 @@ interface RepoState {
   tags: TagInfo[];
   stashes: StashInfo[];
   worktrees: WorktreeInfo[];
+  bisectState: BisectStateInfo | null;
   graphNodes: GraphNode[];
   graphLimit: number;
   hasMoreGraph: boolean;
@@ -145,6 +149,9 @@ interface RepoState {
   ) => Promise<boolean>;
   removeWorktree: (worktreePath: string, force?: boolean) => Promise<boolean>;
   pruneWorktrees: () => Promise<boolean>;
+  startBisect: (badRef: string, goodRef: string) => Promise<boolean>;
+  stepBisect: (verdict: 'good' | 'bad' | 'skip') => Promise<boolean>;
+  resetBisect: () => Promise<boolean>;
 
   // Commit Form
   commitSummary: string;
@@ -190,6 +197,7 @@ interface RepoState {
     | 'reflog'
     | 'compare'
     | 'interactiveRebase'
+    | 'bisect'
     | null;
   setActiveModal: (
     m:
@@ -202,6 +210,7 @@ interface RepoState {
       | 'reflog'
       | 'compare'
       | 'interactiveRebase'
+      | 'bisect'
       | null
   ) => void;
   pushPreset: { remote?: string; branch?: string } | null;
@@ -210,6 +219,8 @@ interface RepoState {
   openStashModal: (index?: number) => void;
   rebaseBaseCommitId: string | null;
   openInteractiveRebase: (baseCommitId?: string) => void;
+  bisectPresetBad: string | null;
+  openBisectModal: (badRef?: string) => void;
   executingCmd: boolean;
   lastCmdResult: (GitExecResult & { commandLabel: string; timestamp: string }) | null;
   clearCmdResult: () => void;
@@ -239,6 +250,7 @@ function saveCurrentSession(state: RepoState): Record<string, RepoSessionSnapsho
       tags: state.tags,
       stashes: state.stashes,
       worktrees: state.worktrees,
+      bisectState: state.bisectState,
       graphNodes: state.graphNodes,
       graphLimit: state.graphLimit,
       hasMoreGraph: state.hasMoreGraph,
@@ -298,6 +310,7 @@ export const useRepoStore = create<RepoState>((set, get) => ({
       tags: restored.tags,
       stashes: restored.stashes,
       worktrees: restored.worktrees,
+      bisectState: restored.bisectState,
       graphNodes: restored.graphNodes,
       graphLimit: restored.graphLimit,
       hasMoreGraph: restored.hasMoreGraph,
@@ -396,6 +409,7 @@ export const useRepoStore = create<RepoState>((set, get) => ({
   tags: [],
   stashes: [],
   worktrees: [],
+  bisectState: null,
   graphNodes: [],
   graphLimit: INITIAL_GRAPH_LIMIT,
   hasMoreGraph: false,
@@ -1023,6 +1037,83 @@ export const useRepoStore = create<RepoState>((set, get) => ({
     }
   },
 
+  startBisect: async (badRef: string, goodRef: string) => {
+    const { currentRepoPath } = get();
+    if (!currentRepoPath) return false;
+    try {
+      const res = await tauriApi.gitBisectStart(currentRepoPath, badRef, goodRef);
+      set({
+        lastCmdResult: {
+          ...res,
+          commandLabel: `git bisect start ${badRef} ${goodRef}`,
+          timestamp: new Date().toLocaleTimeString(),
+        },
+      });
+      await get().loadRepoData({ silent: true });
+      syncDashboardCard(currentRepoPath);
+      if (res.success) {
+        toast.success(i18n.t('repo:toast.bisectStarted'));
+        return true;
+      }
+      toast.error(i18n.t('repo:toast.bisectFailed', { error: res.stderr || res.stdout }));
+      return false;
+    } catch (e: unknown) {
+      toast.error(i18n.t('repo:toast.bisectFailed', { error: String(e) }));
+      return false;
+    }
+  },
+
+  stepBisect: async (verdict: 'good' | 'bad' | 'skip') => {
+    const { currentRepoPath } = get();
+    if (!currentRepoPath) return false;
+    try {
+      const res = await tauriApi.gitBisectStep(currentRepoPath, verdict);
+      set({
+        lastCmdResult: {
+          ...res,
+          commandLabel: `git bisect ${verdict}`,
+          timestamp: new Date().toLocaleTimeString(),
+        },
+      });
+      await get().loadRepoData({ silent: true });
+      syncDashboardCard(currentRepoPath);
+      if (res.success) {
+        return true;
+      }
+      toast.error(i18n.t('repo:toast.bisectFailed', { error: res.stderr || res.stdout }));
+      return false;
+    } catch (e: unknown) {
+      toast.error(i18n.t('repo:toast.bisectFailed', { error: String(e) }));
+      return false;
+    }
+  },
+
+  resetBisect: async () => {
+    const { currentRepoPath } = get();
+    if (!currentRepoPath) return false;
+    try {
+      const res = await tauriApi.gitBisectReset(currentRepoPath);
+      set({
+        lastCmdResult: {
+          ...res,
+          commandLabel: 'git bisect reset',
+          timestamp: new Date().toLocaleTimeString(),
+        },
+      });
+      await get().loadRepoData({ silent: true });
+      syncDashboardCard(currentRepoPath);
+      if (res.success) {
+        toast.success(i18n.t('repo:toast.bisectReset'));
+        return true;
+      }
+      toast.error(i18n.t('repo:toast.bisectFailed', { error: res.stderr || res.stdout }));
+      return false;
+    } catch (e: unknown) {
+      toast.error(i18n.t('repo:toast.bisectFailed', { error: String(e) }));
+      return false;
+    }
+  },
+
   commitSummary: '',
   setCommitSummary: (commitSummary) => {
     set({ commitSummary });
@@ -1049,6 +1140,7 @@ export const useRepoStore = create<RepoState>((set, get) => ({
   pushPreset: null,
   stashPresetIndex: null,
   rebaseBaseCommitId: null,
+  bisectPresetBad: null,
   setActiveModal: (activeModal) =>
     set(
       activeModal === null
@@ -1057,6 +1149,7 @@ export const useRepoStore = create<RepoState>((set, get) => ({
             pushPreset: null,
             stashPresetIndex: null,
             rebaseBaseCommitId: null,
+            bisectPresetBad: null,
           }
         : { activeModal }
     ),
@@ -1074,6 +1167,11 @@ export const useRepoStore = create<RepoState>((set, get) => ({
     set({
       rebaseBaseCommitId: baseCommitId ?? null,
       activeModal: 'interactiveRebase',
+    }),
+  openBisectModal: (badRef) =>
+    set({
+      bisectPresetBad: badRef ?? null,
+      activeModal: 'bisect',
     }),
   executingCmd: false,
   lastCmdResult: null,
@@ -1096,10 +1194,11 @@ export const useRepoStore = create<RepoState>((set, get) => ({
         tauriApi.getTags(currentRepoPath),
         tauriApi.getStashes(currentRepoPath),
         tauriApi.getWorktrees(currentRepoPath),
+        tauriApi.getBisectState(currentRepoPath),
       ]);
       const graphPromise = tauriApi.getCommitGraph(currentRepoPath, graphLimit, 0);
 
-      const [filesRes, branchesRes, remotesRes, tagsRes, stashesRes, worktreesRes] =
+      const [filesRes, branchesRes, remotesRes, tagsRes, stashesRes, worktreesRes, bisectRes] =
         await fastPromise;
       if (get().currentRepoPath !== currentRepoPath) return;
 
@@ -1115,6 +1214,8 @@ export const useRepoStore = create<RepoState>((set, get) => ({
         stashesRes.status === 'fulfilled' ? stashesRes.value : get().stashes;
       const worktrees =
         worktreesRes.status === 'fulfilled' ? worktreesRes.value : get().worktrees;
+      const bisectState =
+        bisectRes.status === 'fulfilled' ? bisectRes.value : get().bisectState;
 
       if (filesRes.status === 'rejected' && !silent) {
         toast.error(i18n.t('repo:toast.loadStatusError', { error: String(filesRes.reason) }));
@@ -1127,6 +1228,7 @@ export const useRepoStore = create<RepoState>((set, get) => ({
         tags,
         stashes,
         worktrees,
+        bisectState,
       });
 
       const currentStateBeforeGraph = get();

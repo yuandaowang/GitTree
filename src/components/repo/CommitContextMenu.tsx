@@ -17,6 +17,7 @@ import {
   RefreshCw,
   X,
   Layers,
+  SearchCode,
 } from 'lucide-react';
 import type { BranchInfo, CommitInfo } from '../../types';
 import { useRepoStore } from '../../stores/useRepoStore';
@@ -54,6 +55,7 @@ export function CommitContextMenu({ target, onClose }: CommitContextMenuProps) {
     resetToCommit,
     rebaseOnto,
     openInteractiveRebase,
+    openBisectModal,
     executingCmd,
   } = useRepoStore(
     useShallow((s) => ({
@@ -67,6 +69,7 @@ export function CommitContextMenu({ target, onClose }: CommitContextMenuProps) {
       resetToCommit: s.resetToCommit,
       rebaseOnto: s.rebaseOnto,
       openInteractiveRebase: s.openInteractiveRebase,
+      openBisectModal: s.openBisectModal,
       executingCmd: s.executingCmd,
     }))
   );
@@ -301,6 +304,14 @@ export function CommitContextMenu({ target, onClose }: CommitContextMenuProps) {
           onClick={() => {
             onClose();
             openInteractiveRebase(commit.id);
+          }}
+        />
+        <MenuItem
+          icon={<SearchCode className="w-3.5 h-3.5 text-amber-600" />}
+          label={t('repo:graph.contextMenu.bisectFromBad')}
+          onClick={() => {
+            onClose();
+            openBisectModal(commit.id);
           }}
         />
         <MenuItem

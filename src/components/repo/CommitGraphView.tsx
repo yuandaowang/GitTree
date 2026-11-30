@@ -9,7 +9,13 @@ import { CommitDetailsModal } from './dialogs/CommitDetailsModal';
 import { SplitResizer, usePersistentSplit } from './SplitResizer';
 import { Tooltip } from '../common/Tooltip';
 import { formatDateTime, formatShortDate } from '../../lib/format';
-import type { BranchInfo, CommitFileChange, GraphNode, TagInfo } from '../../types';
+import type {
+  BisectStateInfo,
+  BranchInfo,
+  CommitFileChange,
+  GraphNode,
+  TagInfo,
+} from '../../types';
 import {
   GitCommit,
   User,
@@ -41,6 +47,7 @@ export function CommitGraphView() {
     loadingFiles,
     branches,
     tags,
+    bisectState,
     hasMoreGraph,
     loadMoreGraph,
     selectedCommitId,
@@ -55,6 +62,7 @@ export function CommitGraphView() {
       loadingFiles: s.loadingFiles,
       branches: s.branches,
       tags: s.tags,
+      bisectState: s.bisectState,
       hasMoreGraph: s.hasMoreGraph,
       loadMoreGraph: s.loadMoreGraph,
       selectedCommitId: s.selectedCommitId,
@@ -204,6 +212,7 @@ export function CommitGraphView() {
         filteredNodes={filteredNodes}
         branches={branches}
         tags={tags}
+        bisectState={bisectState}
         selectedCommitId={selectedNode?.commit.id ?? null}
         showSvg={!searchTerm}
         onSelectCommit={(id) => void setSelectedCommitId(id)}
@@ -409,6 +418,7 @@ function CommitGraphRows({
   filteredNodes,
   branches,
   tags,
+  bisectState,
   selectedCommitId,
   showSvg,
   onSelectCommit,
@@ -417,6 +427,7 @@ function CommitGraphRows({
   filteredNodes: GraphNode[];
   branches: BranchInfo[];
   tags: TagInfo[];
+  bisectState: BisectStateInfo | null;
   selectedCommitId: string | null;
   showSvg: boolean;
   onSelectCommit: (id: string) => void;
@@ -473,6 +484,13 @@ function CommitGraphRows({
     const pointingBranches = branchesByCommit.get(commit.id) ?? [];
     const pointingTags = tagsByCommit.get(commit.id) ?? [];
 
+    const isBisectActive = Boolean(bisectState?.active);
+    const isBisectCulprit = isBisectActive && bisectState?.culpritCommit?.id === commit.id;
+    const isBisectHead = isBisectActive && bisectState?.currentCommitId === commit.id;
+    const isBisectBad = isBisectActive && bisectState?.badCommitId === commit.id;
+    const isBisectGood = isBisectActive && bisectState?.goodCommitIds.includes(commit.id);
+    const isBisectSkip = isBisectActive && bisectState?.skippedCommitIds.includes(commit.id);
+
     const color = LANE_COLORS[lane % LANE_COLORS.length];
     const nodeX = lane * LANE_WIDTH + 10;
     const nodeY = ROW_HEIGHT / 2;
@@ -484,7 +502,11 @@ function CommitGraphRows({
         onContextMenu={(e) => onContextMenuCommit(e, node, pointingBranches)}
         style={{ height: `${ROW_HEIGHT}px`, ...style }}
         className={`grid grid-cols-[120px_76px_1fr_130px_96px] items-center px-3 text-xs cursor-pointer border-b border-gray-100/70 dark:border-gray-800/40 transition-colors ${
-          isSelected
+          isBisectCulprit
+            ? 'bg-emerald-50/90 dark:bg-emerald-950/50 text-emerald-950 dark:text-emerald-100 font-semibold'
+            : isBisectHead
+            ? 'bg-amber-50/90 dark:bg-amber-950/40 text-amber-950 dark:text-amber-100 font-medium'
+            : isSelected
             ? 'bg-teal-50 dark:bg-teal-950/60 text-teal-950 dark:text-teal-100 font-medium'
             : 'hover:bg-gray-50 dark:hover:bg-gray-800/50 text-gray-700 dark:text-gray-300'
         }`}
@@ -576,6 +598,32 @@ function CommitGraphRows({
               🏷 {t.name}
             </span>
           ))}
+
+          {isBisectCulprit && (
+            <span className="px-1.5 py-0.2 rounded text-[10px] font-bold font-mono bg-emerald-600 text-white shrink-0">
+              {t('dialogs.bisect.graphCulprit')}
+            </span>
+          )}
+          {isBisectHead && !isBisectCulprit && (
+            <span className="px-1.5 py-0.2 rounded text-[10px] font-bold font-mono bg-amber-500 text-white shrink-0">
+              {t('dialogs.bisect.graphHead')}
+            </span>
+          )}
+          {isBisectBad && !isBisectCulprit && (
+            <span className="px-1.5 py-0.2 rounded text-[10px] font-bold font-mono bg-rose-600 text-white shrink-0">
+              {t('dialogs.bisect.graphBad')}
+            </span>
+          )}
+          {isBisectGood && (
+            <span className="px-1.5 py-0.2 rounded text-[10px] font-bold font-mono bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 shrink-0">
+              {t('dialogs.bisect.graphGood')}
+            </span>
+          )}
+          {isBisectSkip && (
+            <span className="px-1.5 py-0.2 rounded text-[10px] font-bold font-mono bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700 shrink-0">
+              {t('dialogs.bisect.graphSkip')}
+            </span>
+          )}
 
           <span className="truncate text-xs">{commit.summary}</span>
         </div>
