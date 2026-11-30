@@ -229,11 +229,11 @@ export function reconcileRepoTabs(
     const project = byId.get(tab.projectId);
     if (!project || seen.has(tab.id)) continue;
     seen.add(tab.id);
-    const isWorktree = tab.id.startsWith('wt:');
+    const keepsOwnPath = tab.id.startsWith('wt:') || tab.id.startsWith('sm:');
     tabs.push({
-      id: isWorktree ? tab.id : project.id,
-      title: isWorktree ? tab.title || project.name : project.name,
-      repoPath: isWorktree ? tab.repoPath : project.localPath,
+      id: keepsOwnPath ? tab.id : project.id,
+      title: keepsOwnPath ? tab.title || project.name : project.name,
+      repoPath: keepsOwnPath ? tab.repoPath : project.localPath,
       projectId: project.id,
     });
   }

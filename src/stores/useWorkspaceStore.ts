@@ -59,6 +59,7 @@ interface WorkspaceState {
   activeTabId: string;
   openRepoTab: (project: Project) => void;
   openWorktreeTab: (parentProject: Project, worktree: WorktreeInfo) => void;
+  openSubmoduleTab: (parentProject: Project, submodulePath: string, title: string) => void;
   closeTab: (tabId: string) => void;
   setActiveTab: (tabId: string) => void;
 
@@ -244,6 +245,30 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     set({
       tabs: [...tabs, newTab],
       activeTabId: project.id,
+    });
+  },
+
+  openSubmoduleTab: (parentProject, submodulePath, title) => {
+    const tabId = `sm:${parentProject.id}:${submodulePath}`;
+    const repoPath = `${parentProject.localPath.replace(/\/$/, '')}/${submodulePath}`;
+    const { tabs } = get();
+    const existing = tabs.find((tab) => tab.id === tabId);
+    if (existing) {
+      set({ activeTabId: existing.id });
+      return;
+    }
+    set({
+      tabs: [
+        ...tabs,
+        {
+          id: tabId,
+          title: `${parentProject.name} · ${title}`,
+          type: 'repo',
+          repoPath,
+          projectId: parentProject.id,
+        },
+      ],
+      activeTabId: tabId,
     });
   },
 

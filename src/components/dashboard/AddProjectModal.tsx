@@ -56,6 +56,7 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
     () => settings.defaultCloneDir || settings.scanDirectories[0] || ''
   );
   const [isCloning, setIsCloning] = useState(false);
+  const [recurseSubmodules, setRecurseSubmodules] = useState(true);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -182,7 +183,7 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
 
     setIsCloning(true);
     try {
-      const project = await tauriApi.gitClone(url, fullTarget);
+      const project = await tauriApi.gitClone(url, fullTarget, recurseSubmodules);
       await loadProjects();
       toast.success(t('dashboard:addModal.clone.successToast', { name: project.name }));
       onClose();
@@ -473,6 +474,15 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
                   </button>
                 </div>
               </div>
+
+              <label className="flex items-center gap-2 text-xs text-gray-700 dark:text-gray-300">
+                <input
+                  type="checkbox"
+                  checked={recurseSubmodules}
+                  onChange={(e) => setRecurseSubmodules(e.target.checked)}
+                />
+                {t('dashboard:addModal.clone.recurseSubmodules')}
+              </label>
 
               <div className="flex justify-end pt-3">
                 <button

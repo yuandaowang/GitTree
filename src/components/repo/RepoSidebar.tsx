@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useRepoStore } from '../../stores/useRepoStore';
@@ -9,7 +9,7 @@ import {
   SidebarItemContextMenu,
   type SidebarItemContextTarget,
 } from './SidebarItemContextMenu';
-import type { BranchInfo } from '../../types';
+import type { BranchInfo, SubmoduleInfo } from '../../types';
 import { tauriApi } from '../../lib/tauri';
 import toast from 'react-hot-toast';
 import {
@@ -93,10 +93,28 @@ export function RepoSidebar({ width = 240 }: RepoSidebarProps) {
   const [branchesExpanded, setBranchesExpanded] = useState(true);
   const [remotesExpanded, setRemotesExpanded] = useState(true);
   const [worktreesExpanded, setWorktreesExpanded] = useState(false);
+  const [submodulesExpanded, setSubmodulesExpanded] = useState(false);
+  const [submodules, setSubmodules] = useState<SubmoduleInfo[]>([]);
   const [tagsExpanded, setTagsExpanded] = useState(false);
   const [stashesExpanded, setStashesExpanded] = useState(false);
   const [branchContextTarget, setBranchContextTarget] = useState<BranchContextTarget | null>(null);
   const [itemContextTarget, setItemContextTarget] = useState<SidebarItemContextTarget | null>(null);
+
+  const projects = useWorkspaceStore((s) => s.projects);
+  const openSubmoduleTab = useWorkspaceStore((s) => s.openSubmoduleTab);
+
+  useEffect(() => {
+    if (!submodulesExpanded || !currentRepoPath) return;
+    let cancelled = false;
+    void tauriApi.getSubmodules(currentRepoPath).then((list) => {
+      if (!cancelled) setSubmodules(list);
+    }).catch(() => {
+      if (!cancelled) setSubmodules([]);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [submodulesExpanded, currentRepoPath]);
 
   const openBranchContext = (e: React.MouseEvent, branch: BranchInfo) => {
     e.preventDefault();
@@ -337,6 +355,62 @@ export function RepoSidebar({ width = 240 }: RepoSidebarProps) {
                 </div>
               ))
             )}
+          </div>
+        )}
+      </div>
+
+      <div className="px-3 py-1 space-y-0.5">
+        <button
+          type="button"
+          onClick={() => setSubmodulesExpanded(!submodulesExpanded)}
+          className="w-full flex items-center justify-between px-2 py-1 text-[10px] font-bold text-gray-400 uppercase tracking-wider hover:text-gray-600 dark:hover:text-gray-200"
+        >
+          <span>{t('sidebar.submodules', { count: submodules.length })}</span>
+          {submodulesExpanded ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+        </button>
+        {submodulesExpanded && (
+          <div className="space-y-0.5 pl-1">
+            {submodules.length === 0 ? (
+              <span className="px-2 py-1 text-[10px] text-gray-400 block">{t('sidebar.noSubmodules')}</span>
+            ) : (
+              submodules.map((module) => (
+                <div key={module.path} className="px-2 py-1 text-[11px]">
+                  <button
+                    type="button"
+                    className="font-mono truncate text-left text-gray-700 dark:text-gray-200 hover:underline"
+                    onClick={() => {
+                      const parent = projects.find((project) => project.localPath === currentRepoPath);
+                      if (parent && currentRepoPath) {
+                        openSubmoduleTab(parent, module.path, module.name);
+                      }
+                    }}
+                  >
+                    {module.path}
+                  </button>
+                  <div className="text-[10px] text-gray-400">
+                    {module.status === 'uninitialized'
+                      ? t('sidebar.submoduleStatus.uninitialized')
+                      : module.status === 'dirty'
+                        ? t('sidebar.submoduleStatus.dirty')
+                        : module.status === 'pointer_mismatch'
+                          ? t('sidebar.submoduleStatus.pointer_mismatch')
+                          : t('sidebar.submoduleStatus.clean')}
+                  </div>
+                </div>
+              ))
+            )}
+            <button
+              type="button"
+              className="px-2 py-1 text-[10px] text-teal-700 dark:text-teal-300"
+              onClick={() => {
+                if (!currentRepoPath) return;
+                void tauriApi.gitSubmoduleUpdate(currentRepoPath, true, false).then(() =>
+                  tauriApi.getSubmodules(currentRepoPath).then(setSubmodules)
+                );
+              }}
+            >
+              {t('sidebar.submoduleUpdate')}
+            </button>
           </div>
         )}
       </div>

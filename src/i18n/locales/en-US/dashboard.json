@@ -215,6 +215,7 @@
       "targetPlaceholder": "/Users/.../Coding",
       "cloning": "Cloning...",
       "submit": "Clone & Add",
+      "recurseSubmodules": "Also clone submodules",
       "successToast": "Cloned \"{{name}}\" successfully"
     },
     "sourcetree": {

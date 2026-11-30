@@ -22,6 +22,7 @@ export interface GitStatus {
   latestTag?: string | null;
   localIdentityOverride?: string | null;
   techStack?: string[];
+  hasSubmodules?: boolean;
 }
 
 export type ProjectStatus =
@@ -76,6 +77,17 @@ export interface StashInfo {
   message: string;
   commitId: string;
   timestamp: number;
+}
+
+export interface SubmoduleInfo {
+  name: string;
+  path: string;
+  url: string;
+  branch: string | null;
+  headId: string | null;
+  indexId: string | null;
+  workdirId: string | null;
+  status: 'uninitialized' | 'clean' | 'pointer_mismatch' | 'dirty' | string;
 }
 
 export interface RemoteInfo {

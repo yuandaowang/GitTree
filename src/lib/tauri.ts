@@ -13,6 +13,7 @@ import type {
   DiffHunk,
   ConflictFile,
   GitExecResult,
+  SubmoduleInfo,
   GlobalGitIdentity,
   DiagnosticsInfo,
   WorkspaceImportResult,
@@ -51,8 +52,16 @@ export const tauriApi = {
     invoke<Project[]>('preview_sourcetree_projects', { customPath }),
   importSourcetreeProjects: (selectedPaths?: string[], customPath?: string) =>
     invoke<Project[]>('import_sourcetree_projects', { selectedPaths, customPath }),
-  gitClone: (url: string, targetDir: string) =>
-    invoke<Project>('git_clone', { url, targetDir }),
+  gitClone: (url: string, targetDir: string, recurseSubmodules = true) =>
+    invoke<Project>('git_clone', { url, targetDir, recurseSubmodules }),
+  getSubmodules: (repoPath: string) => invoke<SubmoduleInfo[]>('get_submodules', { repoPath }),
+  gitSubmoduleUpdate: (repoPath: string, init: boolean, remote: boolean, path?: string) =>
+    invoke<GitExecResult>('git_submodule_update', { repoPath, init, remote, path }),
+  gitSubmoduleSync: (repoPath: string) => invoke<GitExecResult>('git_submodule_sync', { repoPath }),
+  gitSubmoduleAdd: (repoPath: string, url: string, path: string) =>
+    invoke<GitExecResult>('git_submodule_add', { repoPath, url, path }),
+  gitSubmoduleRemove: (repoPath: string, path: string) =>
+    invoke<void>('git_submodule_remove', { repoPath, path }),
 
   // Git Read Operations (Fast in-process via git2)
   refreshProjectStatus: (projectId: string) =>

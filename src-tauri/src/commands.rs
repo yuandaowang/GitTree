@@ -253,6 +253,7 @@ pub async fn git_clone(
     state: State<'_, AppState>,
     url: String,
     target_dir: String,
+    recurse_submodules: Option<bool>,
 ) -> Result<Project, String> {
     let target = PathBuf::from(&target_dir);
     let url_clone = url.clone();
@@ -260,7 +261,12 @@ pub async fn git_clone(
     let settings = state.store.load_settings();
     let clone_timeout = Duration::from_secs(settings.git_command_timeout_secs.max(120));
     let exec = tokio::task::spawn_blocking(move || {
-        GitCli::clone_repo_with_timeout(&url_clone, &target_clone, clone_timeout)
+        GitCli::clone_repo_with_timeout(
+            &url_clone,
+            &target_clone,
+            clone_timeout,
+            recurse_submodules.unwrap_or(true),
+        )
     })
     .await
     .map_err(|e| e.to_string())?;
@@ -734,6 +740,62 @@ pub async fn git_remote_rename(
         GitCli::rename_remote(path, &old_name, &new_name)
     })
     .await
+}
+
+#[tauri::command]
+pub async fn get_submodules(repo_path: String) -> Result<Vec<crate::models::SubmoduleInfo>, String> {
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || GitReader::get_submodules(&path))
+        .await
+        .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn git_submodule_update(
+    repo_path: String,
+    init: bool,
+    remote: bool,
+    path: Option<String>,
+) -> Result<GitExecResult, String> {
+    let repo = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || {
+        GitCli::submodule_update(&repo, init, remote, path.as_deref())
+    })
+    .await
+    .map_err(|err| err.to_string())
+}
+
+#[tauri::command]
+pub async fn git_submodule_sync(repo_path: String) -> Result<GitExecResult, String> {
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || GitCli::submodule_sync(&path))
+        .await
+        .map_err(|err| err.to_string())
+}
+
+#[tauri::command]
+pub async fn git_submodule_add(
+    repo_path: String,
+    url: String,
+    path: String,
+) -> Result<GitExecResult, String> {
+    resolve_safe_repo_path(&repo_path, &path)?;
+    let repo = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || GitCli::submodule_add(&repo, &url, &path))
+        .await
+        .map_err(|err| err.to_string())
+}
+
+#[tauri::command]
+pub async fn git_submodule_remove(
+    repo_path: String,
+    path: String,
+) -> Result<(), String> {
+    resolve_safe_repo_path(&repo_path, &path)?;
+    let repo = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || GitCli::remove_submodule(&repo, &path))
+        .await
+        .map_err(|err| err.to_string())?
 }
 
 #[tauri::command]

@@ -362,13 +362,14 @@ impl GitCli {
     }
 
     pub fn clone_repo(url: &str, target_dir: &Path) -> GitExecResult {
-        Self::clone_repo_with_timeout(url, target_dir, Duration::from_secs(180))
+        Self::clone_repo_with_timeout(url, target_dir, Duration::from_secs(180), false)
     }
 
     pub fn clone_repo_with_timeout(
         url: &str,
         target_dir: &Path,
         timeout: Duration,
+        recurse_submodules: bool,
     ) -> GitExecResult {
         let Some(parent) = target_dir.parent() else {
             return GitExecResult {
@@ -387,7 +388,124 @@ impl GitCli {
             };
         }
         let target_str = target_dir.to_string_lossy();
-        Self::run_git(parent, &["clone", url, target_str.as_ref()], timeout)
+        let mut args = vec!["clone"];
+        if recurse_submodules {
+            args.push("--recurse-submodules");
+        }
+        args.push(url);
+        args.push(target_str.as_ref());
+        Self::run_git(parent, &args, timeout)
+    }
+
+    pub fn submodule_update(repo_path: &Path, init: bool, remote: bool, path: Option<&str>) -> GitExecResult {
+        let mut args = vec!["-c", "protocol.file.allow=always", "submodule", "update"];
+        if remote {
+            args.push("--remote");
+        }
+        if init {
+            args.push("--init");
+            args.push("--recursive");
+        }
+        if let Some(path) = path.filter(|path| !path.is_empty()) {
+            args.push("--");
+            args.push(path);
+        }
+        Self::run_git(repo_path, &args, Duration::from_secs(120))
+    }
+
+    pub fn submodule_sync(repo_path: &Path) -> GitExecResult {
+        Self::run_git(
+            repo_path,
+            &["submodule", "sync", "--recursive"],
+            Duration::from_secs(30),
+        )
+    }
+
+    pub fn submodule_add(repo_path: &Path, url: &str, path: &str) -> GitExecResult {
+        let Ok(url) = Self::validate_remote_url(url) else {
+            return GitExecResult {
+                success: false,
+                code: -1,
+                stdout: String::new(),
+                stderr: "Invalid submodule URL".to_string(),
+            };
+        };
+        if path.is_empty() || path.starts_with('-') || path.contains("..") {
+            return GitExecResult {
+                success: false,
+                code: -1,
+                stdout: String::new(),
+                stderr: "Invalid submodule path".to_string(),
+            };
+        }
+        Self::run_git(
+            repo_path,
+            &[
+                "-c",
+                "protocol.file.allow=always",
+                "submodule",
+                "add",
+                &url,
+                path,
+            ],
+            Duration::from_secs(120),
+        )
+    }
+
+    pub fn remove_submodule(repo_path: &Path, sub_path: &str) -> Result<(), String> {
+        if sub_path.is_empty() || sub_path.starts_with('-') || sub_path.contains("..") {
+            return Err("Invalid submodule path".to_string());
+        }
+        let deinit = Self::run_git(
+            repo_path,
+            &["submodule", "deinit", "-f", "--", sub_path],
+            Duration::from_secs(30),
+        );
+        if !deinit.success {
+            return Err(if deinit.stderr.is_empty() {
+                "Failed to deinit the submodule".to_string()
+            } else {
+                deinit.stderr
+            });
+        }
+        let removed = Self::run_git(
+            repo_path,
+            &["rm", "-f", "--", sub_path],
+            Duration::from_secs(30),
+        );
+        if !removed.success {
+            return Err(if removed.stderr.is_empty() {
+                "Failed to remove the submodule".to_string()
+            } else {
+                removed.stderr
+            });
+        }
+        let section = format!("submodule.{sub_path}");
+        let _ = Self::run_git(
+            repo_path,
+            &["config", "-f", ".gitmodules", "--remove-section", &section],
+            Duration::from_secs(10),
+        );
+        let gitmodules = repo_path.join(".gitmodules");
+        if gitmodules.is_file() {
+            let text = std::fs::read_to_string(&gitmodules).unwrap_or_default();
+            if text.trim().is_empty() {
+                let _ = std::fs::remove_file(&gitmodules);
+            }
+        }
+        let modules_root = repo_path.join(".git").join("modules");
+        let target = modules_root.join(sub_path);
+        if target.exists() {
+            let root = modules_root
+                .canonicalize()
+                .map_err(|err| err.to_string())?;
+            let canonical = target.canonicalize().map_err(|err| err.to_string())?;
+            if !canonical.starts_with(&root) {
+                return Err("Refusing to delete a submodule gitdir outside .git/modules".to_string());
+            }
+            std::fs::remove_dir_all(canonical).map_err(|err| err.to_string())?;
+        }
+        Ok(())
     }
 
     pub fn fetch(repo_path: &Path, remote: &str) -> GitExecResult {
@@ -2140,6 +2258,51 @@ impl GitCli {
 mod tests {
     use super::*;
     use tempfile::tempdir;
+
+    #[test]
+    fn test_submodule_add_lists_status_and_remove_clears_modules() {
+        let root = tempdir().expect("tempdir");
+        let child = root.path().join("child");
+        let parent = root.path().join("parent");
+        std::fs::create_dir_all(&child).expect("child");
+        let child_repo = git2::Repository::init(&child).expect("init child");
+        let mut child_config = child_repo.config().expect("config");
+        child_config.set_str("user.name", "Tester").expect("name");
+        child_config.set_str("user.email", "tester@example.com").expect("email");
+        std::fs::write(child.join("README.md"), "child\n").expect("write");
+        assert!(GitCli::stage_file(&child, "README.md").success);
+        assert!(GitCli::commit(&child, "child", false).success);
+
+        std::fs::create_dir_all(&parent).expect("parent");
+        let parent_repo = git2::Repository::init(&parent).expect("init parent");
+        let mut parent_config = parent_repo.config().expect("config");
+        parent_config.set_str("user.name", "Tester").expect("name");
+        parent_config.set_str("user.email", "tester@example.com").expect("email");
+        std::fs::write(parent.join("README.md"), "parent\n").expect("write");
+        assert!(GitCli::stage_file(&parent, "README.md").success);
+        assert!(GitCli::commit(&parent, "parent", false).success);
+        assert!(GitCli::run_git(
+            &parent,
+            &["config", "protocol.file.allow", "always"],
+            Duration::from_secs(5),
+        )
+        .success);
+
+        let added = GitCli::submodule_add(&parent, child.to_str().expect("child path"), "libs/child");
+        assert!(added.success, "{}", added.stderr);
+        assert!(GitCli::commit(&parent, "add submodule", false).success);
+        let status = crate::git::GitReader::get_repo_status(&parent).expect("status");
+        assert!(status.has_submodules);
+        let modules = crate::git::GitReader::get_submodules(&parent).expect("modules");
+        assert_eq!(modules.len(), 1);
+        assert_eq!(modules[0].path, "libs/child");
+        assert_eq!(modules[0].status, "clean");
+        GitCli::remove_submodule(&parent, "libs/child").expect("remove");
+        assert!(!parent.join(".git/modules/libs/child").exists());
+        assert!(crate::git::GitReader::get_submodules(&parent)
+            .expect("after")
+            .is_empty());
+    }
 
     #[test]
     fn test_remote_lifecycle_rejects_bad_names_and_updates_url() {

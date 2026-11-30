@@ -215,6 +215,7 @@
       "targetPlaceholder": "/Users/.../Coding",
       "cloning": "克隆中...",
       "submit": "克隆并添加",
+      "recurseSubmodules": "同时克隆子模块",
       "successToast": "已成功克隆“{{name}}”"
     },
     "sourcetree": {

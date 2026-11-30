@@ -481,7 +481,64 @@ impl GitReader {
             latest_tag,
             local_identity_override,
             tech_stack,
+            has_submodules: repo_path.join(".gitmodules").is_file(),
         })
+    }
+
+    pub fn get_submodules(repo_path: &Path) -> Result<Vec<crate::models::SubmoduleInfo>, String> {
+        let repo = Repository::open(repo_path).map_err(|err| err.to_string())?;
+        let modules = repo.submodules().map_err(|err| err.to_string())?;
+        let gitmodules = std::fs::read_to_string(repo_path.join(".gitmodules")).unwrap_or_default();
+        let configured_paths: Vec<String> = gitmodules
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix("path ="))
+            .map(|path| path.trim().to_string())
+            .collect();
+        let mut list = Vec::new();
+        for module in modules {
+            let path = module.path().to_string_lossy().replace('\\', "/");
+            let name = module.name().unwrap_or(path.as_str()).to_string();
+            let head_id = module.head_id().map(|oid| oid.to_string());
+            let index_id = module.index_id().map(|oid| oid.to_string());
+            let workdir_id = module.workdir_id().map(|oid| oid.to_string());
+            // A staged removal still has a gitlink in HEAD. Hide it once .gitmodules no longer lists it.
+            if index_id.is_none() && !configured_paths.iter().any(|configured| configured == &path) {
+                continue;
+            }
+            let initialized = repo_path.join(module.path()).join(".git").exists();
+            let dirty = if initialized {
+                module.open().ok().is_some_and(|sub_repo| {
+                    sub_repo.statuses(None).ok().is_some_and(|statuses| {
+                        statuses
+                            .iter()
+                            .any(|entry| entry.status() != Status::CURRENT)
+                    })
+                })
+            } else {
+                false
+            };
+            let status = if !initialized {
+                "uninitialized"
+            } else if dirty {
+                "dirty"
+            } else if head_id != index_id || index_id != workdir_id {
+                "pointer_mismatch"
+            } else {
+                "clean"
+            };
+            list.push(crate::models::SubmoduleInfo {
+                name,
+                path,
+                url: module.url().unwrap_or("").to_string(),
+                branch: module.branch().map(|branch| branch.to_string()),
+                head_id,
+                index_id,
+                workdir_id,
+                status: status.to_string(),
+            });
+        }
+        list.sort_by(|a, b| a.path.cmp(&b.path));
+        Ok(list)
     }
 
     pub fn get_last_activity_iso(repo_path: &Path) -> Option<String> {

@@ -55,6 +55,8 @@ pub struct GitStatus {
     pub local_identity_override: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tech_stack: Vec<String>,
+    #[serde(default)]
+    pub has_submodules: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -498,6 +500,20 @@ pub struct WorktreeInfo {
     pub is_locked: bool,
     pub is_prunable: bool,
     pub dirty_files: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SubmoduleInfo {
+    pub name: String,
+    pub path: String,
+    pub url: String,
+    pub branch: Option<String>,
+    pub head_id: Option<String>,
+    pub index_id: Option<String>,
+    pub workdir_id: Option<String>,
+    /// `uninitialized`, `clean`, `pointer_mismatch`, or `dirty`.
+    pub status: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

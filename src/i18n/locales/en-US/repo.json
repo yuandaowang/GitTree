@@ -57,6 +57,15 @@
     "tags": "Tags ({{count}})",
     "stashes": "Stashes ({{count}})",
     "worktrees": "Worktrees ({{count}})",
+    "submodules": "Submodules ({{count}})",
+    "noSubmodules": "No submodules",
+    "submoduleUpdate": "Initialize and update",
+    "submoduleStatus": {
+      "uninitialized": "Not initialized",
+      "clean": "Clean",
+      "dirty": "Uncommitted changes",
+      "pointer_mismatch": "Checked-out commit differs"
+    },
     "noWorktrees": "No linked worktrees",
     "worktreeMainBadge": "MAIN",
     "worktreeDirtyTooltip": "{{count}} uncommitted change(s)",

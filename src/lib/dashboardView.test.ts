@@ -169,6 +169,7 @@ describe('reconcileRepoTabs', () => {
         tabs: [
           { id: 'p1', title: 'Old', repoPath: '/old/path', projectId: 'p1' },
           { id: 'wt:p1:/tmp/wt', title: 'Feature', repoPath: '/tmp/wt', projectId: 'p1' },
+          { id: 'sm:p1:libs/child', title: 'Child', repoPath: '/tmp/child', projectId: 'p1' },
           { id: 'missing', title: 'Missing', repoPath: '/missing', projectId: 'missing' },
         ],
       },
@@ -178,6 +179,7 @@ describe('reconcileRepoTabs', () => {
     expect(session.tabs).toEqual([
       { id: 'p1', title: 'Renamed', repoPath: '/new/path', projectId: 'p1' },
       { id: 'wt:p1:/tmp/wt', title: 'Feature', repoPath: '/tmp/wt', projectId: 'p1' },
+      { id: 'sm:p1:libs/child', title: 'Child', repoPath: '/tmp/child', projectId: 'p1' },
     ]);
   });
 });

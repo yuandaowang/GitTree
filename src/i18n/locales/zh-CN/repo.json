@@ -57,6 +57,15 @@
     "tags": "标签 ({{count}})",
     "stashes": "贮藏 ({{count}})",
     "worktrees": "工作树 ({{count}})",
+    "submodules": "子模块 ({{count}})",
+    "noSubmodules": "没有子模块",
+    "submoduleUpdate": "初始化并更新",
+    "submoduleStatus": {
+      "uninitialized": "未初始化",
+      "clean": "干净",
+      "dirty": "有未提交改动",
+      "pointer_mismatch": "检出的提交不一致"
+    },
     "noWorktrees": "暂无关联工作树",
     "worktreeMainBadge": "主仓",
     "worktreeDirtyTooltip": "{{count}} 个未提交改动",

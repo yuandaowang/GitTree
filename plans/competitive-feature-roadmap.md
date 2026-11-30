@@ -1,6 +1,6 @@
 # GitTree 竞争力补强路线图（Git 能力补齐 · 阅读体验 · 多仓库差异化 · 工程质量）
 
-> **文档状态**：Phase 0、1.1、1.3、1.4 已实施（2026-11-30）；1.2 依赖 Phase 2 的语法高亮，排在其后  
+> **文档状态**：Phase 0、1.1、1.3、1.4、1.5 已实施（2026-11-30）；1.2 依赖 Phase 2 的语法高亮，排在其后  
 > **目标目录**：`plans/competitive-feature-roadmap.md`  
 > **前置文档**：[feature-roadmap-ux-and-visualization.md](./feature-roadmap-ux-and-visualization.md)（Phase 1 ~ 4 已完成）、[code-audit-remediation-plan.md](./code-audit-remediation-plan.md)、[settings-enhancement-plan.md](./settings-enhancement-plan.md)  
 > **关联核心模块**：[cli.rs](file:///Users/wang/Desktop/Coding/GitTree/src-tauri/src/git/cli.rs)、[reader.rs](file:///Users/wang/Desktop/Coding/GitTree/src-tauri/src/git/reader.rs)、[pool.rs](file:///Users/wang/Desktop/Coding/GitTree/src-tauri/src/git/pool.rs)、[commands.rs](file:///Users/wang/Desktop/Coding/GitTree/src-tauri/src/commands.rs)、[models.rs](file:///Users/wang/Desktop/Coding/GitTree/src-tauri/src/models.rs)、[scanner.rs](file:///Users/wang/Desktop/Coding/GitTree/src-tauri/src/scanner.rs)、[DiffViewer.tsx](file:///Users/wang/Desktop/Coding/GitTree/src/components/repo/DiffViewer.tsx)、[PushModal.tsx](file:///Users/wang/Desktop/Coding/GitTree/src/components/repo/dialogs/PushModal.tsx)、[RepoSidebar.tsx](file:///Users/wang/Desktop/Coding/GitTree/src/components/repo/RepoSidebar.tsx)、[BulkDock.tsx](file:///Users/wang/Desktop/Coding/GitTree/src/components/dashboard/BulkDock.tsx)、[useWorkspaceStore.ts](file:///Users/wang/Desktop/Coding/GitTree/src/stores/useWorkspaceStore.ts)、[useRepoStore.ts](file:///Users/wang/Desktop/Coding/GitTree/src/stores/useRepoStore.ts)
