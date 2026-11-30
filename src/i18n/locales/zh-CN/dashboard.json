@@ -26,6 +26,7 @@
       "needsSync": "需同步 (修改+提交)",
       "diverged": "已分叉 (Diverged)",
       "synced": "已同步 (干净)",
+      "ready": "已配置 (未关联上游)",
       "localOnly": "仅本地仓库",
       "error": "异常 / 不可访问"
     },
@@ -158,7 +159,7 @@
     "none": "清空",
     "fetchAll": "批量 Fetch",
     "pullSafe": "安全 Pull",
-    "pullSafeTooltip": "仅拉取工作区干净的仓库",
+    "pullSafeTooltip": "为工作区干净的仓库批量拉取更新（默认仅 Fast-Forward，开启默认 Rebase 设置时按 Rebase 拉取）",
     "pushAll": "批量 Push",
     "pushAllTooltip": "推送有待推送提交且工作区干净的仓库",
     "fetchSuccess": "Fetch 成功",

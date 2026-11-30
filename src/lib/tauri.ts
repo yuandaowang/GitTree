@@ -150,12 +150,19 @@ export const tauriApi = {
   autoFetchProjects: () => invoke<Project[]>('auto_fetch_projects'),
   gitFetch: (repoPath: string, remote?: string, prune?: boolean) =>
     invoke<GitExecResult>('git_fetch', { repoPath, remote: remote ?? 'origin', prune }),
-  gitPull: (repoPath: string, remote?: string, branch?: string, rebase?: boolean) =>
+  gitPull: (
+    repoPath: string,
+    remote?: string,
+    branch?: string,
+    rebase?: boolean,
+    ffOnly?: boolean
+  ) =>
     invoke<GitExecResult>('git_pull', {
       repoPath,
       remote: remote ?? 'origin',
       branch,
       rebase: rebase ?? false,
+      ffOnly: ffOnly ?? false,
     }),
   gitPush: (repoPath: string, remote?: string, branch?: string, setUpstream?: boolean) =>
     invoke<GitExecResult>('git_push', {

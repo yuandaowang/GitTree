@@ -205,6 +205,8 @@ pub struct CommitInfo {
     pub summary: String,
     pub message: String,
     pub parent_ids: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file_path_at_commit: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

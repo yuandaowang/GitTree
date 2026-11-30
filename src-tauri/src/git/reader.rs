@@ -5,8 +5,8 @@ use crate::models::{
 };
 use chrono::{Datelike, Timelike};
 use git2::{
-    BranchType, Delta, Diff, DiffOptions, Oid, Repository, RepositoryState, Sort, Status,
-    StatusOptions,
+    BranchType, Delta, Diff, DiffFindOptions, DiffOptions, Oid, Repository, RepositoryState, Sort,
+    Status, StatusOptions, Tree,
 };
 use std::collections::HashMap;
 use std::path::Path;
@@ -32,12 +32,25 @@ pub(crate) fn collect_diff(
     allow_large: bool,
     max_diff_lines: usize,
 ) -> Result<DiffFile, String> {
+    collect_diff_with_filter(diff, file_path, false, allow_large, max_diff_lines)
+}
+
+fn collect_diff_with_filter(
+    diff: &Diff<'_>,
+    file_path: &str,
+    filter_to_file: bool,
+    allow_large: bool,
+    max_diff_lines: usize,
+) -> Result<DiffFile, String> {
     let mut hunks_list: Vec<DiffHunk> = Vec::new();
     let mut added_lines = 0;
     let mut deleted_lines = 0;
     let mut is_binary = false;
     let mut total_lines = 0;
     let mut is_truncated = false;
+    let mut matched_old_path: Option<String> = None;
+    let mut matched_new_path: Option<String> = None;
+    let target_path = Path::new(file_path);
     let max_lines = if allow_large {
         usize::MAX
     } else {
@@ -45,6 +58,18 @@ pub(crate) fn collect_diff(
     };
 
     diff.print(git2::DiffFormat::Patch, |delta, hunk, line| {
+        let old_p = delta.old_file().path();
+        let new_p = delta.new_file().path();
+        if filter_to_file && old_p != Some(target_path) && new_p != Some(target_path) {
+            return true;
+        }
+        if matched_old_path.is_none() {
+            matched_old_path = old_p.map(|p| p.to_string_lossy().to_string());
+        }
+        if matched_new_path.is_none() {
+            matched_new_path = new_p.map(|p| p.to_string_lossy().to_string());
+        }
+
         if delta.flags().is_binary() {
             is_binary = true;
             return false;
@@ -94,8 +119,8 @@ pub(crate) fn collect_diff(
     .map_err(|e| e.to_string())?;
 
     Ok(DiffFile {
-        old_path: Some(file_path.to_string()),
-        new_path: Some(file_path.to_string()),
+        old_path: matched_old_path.or_else(|| Some(file_path.to_string())),
+        new_path: matched_new_path.or_else(|| Some(file_path.to_string())),
         is_binary,
         is_truncated,
         total_lines,
@@ -103,6 +128,49 @@ pub(crate) fn collect_diff(
         added_lines,
         deleted_lines,
     })
+}
+
+/// Extract a single-file diff between two trees, falling back to rename detection when
+/// pathspec lookup sees a newly renamed path (`Added` or empty) so renames show true diffs.
+pub(crate) fn collect_tree_file_diff(
+    repo: &Repository,
+    base_tree: Option<&Tree<'_>>,
+    head_tree: Option<&Tree<'_>>,
+    file_path: &str,
+    allow_large: bool,
+    max_diff_lines: usize,
+) -> Result<DiffFile, String> {
+    let mut diff_opts = DiffOptions::new();
+    diff_opts.pathspec(file_path);
+
+    let fast_diff = repo
+        .diff_tree_to_tree(base_tree, head_tree, Some(&mut diff_opts))
+        .map_err(|e| e.to_string())?;
+
+    let needs_rename_lookup = fast_diff.deltas().len() == 0
+        || (fast_diff.deltas().len() == 1
+            && fast_diff
+                .deltas()
+                .next()
+                .is_some_and(|d| d.status() == Delta::Added));
+
+    if needs_rename_lookup {
+        let mut full_diff = repo
+            .diff_tree_to_tree(base_tree, head_tree, None)
+            .map_err(|e| e.to_string())?;
+        let mut find_opts = DiffFindOptions::new();
+        find_opts.renames(true);
+        let _ = full_diff.find_similar(Some(&mut find_opts));
+        let target = Path::new(file_path);
+        let has_match = full_diff
+            .deltas()
+            .any(|d| d.new_file().path() == Some(target) || d.old_file().path() == Some(target));
+        if has_match {
+            return collect_diff_with_filter(&full_diff, file_path, true, allow_large, max_diff_lines);
+        }
+    }
+
+    collect_diff(&fast_diff, file_path, allow_large, max_diff_lines)
 }
 
 fn resolve_latest_tag(repo: &Repository) -> Option<String> {
@@ -630,6 +698,7 @@ impl GitReader {
                 summary: commit.summary().unwrap_or("").to_string(),
                 message: commit.message().unwrap_or("").to_string(),
                 parent_ids,
+                file_path_at_commit: None,
             });
         }
 
@@ -646,9 +715,12 @@ impl GitReader {
         let tree = commit.tree().map_err(|e| e.to_string())?;
         let parent_tree = commit.parent(0).ok().and_then(|p| p.tree().ok());
 
-        let diff = repo
+        let mut diff = repo
             .diff_tree_to_tree(parent_tree.as_ref(), Some(&tree), None)
             .map_err(|e| e.to_string())?;
+        let mut find_opts = DiffFindOptions::new();
+        find_opts.renames(true);
+        let _ = diff.find_similar(Some(&mut find_opts));
 
         let mut files = Vec::new();
         for delta in diff.deltas() {
@@ -702,14 +774,14 @@ impl GitReader {
         let tree = commit.tree().map_err(|e| e.to_string())?;
         let parent_tree = commit.parent(0).ok().and_then(|p| p.tree().ok());
 
-        let mut diff_opts = DiffOptions::new();
-        diff_opts.pathspec(file_path);
-
-        let diff = repo
-            .diff_tree_to_tree(parent_tree.as_ref(), Some(&tree), Some(&mut diff_opts))
-            .map_err(|e| e.to_string())?;
-
-        collect_diff(&diff, file_path, allow_large, max_diff_lines)
+        collect_tree_file_diff(
+            &repo,
+            parent_tree.as_ref(),
+            Some(&tree),
+            file_path,
+            allow_large,
+            max_diff_lines,
+        )
     }
 
     pub fn get_status_files(repo_path: &Path) -> Result<Vec<FileChange>, String> {

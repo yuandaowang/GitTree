@@ -346,6 +346,12 @@ export const useRepoStore = create<RepoState>((set, get) => ({
       void get().loadRepoData();
     } else if (Date.now() - restored.lastFetchedAt > SESSION_STALE_MS) {
       void get().loadRepoData({ silent: true });
+    } else if (
+      restored.viewMode === 'history' &&
+      restored.selectedCommitId &&
+      restored.selectedCommitFiles.length === 0
+    ) {
+      void get().setSelectedCommitId(restored.selectedCommitId);
     }
   },
 
@@ -1268,9 +1274,9 @@ export const useRepoStore = create<RepoState>((set, get) => ({
       const currentStateBeforeGraph = get();
       if (currentStateBeforeGraph.viewMode === 'status') {
         const { selectedFilePath, selectedFileStaged } = currentStateBeforeGraph;
-        const matchingCurrent = files.find(
-          (f) => f.path === selectedFilePath && f.isStaged === selectedFileStaged
-        );
+        const matchingCurrent =
+          files.find((f) => f.path === selectedFilePath && f.isStaged === selectedFileStaged) ??
+          files.find((f) => f.path === selectedFilePath);
         if (matchingCurrent) {
           void get().selectFile(matchingCurrent.path, matchingCurrent.isStaged);
         } else if (files.length > 0) {
@@ -1352,12 +1358,35 @@ export const useRepoStore = create<RepoState>((set, get) => ({
     const { currentRepoPath } = get();
     if (!currentRepoPath || filePaths.length === 0) return;
     try {
+      let succeededCount = 0;
+      let failedCount = 0;
+      let firstError = '';
       for (const fp of filePaths) {
-        await tauriApi.gitStageFile(currentRepoPath, fp);
+        const res = await tauriApi.gitStageFile(currentRepoPath, fp);
+        if (res.success) {
+          succeededCount += 1;
+        } else {
+          failedCount += 1;
+          if (!firstError) {
+            firstError = res.stderr || res.stdout || fp;
+          }
+        }
       }
       await get().loadRepoData();
       syncDashboardCard(currentRepoPath);
-      toast.success(i18n.t('repo:toast.stagedBatch', { count: filePaths.length }));
+      if (failedCount === 0) {
+        toast.success(i18n.t('repo:toast.stagedBatch', { count: succeededCount }));
+      } else if (succeededCount > 0) {
+        toast.error(
+          i18n.t('repo:toast.batchStagePartial', {
+            succeeded: succeededCount,
+            failed: failedCount,
+            error: firstError,
+          })
+        );
+      } else {
+        toast.error(i18n.t('repo:toast.batchStageFailed', { error: firstError }));
+      }
     } catch (e: unknown) {
       toast.error(i18n.t('repo:toast.batchStageFailed', { error: String(e) }));
     }
@@ -1591,7 +1620,9 @@ export const useRepoStore = create<RepoState>((set, get) => ({
         syncDashboardCard(currentRepoPath);
 
         if (pushAfterCommit) {
-          void doPush();
+          const currBranch = get().branches.find((b) => !b.isRemote && b.isCurrent);
+          const needsUpstream = Boolean(currBranch && !currBranch.upstream);
+          void doPush(undefined, currBranch?.name, needsUpstream);
         }
         return true;
       }

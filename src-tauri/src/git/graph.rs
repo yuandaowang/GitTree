@@ -64,6 +64,7 @@ impl GitGraph {
                 summary: commit.summary().unwrap_or("").to_string(),
                 message: commit.message().unwrap_or("").to_string(),
                 parent_ids,
+                file_path_at_commit: None,
             };
             raw_commits.push(info);
         }

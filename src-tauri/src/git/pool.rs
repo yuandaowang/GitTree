@@ -493,6 +493,9 @@ pub fn compute_project_status(git: &GitStatus) -> ProjectStatus {
     if !git.has_remote {
         return ProjectStatus::LocalOnly;
     }
+    if git.upstream.is_none() {
+        return ProjectStatus::Ready;
+    }
     if git.unpushed_commits > 0 {
         return ProjectStatus::NeedsPush;
     }
@@ -547,5 +550,20 @@ mod tests {
         // Grace streak from yesterday (Nov 29 & Nov 28 = 2 days)
         assert_eq!(summary.current_streak_days, 2);
         assert_eq!(summary.longest_streak_days, 2);
+    }
+
+    #[test]
+    fn test_compute_project_status_distinguishes_ready_and_synced() {
+        let mut base = GitStatus {
+            is_repo: true,
+            current_branch: Some("main".to_string()),
+            has_remote: true,
+            upstream: None,
+            ..Default::default()
+        };
+        assert_eq!(compute_project_status(&base), ProjectStatus::Ready);
+
+        base.upstream = Some("origin/main".to_string());
+        assert_eq!(compute_project_status(&base), ProjectStatus::Synced);
     }
 }

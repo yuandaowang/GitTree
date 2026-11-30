@@ -92,6 +92,7 @@ export interface CommitInfo {
   summary: string;
   message: string;
   parentIds: string[];
+  filePathAtCommit?: string | null;
 }
 
 export interface GraphEdge {

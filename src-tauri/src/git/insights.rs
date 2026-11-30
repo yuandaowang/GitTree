@@ -1,10 +1,10 @@
-use crate::git::reader::{collect_diff, map_delta_status, DEFAULT_MAX_DIFF_LINES};
+use crate::git::reader::{collect_tree_file_diff, map_delta_status, DEFAULT_MAX_DIFF_LINES};
 use crate::models::{
     AuthorShareStat, BranchDivergenceInfo, CodeAgeBucket, CommitFileChange, CommitInfo, DiffFile,
     DirectoryOwnershipStat, InsightFileNode, RepoCompareSummary, RepoInsightsSummary,
     TemporalCouplingEdge,
 };
-use git2::{BranchType, DiffOptions, ObjectType, Oid, Repository, Sort, TreeWalkMode, TreeWalkResult};
+use git2::{BranchType, ObjectType, Oid, Repository, Sort, TreeWalkMode, TreeWalkResult};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
@@ -540,14 +540,18 @@ impl GitInsights {
                 summary: c.summary().unwrap_or("").to_string(),
                 message: c.message().unwrap_or("").to_string(),
                 parent_ids: c.parent_ids().map(|p| p.to_string()).collect(),
+                file_path_at_commit: None,
             });
         }
 
         let base_tree = base_commit.tree().map_err(|e| e.to_string())?;
         let head_tree = head_commit.tree().map_err(|e| e.to_string())?;
-        let diff = repo
+        let mut diff = repo
             .diff_tree_to_tree(Some(&base_tree), Some(&head_tree), None)
             .map_err(|e| e.to_string())?;
+        let mut find_opts = git2::DiffFindOptions::new();
+        find_opts.renames(true);
+        let _ = diff.find_similar(Some(&mut find_opts));
 
         let files: Vec<CommitFileChange> = diff
             .deltas()
@@ -607,18 +611,19 @@ impl GitInsights {
             .peel_to_tree()
             .map_err(|e| e.to_string())?;
 
-        let mut opts = DiffOptions::new();
-        opts.pathspec(file_path);
-        let diff = repo
-            .diff_tree_to_tree(Some(&base_tree), Some(&head_tree), Some(&mut opts))
-            .map_err(|e| e.to_string())?;
-
         let limit = if max_diff_lines == 0 {
             DEFAULT_MAX_DIFF_LINES
         } else {
             max_diff_lines
         };
-        collect_diff(&diff, file_path, allow_large, limit)
+        collect_tree_file_diff(
+            &repo,
+            Some(&base_tree),
+            Some(&head_tree),
+            file_path,
+            allow_large,
+            limit,
+        )
     }
 }
 
@@ -706,5 +711,46 @@ mod tests {
         assert_eq!(insights2.coupling_pairs[0].file_a, "src/lib.rs");
         assert_eq!(insights2.coupling_pairs[0].file_b, "src/main.rs");
         assert_eq!(insights2.coupling_pairs[0].co_changes, 2);
+
+        // Verify renamed file detection and diff in compare_refs / get_compare_file_diff
+        let pre_rename_oid = repo.head().expect("head").target().expect("oid").to_string();
+        std::fs::rename(temp.path().join("src/lib.rs"), temp.path().join("src/utils.rs"))
+            .expect("rename lib to utils");
+        std::fs::write(
+            temp.path().join("src/utils.rs"),
+            "pub fn b() {}\npub fn renamed() {}\n",
+        )
+        .expect("modify utils");
+        let rm_res = GitCli::run_git(
+            temp.path(),
+            &["rm", "--", "src/lib.rs"],
+            std::time::Duration::from_secs(5),
+        );
+        assert!(rm_res.success);
+        assert!(GitCli::stage_file(temp.path(), "src/utils.rs").success);
+        assert!(GitCli::commit(temp.path(), "refactor: rename lib to utils", false).success);
+        let post_rename_oid = repo.head().expect("head").target().expect("oid").to_string();
+
+        let renamed_cmp =
+            GitInsights::compare_refs(temp.path(), &pre_rename_oid, &post_rename_oid)
+                .expect("compare rename");
+        let renamed_entry = renamed_cmp
+            .files
+            .iter()
+            .find(|f| f.path == "src/utils.rs")
+            .expect("renamed utils entry");
+        assert_eq!(renamed_entry.old_path.as_deref(), Some("src/lib.rs"));
+
+        let renamed_diff = GitInsights::get_compare_file_diff(
+            temp.path(),
+            &pre_rename_oid,
+            &post_rename_oid,
+            "src/utils.rs",
+            false,
+            3000,
+        )
+        .expect("renamed compare diff");
+        assert_eq!(renamed_diff.old_path.as_deref(), Some("src/lib.rs"));
+        assert_eq!(renamed_diff.added_lines, 1);
     }
 }

@@ -194,6 +194,7 @@ export function FilterToolbar({ filteredCount, totalCount, onOpenHygiene }: Filt
             <option value="needs_sync">{t('toolbar.status.needsSync')}</option>
             <option value="diverged">{t('toolbar.status.diverged')}</option>
             <option value="synced">{t('toolbar.status.synced')}</option>
+            <option value="ready">{t('toolbar.status.ready')}</option>
             <option value="local_only">{t('toolbar.status.localOnly')}</option>
             <option value="error">{t('toolbar.status.error')}</option>
           </select>

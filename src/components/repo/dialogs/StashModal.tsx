@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
+import toast from 'react-hot-toast';
 import { useRepoStore } from '../../../stores/useRepoStore';
 import { confirmDialog } from '../../../stores/useConfirmStore';
 import { useEscapeKey } from '../../../hooks/useEscapeKey';
@@ -99,10 +100,22 @@ export function StashModal() {
         stashMsg.trim() || undefined,
         includeUntracked
       );
+      useRepoStore.setState({
+        lastCmdResult: {
+          ...res,
+          commandLabel: 'git stash push',
+          timestamp: new Date().toLocaleTimeString(),
+        },
+      });
       if (res.success) {
         setStashMsg('');
+        toast.success(t('toast.stashSaved'));
         await loadRepoData();
+      } else {
+        toast.error(t('toast.stashSaveFailed', { error: res.stderr || res.stdout }));
       }
+    } catch (err: unknown) {
+      toast.error(t('toast.stashSaveFailed', { error: String(err) }));
     } finally {
       setIsSaving(false);
     }

@@ -71,11 +71,13 @@ export function FileHistoryModal({ repoPath, filePath, onClose }: FileHistoryMod
       setDiffFile(null);
       return;
     }
+    const targetCommit = commits.find((c) => c.id === selectedCommitId);
+    const effectiveFilePath = targetCommit?.filePathAtCommit || filePath;
     let cancelled = false;
     setLoadingDiff(true);
 
     void tauriApi
-      .getCommitFileDiff(repoPath, selectedCommitId, filePath, false)
+      .getCommitFileDiff(repoPath, selectedCommitId, effectiveFilePath, false)
       .then((diff) => {
         if (!cancelled) setDiffFile(diff);
       })
@@ -89,7 +91,7 @@ export function FileHistoryModal({ repoPath, filePath, onClose }: FileHistoryMod
     return () => {
       cancelled = true;
     };
-  }, [repoPath, filePath, selectedCommitId]);
+  }, [repoPath, filePath, selectedCommitId, commits]);
 
   if (!filePath || !repoPath) return null;
 

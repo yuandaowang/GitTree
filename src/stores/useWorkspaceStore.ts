@@ -570,12 +570,14 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   },
 
   runBulkPull: async () => {
-    const { selectedProjectIds, projects } = get();
+    const { selectedProjectIds, projects, settings } = get();
     const targets = projects.filter((p) => selectedProjectIds.has(p.id));
     if (targets.length === 0) return;
 
     set({ bulkRunning: true, bulkResults: null });
     const results: BulkResultItem[] = [];
+    const useRebase = settings.defaultPullRebase;
+    const useFfOnly = !useRebase;
 
     for (const p of targets) {
       if ((p.gitStatus?.uncommittedFiles ?? 0) > 0) {
@@ -588,7 +590,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         continue;
       }
       try {
-        const res = await tauriApi.gitPull(p.localPath);
+        const res = await tauriApi.gitPull(p.localPath, 'origin', undefined, useRebase, useFfOnly);
         results.push({
           projectId: p.id,
           name: p.name,

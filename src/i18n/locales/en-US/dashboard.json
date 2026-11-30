@@ -26,6 +26,7 @@
       "needsSync": "Needs Sync",
       "diverged": "Diverged",
       "synced": "Synced (Clean)",
+      "ready": "Ready (No Upstream)",
       "localOnly": "Local Only",
       "error": "Error / Unreachable"
     },
@@ -158,7 +159,7 @@
     "none": "None",
     "fetchAll": "Fetch All",
     "pullSafe": "Pull (Safe)",
-    "pullSafeTooltip": "Pull changes for clean repositories",
+    "pullSafeTooltip": "Pull updates for clean repositories (Fast-Forward Only, or Rebase when configured)",
     "pushAll": "Push All",
     "pushAllTooltip": "Push unpushed commits to remote",
     "fetchSuccess": "Fetch successful",

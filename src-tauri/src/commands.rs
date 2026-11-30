@@ -629,12 +629,14 @@ pub async fn git_pull(
     remote: String,
     branch: Option<String>,
     rebase: bool,
+    ff_only: Option<bool>,
 ) -> Result<GitExecResult, String> {
     let settings = state.store.load_settings();
     let timeout = Duration::from_secs(settings.git_command_timeout_secs);
     let path = PathBuf::from(repo_path);
+    let ff = ff_only.unwrap_or(false);
     tokio::task::spawn_blocking(move || {
-        GitCli::pull_with_timeout(&path, &remote, branch.as_deref(), rebase, timeout)
+        GitCli::pull_with_timeout(&path, &remote, branch.as_deref(), rebase, ff, timeout)
     })
     .await
     .map_err(|e| e.to_string())

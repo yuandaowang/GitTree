@@ -263,7 +263,14 @@ impl GitCli {
         branch: Option<&str>,
         rebase: bool,
     ) -> GitExecResult {
-        Self::pull_with_timeout(repo_path, remote, branch, rebase, Duration::from_secs(60))
+        Self::pull_with_timeout(
+            repo_path,
+            remote,
+            branch,
+            rebase,
+            false,
+            Duration::from_secs(60),
+        )
     }
 
     pub fn pull_with_timeout(
@@ -271,11 +278,14 @@ impl GitCli {
         remote: &str,
         branch: Option<&str>,
         rebase: bool,
+        ff_only: bool,
         timeout: Duration,
     ) -> GitExecResult {
         let mut args = vec!["pull"];
         if rebase {
             args.push("--rebase");
+        } else if ff_only {
+            args.push("--ff-only");
         }
         args.push(remote);
         if let Some(b) = branch.filter(|b| !b.is_empty()) {
@@ -837,7 +847,8 @@ impl GitCli {
         limit: usize,
     ) -> Result<Vec<crate::models::CommitInfo>, String> {
         let limit_str = limit.max(1).to_string();
-        // Use ASCII record/unit separators so multiline commit bodies parse cleanly.
+        // Use ASCII record/group/unit separators so multiline commit bodies and `--name-status`
+        // rename paths parse cleanly without breaking on whitespace.
         let res = Self::run_git(
             repo_path,
             &[
@@ -845,7 +856,8 @@ impl GitCli {
                 "-n",
                 &limit_str,
                 "--follow",
-                "--format=%H%x1f%h%x1f%an%x1f%ae%x1f%ct%x1f%s%x1f%b%x1f%P%x1e",
+                "--name-status",
+                "--format=%x1e%H%x1f%h%x1f%an%x1f%ae%x1f%ct%x1f%s%x1f%b%x1f%P%x1d",
                 "--",
                 file_path,
             ],
@@ -867,7 +879,8 @@ impl GitCli {
             if trimmed.is_empty() {
                 continue;
             }
-            let fields: Vec<&str> = trimmed.split('\x1f').collect();
+            let (meta_part, status_part) = trimmed.split_once('\x1d').unwrap_or((trimmed, ""));
+            let fields: Vec<&str> = meta_part.split('\x1f').collect();
             if fields.len() < 8 {
                 continue;
             }
@@ -884,6 +897,24 @@ impl GitCli {
                 .map(|s| s.to_string())
                 .collect();
 
+            // Extract the path of the tracked file at this commit (`R100\told\tnew` -> `new`,
+            // `M\tpath` -> `path`), so clicking historical pre-rename commits loads their diff.
+            let mut commit_file_path: Option<String> = None;
+            for line in status_part.lines() {
+                let line_trimmed = line.trim();
+                if line_trimmed.is_empty() {
+                    continue;
+                }
+                let cols: Vec<&str> = line_trimmed.split('\t').collect();
+                if cols.len() >= 3 && (cols[0].starts_with('R') || cols[0].starts_with('C')) {
+                    commit_file_path = Some(cols[2].trim().to_string());
+                    break;
+                } else if cols.len() >= 2 {
+                    commit_file_path = Some(cols[1].trim().to_string());
+                    break;
+                }
+            }
+
             commits.push(crate::models::CommitInfo {
                 id: fields[0].trim().to_string(),
                 short_id: fields[1].trim().to_string(),
@@ -893,6 +924,7 @@ impl GitCli {
                 summary,
                 message,
                 parent_ids,
+                file_path_at_commit: commit_file_path,
             });
         }
 
@@ -1549,6 +1581,7 @@ impl GitCli {
                 summary: c.summary().unwrap_or("").to_string(),
                 message: c.message().unwrap_or("").to_string(),
                 parent_ids: c.parent_ids().map(|p| p.to_string()).collect(),
+                file_path_at_commit: None,
             });
         }
 
@@ -1805,6 +1838,7 @@ impl GitCli {
                     summary: c.summary().unwrap_or("").to_string(),
                     message: c.message().unwrap_or("").to_string(),
                     parent_ids: c.parent_ids().map(|p| p.to_string()).collect(),
+                    file_path_at_commit: None,
                 }
             })
         } else {
@@ -2338,5 +2372,57 @@ mod tests {
 
         let list = GitCli::get_rebase_commits(temp.path(), &base_oid).expect("rebase commits");
         assert_eq!(list.len(), 105);
+    }
+
+    #[test]
+    fn test_get_file_history_tracks_renamed_file_path_at_commit() {
+        let temp = tempdir().expect("tempdir");
+        let repo = git2::Repository::init(temp.path()).expect("init");
+        let mut config = repo.config().expect("config");
+        config.set_str("user.name", "Tester").expect("name");
+        config.set_str("user.email", "tester@example.com").expect("email");
+
+        std::fs::write(temp.path().join("old_name.txt"), "line1\nline2\n").expect("write");
+        assert!(GitCli::stage_file(temp.path(), "old_name.txt").success);
+        assert!(GitCli::commit(temp.path(), "feat: initial old_name", false).success);
+
+        let mv_res = GitCli::run_git(
+            temp.path(),
+            &["mv", "old_name.txt", "new_name.txt"],
+            Duration::from_secs(5),
+        );
+        assert!(mv_res.success);
+        std::fs::write(temp.path().join("new_name.txt"), "line1\nline2\nline3\n").expect("edit");
+        assert!(GitCli::stage_file(temp.path(), "new_name.txt").success);
+        assert!(GitCli::commit(temp.path(), "refactor: rename to new_name", false).success);
+
+        let history = GitCli::get_file_history(temp.path(), "new_name.txt", 20).expect("history");
+        assert_eq!(history.len(), 2);
+        assert_eq!(
+            history[0].file_path_at_commit.as_deref(),
+            Some("new_name.txt")
+        );
+        assert_eq!(
+            history[1].file_path_at_commit.as_deref(),
+            Some("old_name.txt")
+        );
+
+        let rename_diff = crate::git::GitReader::get_commit_file_diff(
+            temp.path(),
+            &history[0].id,
+            history[0].file_path_at_commit.as_deref().expect("path0"),
+            false,
+        )
+        .expect("rename commit diff");
+        assert_eq!(rename_diff.added_lines, 1);
+
+        let initial_diff = crate::git::GitReader::get_commit_file_diff(
+            temp.path(),
+            &history[1].id,
+            history[1].file_path_at_commit.as_deref().expect("path1"),
+            false,
+        )
+        .expect("pre-rename commit diff");
+        assert_eq!(initial_diff.added_lines, 2);
     }
 }
