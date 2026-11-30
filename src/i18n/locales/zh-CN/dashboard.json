@@ -61,7 +61,9 @@
     }
   },
   "card": {
-    "dragHandleTooltip": "按住拖动调整卡片排序",
+    "dragModeBanner": "拖拽排序模式 — 拖动到目标卡片后松手即可调整顺序 · 按 Esc 取消",
+    "dragSourceBadge": "正在拖拽此卡片...",
+    "dragDropHereBadge": "松手移至此处",
     "repoErrorTooltip": "检查仓库状态失败",
     "openRemoteTooltip": "在浏览器中打开远程仓库",
     "favoriteTooltip": "收藏",

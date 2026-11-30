@@ -25,7 +25,7 @@ import {
   Archive,
   Copy,
   Clock,
-  GripVertical,
+  Move,
 } from 'lucide-react';
 
 interface ProjectCardProps {
@@ -56,6 +56,14 @@ export function ProjectCard({ project }: ProjectCardProps) {
   const [newLabelInput, setNewLabelInput] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const suppressClickRef = useRef(false);
+  const dragCleanupRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    return () => {
+      dragCleanupRef.current?.();
+    };
+  }, []);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -161,15 +169,27 @@ export function ProjectCard({ project }: ProjectCardProps) {
     commitNewLabel(newLabelInput);
   };
 
-  const handleDragPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+  const handleCardPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
-    e.preventDefault();
-    e.stopPropagation();
+    const target = e.target as HTMLElement | null;
+    if (
+      target &&
+      target.closest('button, a, input, textarea, select, label, [data-no-drag="true"]')
+    ) {
+      return;
+    }
 
+    dragCleanupRef.current?.();
+
+    const startX = e.clientX;
+    const startY = e.clientY;
+    let latestX = e.clientX;
+    let latestY = e.clientY;
+    let dragActivated = false;
     let currentOverId: string | null = null;
+    let prevCursor = '';
+    let prevUserSelect = '';
     const scrollEl = document.querySelector<HTMLElement>('[data-dashboard-scroll="true"]');
-
-    setDragState(project.id, null, { x: e.clientX, y: e.clientY, title: project.name });
 
     const findCardUnderPoint = (x: number, y: number): string | null => {
       const elements = document.elementsFromPoint(x, y);
@@ -183,7 +203,30 @@ export function ProjectCard({ project }: ProjectCardProps) {
       return null;
     };
 
+    const cleanupListeners = () => {
+      window.clearTimeout(pressTimer);
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('pointerup', handleUp);
+      window.removeEventListener('pointercancel', handleCancel);
+      window.removeEventListener('keydown', handleKeyDown, true);
+      if (dragActivated) {
+        document.body.style.cursor = prevCursor;
+        document.body.style.userSelect = prevUserSelect;
+      }
+      dragCleanupRef.current = null;
+    };
+
     const handleMove = (ev: PointerEvent) => {
+      latestX = ev.clientX;
+      latestY = ev.clientY;
+
+      if (!dragActivated) {
+        if (Math.hypot(ev.clientX - startX, ev.clientY - startY) > 6) {
+          cleanupListeners();
+        }
+        return;
+      }
+
       if (scrollEl) {
         const rect = scrollEl.getBoundingClientRect();
         if (ev.clientY < rect.top + 64) {
@@ -192,6 +235,7 @@ export function ProjectCard({ project }: ProjectCardProps) {
           scrollEl.scrollTop += 12;
         }
       }
+
       const overId = findCardUnderPoint(ev.clientX, ev.clientY);
       currentOverId = overId && overId !== project.id ? overId : null;
       setDragState(project.id, currentOverId, {
@@ -201,29 +245,74 @@ export function ProjectCard({ project }: ProjectCardProps) {
       });
     };
 
-    const handleUp = () => {
+    const finishDrag = (cancelled: boolean) => {
+      const wasActive = dragActivated;
+      const dropTarget = cancelled ? null : currentOverId;
+      cleanupListeners();
+
+      if (wasActive) {
+        suppressClickRef.current = true;
+        window.setTimeout(() => {
+          suppressClickRef.current = false;
+        }, 120);
+        setDragState(null, null, null);
+        if (dropTarget && dropTarget !== project.id) {
+          void reorderProjectCards(project.id, dropTarget);
+        }
+      }
+    };
+
+    const handleUp = () => finishDrag(false);
+    const handleCancel = () => finishDrag(true);
+    const handleKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape' && dragActivated) {
+        ev.preventDefault();
+        finishDrag(true);
+      }
+    };
+
+    const pressTimer = window.setTimeout(() => {
+      dragActivated = true;
+      prevCursor = document.body.style.cursor;
+      prevUserSelect = document.body.style.userSelect;
+      document.body.style.cursor = 'grabbing';
+      document.body.style.userSelect = 'none';
+      setDragState(project.id, null, {
+        x: latestX,
+        y: latestY,
+        title: project.name,
+      });
+    }, 300);
+
+    dragCleanupRef.current = () => {
+      window.clearTimeout(pressTimer);
       window.removeEventListener('pointermove', handleMove);
       window.removeEventListener('pointerup', handleUp);
-      window.removeEventListener('pointercancel', handleUp);
-      const dropTarget = currentOverId;
-      setDragState(null, null, null);
-      if (dropTarget && dropTarget !== project.id) {
-        void reorderProjectCards(project.id, dropTarget);
+      window.removeEventListener('pointercancel', handleCancel);
+      window.removeEventListener('keydown', handleKeyDown, true);
+      if (dragActivated) {
+        document.body.style.cursor = prevCursor;
+        document.body.style.userSelect = prevUserSelect;
+        setDragState(null, null, null);
       }
     };
 
     window.addEventListener('pointermove', handleMove);
     window.addEventListener('pointerup', handleUp);
-    window.addEventListener('pointercancel', handleUp);
+    window.addEventListener('pointercancel', handleCancel);
+    window.addEventListener('keydown', handleKeyDown, true);
   };
 
+  const isAnyDragging = draggingProjectId !== null;
   const isDragging = draggingProjectId === project.id;
   const isDropTarget = dragOverProjectId === project.id && draggingProjectId !== project.id;
 
   const borderHighlight = isDropTarget
-    ? 'border-teal-500 ring-2 ring-teal-500 ring-offset-2 dark:ring-offset-gray-950 bg-teal-50/40 dark:bg-teal-950/30'
+    ? 'relative z-40 border-teal-500 ring-2 ring-teal-500 ring-offset-2 dark:ring-offset-gray-950 bg-teal-50/70 dark:bg-teal-950/60 scale-[1.01] shadow-lg'
     : isDragging
-    ? 'opacity-45 scale-[0.98] border-dashed border-teal-500'
+    ? 'relative z-40 scale-[0.98] border-dashed border-2 border-teal-500 bg-teal-50/40 dark:bg-teal-950/40 shadow-md'
+    : isAnyDragging
+    ? 'opacity-55 border-gray-200 dark:border-gray-800'
     : isError
     ? 'border-l-4 border-l-rose-500 border-gray-200 dark:border-gray-800'
     : isSelected
@@ -233,25 +322,37 @@ export function ProjectCard({ project }: ProjectCardProps) {
   return (
     <div
       data-project-id={project.id}
-      onDoubleClick={() => openRepoTab(project)}
-      className={`bg-white dark:bg-gray-900 rounded-xl border p-3.5 shadow-2xs hover:shadow-sm transition-all select-none cursor-pointer flex flex-col justify-between gap-2.5 ${borderHighlight} ${
+      onPointerDown={handleCardPointerDown}
+      onDoubleClick={() => {
+        if (suppressClickRef.current) return;
+        dragCleanupRef.current?.();
+        openRepoTab(project);
+      }}
+      className={`relative bg-white dark:bg-gray-900 rounded-xl border p-3.5 shadow-2xs hover:shadow-sm transition-all select-none cursor-pointer flex flex-col justify-between gap-2.5 ${borderHighlight} ${
         project.archived ? 'opacity-65' : ''
       }`}
     >
+      {/* Visual overlay inside source or drop-target card while in drag mode */}
+      {isDragging && (
+        <div className="pointer-events-none absolute inset-0 z-10 rounded-xl bg-teal-500/10 dark:bg-teal-400/10 flex items-center justify-center">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-teal-600/95 text-white text-[11px] font-semibold shadow-sm">
+            <Move className="w-3 h-3" />
+            <span>{t('dashboard:card.dragSourceBadge')}</span>
+          </span>
+        </div>
+      )}
+      {isDropTarget && (
+        <div className="pointer-events-none absolute inset-0 z-10 rounded-xl bg-teal-500/15 dark:bg-teal-400/15 flex items-center justify-center">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-teal-600 text-white text-[11px] font-semibold shadow-md">
+            <Move className="w-3 h-3" />
+            <span>{t('dashboard:card.dragDropHereBadge')}</span>
+          </span>
+        </div>
+      )}
+
       {/* Top Header Row */}
       <div className="flex items-start justify-between gap-2">
-        <div className="flex items-start gap-1.5 min-w-0">
-          <button
-            type="button"
-            onPointerDown={handleDragPointerDown}
-            onClick={(e) => e.stopPropagation()}
-            onDoubleClick={(e) => e.stopPropagation()}
-            className="mt-0.5 p-0.5 -ml-1 rounded text-gray-300 hover:text-gray-600 dark:text-gray-600 dark:hover:text-gray-300 cursor-grab active:cursor-grabbing shrink-0 touch-none"
-            title={t('dashboard:card.dragHandleTooltip')}
-          >
-            <GripVertical className="w-3.5 h-3.5" />
-          </button>
-
+        <div className="flex items-start gap-2 min-w-0">
           <input
             type="checkbox"
             checked={isSelected}

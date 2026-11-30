@@ -17,7 +17,7 @@ import {
   Clock,
   GitBranch,
   ArrowUpRight,
-  GripVertical,
+  Move,
 } from 'lucide-react';
 import type { Project } from '../../types';
 
@@ -42,6 +42,8 @@ export function Dashboard({ isAddModalOpen, setIsAddModalOpen }: DashboardProps)
     layout,
     density,
     groupBy,
+    draggingProjectId,
+    dragOverProjectId,
     dragCursor,
   } = useWorkspaceStore();
 
@@ -299,6 +301,9 @@ export function Dashboard({ isAddModalOpen, setIsAddModalOpen }: DashboardProps)
           >
             {rowVirtualizer.getVirtualItems().map((virtualRow) => {
               const rowProjects = virtualRows[virtualRow.index] ?? [];
+              const hasActiveDragCard = rowProjects.some(
+                (p) => p.id === draggingProjectId || p.id === dragOverProjectId
+              );
               const gridColsClass =
                 cols === 3 ? 'grid-cols-3' : cols === 2 ? 'grid-cols-2' : 'grid-cols-1';
               return (
@@ -311,6 +316,7 @@ export function Dashboard({ isAddModalOpen, setIsAddModalOpen }: DashboardProps)
                     top: 0,
                     left: 0,
                     width: '100%',
+                    zIndex: hasActiveDragCard ? 40 : undefined,
                     transform: `translateY(${virtualRow.start}px)`,
                   }}
                   className={
@@ -338,7 +344,17 @@ export function Dashboard({ isAddModalOpen, setIsAddModalOpen }: DashboardProps)
       <BulkDock />
       <AddProjectModal isOpen={isAddModalOpen} onClose={() => setIsAddModalOpen(false)} />
 
-      {/* Floating Drag Ghost Preview */}
+      {/* Translucent Drag Mode Backdrop + Top Banner + Ghost Pill */}
+      {draggingProjectId && (
+        <>
+          <div className="fixed inset-0 z-30 pointer-events-none bg-slate-900/20 dark:bg-black/45 backdrop-blur-[1px]" />
+          <div className="fixed top-14 left-1/2 -translate-x-1/2 z-50 pointer-events-none px-4 py-2 rounded-full bg-teal-600/95 text-white text-xs font-semibold shadow-xl border border-teal-400/50 flex items-center gap-2 backdrop-blur-xs">
+            <Move className="w-3.5 h-3.5 shrink-0" />
+            <span>{t('dashboard:card.dragModeBanner')}</span>
+          </div>
+        </>
+      )}
+
       {dragCursor && (
         <div
           style={{
@@ -347,7 +363,7 @@ export function Dashboard({ isAddModalOpen, setIsAddModalOpen }: DashboardProps)
           }}
           className="fixed pointer-events-none z-50 px-3 py-1.5 rounded-lg bg-gray-900/95 dark:bg-gray-800/95 text-white text-xs font-semibold shadow-xl border border-teal-500/60 flex items-center gap-1.5 backdrop-blur-xs"
         >
-          <GripVertical className="w-3.5 h-3.5 text-teal-400" />
+          <Move className="w-3.5 h-3.5 text-teal-400" />
           <span>{dragCursor.title}</span>
         </div>
       )}
