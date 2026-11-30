@@ -257,6 +257,7 @@
     },
     "insights": {
       "topReposTitle": "仓库活跃度排行 (近 30 天)",
+      "topReposYearlyTitle": "仓库活跃度排行 (近 1 年)",
       "topReposEmpty": "暂无活跃仓库提交记录。",
       "commitsBadge": "{{count}} 次提交",
       "yearlyCount": "年 {{count}}",
@@ -273,7 +274,8 @@
       "emptyDayTimeline": "{{date}} 暂无可展示的明细（仅缓存最近 500 条全局提交）。",
       "today": "今天",
       "yesterday": "昨天",
-      "openCommitTooltip": "跳转到该仓库历史图谱查看提交详情"
+      "openCommitTooltip": "跳转到该仓库历史图谱查看提交详情",
+      "currentBranchTooltip": "仓库当前检出分支: {{branch}}（时间线按当前 HEAD 提交历史统计）"
     }
   },
   "hygiene": {

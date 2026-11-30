@@ -255,9 +255,14 @@ export function ActivityDashboard({ filteredProjects, onOpenProject }: ActivityD
   const weekdayNames = t('dashboard:activity.insights.weekdaysShort', {
     returnObjects: true,
   }) as string[];
+  const topFiveRepos = useMemo(() => (summary?.topProjects ?? []).slice(0, 5), [summary?.topProjects]);
+  const using30dRanking = useMemo(
+    () => topFiveRepos.some((r) => r.commitCount30d > 0),
+    [topFiveRepos]
+  );
   const maxTopRepoCommits = Math.max(
     1,
-    summary?.topProjects[0]?.commitCount30d || summary?.topProjects[0]?.commitCount365d || 1
+    ...topFiveRepos.map((r) => (using30dRanking ? r.commitCount30d : r.commitCount365d))
   );
 
   return (
@@ -463,18 +468,27 @@ export function ActivityDashboard({ filteredProjects, onOpenProject }: ActivityD
         <section className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-4 shadow-2xs space-y-3">
           <h3 className="text-xs font-bold text-gray-900 dark:text-gray-100 flex items-center gap-1.5">
             <Trophy className="w-3.5 h-3.5 text-amber-500" />
-            <span>{t('dashboard:activity.insights.topReposTitle')}</span>
+            <span>
+              {t(
+                using30dRanking
+                  ? 'dashboard:activity.insights.topReposTitle'
+                  : 'dashboard:activity.insights.topReposYearlyTitle'
+              )}
+            </span>
           </h3>
 
-          {!summary || summary.topProjects.length === 0 ? (
+          {!summary || topFiveRepos.length === 0 ? (
             <div className="py-8 text-center text-xs text-gray-400">
               {t('dashboard:activity.insights.topReposEmpty')}
             </div>
           ) : (
             <div className="space-y-2">
-              {summary.topProjects.slice(0, 5).map((repo) => {
-                const count = repo.commitCount30d || repo.commitCount365d;
-                const pct = Math.max(4, Math.round((count / maxTopRepoCommits) * 100));
+              {topFiveRepos.map((repo) => {
+                const primaryCount = using30dRanking ? repo.commitCount30d : repo.commitCount365d;
+                const pct =
+                  primaryCount > 0
+                    ? Math.max(4, Math.round((primaryCount / maxTopRepoCommits) * 100))
+                    : 0;
                 const proj = projectMap.get(repo.projectId);
                 return (
                   <button
@@ -502,14 +516,16 @@ export function ActivityDashboard({ filteredProjects, onOpenProject }: ActivityD
                       <div className="flex items-center gap-2 shrink-0 text-[11px] font-mono text-gray-500">
                         <span className="font-semibold text-gray-700 dark:text-gray-300">
                           {t('dashboard:activity.insights.commitsBadge', {
-                            count: repo.commitCount30d,
+                            count: primaryCount,
                           })}
                         </span>
-                        <span className="text-[10px] text-gray-400">
-                          {t('dashboard:activity.insights.yearlyCount', {
-                            count: repo.commitCount365d,
-                          })}
-                        </span>
+                        {using30dRanking && (
+                          <span className="text-[10px] text-gray-400">
+                            {t('dashboard:activity.insights.yearlyCount', {
+                              count: repo.commitCount365d,
+                            })}
+                          </span>
+                        )}
                       </div>
                     </div>
                     <div className="h-1.5 rounded-full bg-gray-100 dark:bg-gray-800 overflow-hidden">
@@ -673,9 +689,14 @@ export function ActivityDashboard({ filteredProjects, onOpenProject }: ActivityD
                             {ev.projectName}
                           </span>
                           {ev.branch && (
-                            <span className="hidden sm:inline-flex items-center gap-0.5 text-[10px] font-mono px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400 shrink-0 max-w-[110px] truncate">
+                            <span
+                              className="hidden sm:inline-flex items-center gap-0.5 text-[10px] font-mono px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400 shrink-0 max-w-[130px] truncate"
+                              title={t('dashboard:activity.feed.currentBranchTooltip', {
+                                branch: ev.branch,
+                              })}
+                            >
                               <GitBranch className="w-2.5 h-2.5 shrink-0" />
-                              <span className="truncate">{ev.branch}</span>
+                              <span className="truncate">HEAD · {ev.branch}</span>
                             </span>
                           )}
                           <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-800 text-teal-600 dark:text-teal-400 font-bold shrink-0">

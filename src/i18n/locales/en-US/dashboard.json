@@ -257,6 +257,7 @@
     },
     "insights": {
       "topReposTitle": "Most Active Repositories (30d)",
+      "topReposYearlyTitle": "Most Active Repositories (1y)",
       "topReposEmpty": "No repository commits recorded yet.",
       "commitsBadge": "{{count}} commits",
       "yearlyCount": "{{count}} / yr",
@@ -273,7 +274,8 @@
       "emptyDayTimeline": "No detailed commits cached for {{date}} (showing latest 500 commits across workspace).",
       "today": "Today",
       "yesterday": "Yesterday",
-      "openCommitTooltip": "Open commit in repository history"
+      "openCommitTooltip": "Open commit in repository history",
+      "currentBranchTooltip": "Current checked-out HEAD branch: {{branch}} (timeline follows current HEAD history)"
     }
   },
   "hygiene": {

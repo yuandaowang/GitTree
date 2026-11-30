@@ -969,8 +969,9 @@ impl GitReader {
         }
 
         let mut consecutive_older = 0usize;
+        const MAX_ACTIVITY_WALK: usize = 50_000;
 
-        for oid_res in revwalk.take(5000) {
+        for oid_res in revwalk.take(MAX_ACTIVITY_WALK) {
 
             let Ok(oid) = oid_res else { continue };
             let Ok(commit) = repo.find_commit(oid) else { continue };
@@ -1190,7 +1191,8 @@ impl GitReader {
             .map(|dt| dt.timestamp())
             .unwrap_or(0);
 
-        for oid in revwalk.take(500).flatten() {
+        const MAX_SPARKLINE_WALK: usize = 10_000;
+        for oid in revwalk.take(MAX_SPARKLINE_WALK).flatten() {
             let Ok(commit) = repo.find_commit(oid) else {
                 continue;
             };
