@@ -5,10 +5,21 @@ import { useShallow } from 'zustand/react/shallow';
 import { useRepoStore } from '../../stores/useRepoStore';
 import { DiffViewer } from './DiffViewer';
 import { CommitContextMenu, type CommitContextTarget } from './CommitContextMenu';
+import { CommitDetailsModal } from './dialogs/CommitDetailsModal';
 import { SplitResizer, usePersistentSplit } from './SplitResizer';
+import { Tooltip } from '../common/Tooltip';
 import { formatDateTime, formatShortDate } from '../../lib/format';
 import type { BranchInfo, CommitFileChange, GraphNode, TagInfo } from '../../types';
-import { GitCommit, User, Calendar, Search, FileCode2, ChevronDown, RefreshCw } from 'lucide-react';
+import {
+  GitCommit,
+  User,
+  Calendar,
+  Search,
+  FileCode2,
+  ChevronDown,
+  RefreshCw,
+  Info,
+} from 'lucide-react';
 
 const LANE_COLORS = [
   '#0d9488', // teal
@@ -57,6 +68,7 @@ export function CommitGraphView() {
 
   const [searchTerm, setSearchTerm] = useState('');
   const [contextTarget, setContextTarget] = useState<CommitContextTarget | null>(null);
+  const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const [bounds, setBounds] = useState({ width: 0, height: 0 });
 
@@ -116,6 +128,16 @@ export function CommitGraphView() {
       filteredNodes[0] ||
       null,
     [graphNodes, filteredNodes, selectedCommitId]
+  );
+
+  const selectedPointingBranches = useMemo(
+    () => (selectedNode ? branches.filter((b) => b.commitId === selectedNode.commit.id) : []),
+    [branches, selectedNode]
+  );
+
+  const selectedPointingTags = useMemo(
+    () => (selectedNode ? tags.filter((tag) => tag.commitId === selectedNode.commit.id) : []),
+    [tags, selectedNode]
   );
 
   if (loadingFiles && graphNodes.length === 0) {
@@ -221,9 +243,21 @@ export function CommitGraphView() {
                 <h3 className="font-bold text-xs text-gray-900 dark:text-gray-100 leading-snug">
                   {selectedNode.commit.summary}
                 </h3>
-                <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-gray-200 dark:bg-gray-800 text-teal-600 dark:text-teal-400 font-bold shrink-0">
-                  {selectedNode.commit.shortId}
-                </span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-gray-200 dark:bg-gray-800 text-teal-600 dark:text-teal-400 font-bold">
+                    {selectedNode.commit.shortId}
+                  </span>
+                  <Tooltip content={t('graph.detailsTooltip')}>
+                    <button
+                      type="button"
+                      onClick={() => setIsDetailsOpen(true)}
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:border-teal-500 hover:text-teal-600 dark:hover:text-teal-400 transition-colors"
+                    >
+                      <Info className="w-3 h-3" />
+                      <span>{t('graph.detailsButton')}</span>
+                    </button>
+                  </Tooltip>
+                </div>
               </div>
 
               {selectedNode.commit.message &&
@@ -276,6 +310,23 @@ export function CommitGraphView() {
         </div>
         </>
       )}
+
+      <CommitDetailsModal
+        isOpen={isDetailsOpen}
+        onClose={() => setIsDetailsOpen(false)}
+        commit={selectedNode?.commit ?? null}
+        pointingBranches={selectedPointingBranches}
+        pointingTags={selectedPointingTags}
+        changedFiles={selectedCommitFiles}
+        onSelectParentCommit={(parentId) => {
+          const existsInGraph = graphNodes.some((n) => n.commit.id === parentId);
+          if (!existsInGraph && hasMoreGraph) {
+            void loadMoreGraph().then(() => setSelectedCommitId(parentId));
+          } else {
+            void setSelectedCommitId(parentId);
+          }
+        }}
+      />
     </div>
   );
 }

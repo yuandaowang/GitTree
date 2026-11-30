@@ -50,3 +50,16 @@ export function formatDateTime(input: number | string): string {
     minute: '2-digit',
   }).format(date);
 }
+
+export function formatFullDateTime(input: number | string): string {
+  const date = typeof input === 'number' ? new Date(input * 1000) : new Date(input);
+  return new Intl.DateTimeFormat(i18n.language || 'en-US', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    timeZoneName: 'short',
+  }).format(date);
+}
