@@ -1,6 +1,7 @@
-use crate::models::{GitExecResult, GlobalGitIdentity};
+use crate::models::{DiffHunk, GitExecResult, GlobalGitIdentity};
 use regex::Regex;
-use std::io::Read;
+use std::collections::HashSet;
+use std::io::{Read, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::OnceLock;
@@ -24,12 +25,33 @@ fn redact_secrets(input: &str) -> String {
 
 impl GitCli {
     pub fn run_git(repo_path: &Path, args: &[&str], timeout: Duration) -> GitExecResult {
+        Self::run_git_internal(repo_path, args, None, timeout)
+    }
+
+    pub fn run_git_with_stdin(
+        repo_path: &Path,
+        args: &[&str],
+        stdin_data: &str,
+        timeout: Duration,
+    ) -> GitExecResult {
+        Self::run_git_internal(repo_path, args, Some(stdin_data), timeout)
+    }
+
+    fn run_git_internal(
+        repo_path: &Path,
+        args: &[&str],
+        stdin_data: Option<&str>,
+        timeout: Duration,
+    ) -> GitExecResult {
         let mut cmd = Command::new("git");
         cmd.current_dir(repo_path);
         cmd.args(["--literal-pathspecs", "-c", "core.quotepath=false"]);
         cmd.args(args);
         cmd.env("GIT_TERMINAL_PROMPT", "0");
         cmd.env("LC_ALL", "C");
+        if stdin_data.is_some() {
+            cmd.stdin(Stdio::piped());
+        }
         cmd.stdout(Stdio::piped());
         cmd.stderr(Stdio::piped());
 
@@ -44,6 +66,17 @@ impl GitCli {
                 };
             }
         };
+
+        // Feed stdin in a dedicated thread so large patches never deadlock pipe buffers.
+        let stdin_handle = stdin_data.map(|data| {
+            let owned = data.as_bytes().to_vec();
+            let stdin_pipe = child.stdin.take();
+            std::thread::spawn(move || {
+                if let Some(mut pipe) = stdin_pipe {
+                    let _ = pipe.write_all(&owned);
+                }
+            })
+        });
 
         // Drain stdout and stderr concurrently to avoid pipe buffer deadlocks.
         let stdout_pipe = child.stdout.take();
@@ -83,6 +116,9 @@ impl GitCli {
             }
         };
 
+        if let Some(handle) = stdin_handle {
+            let _ = handle.join();
+        }
         let raw_stdout = stdout_handle.join().unwrap_or_default();
         let raw_stderr = stderr_handle.join().unwrap_or_default();
         let stdout = redact_secrets(&String::from_utf8_lossy(&raw_stdout));
@@ -223,6 +259,36 @@ impl GitCli {
         Self::run_git(repo_path, &args, timeout)
     }
 
+    pub fn run_gc(repo_path: &Path) -> GitExecResult {
+        Self::run_git(repo_path, &["gc"], Duration::from_secs(120))
+    }
+
+    pub fn unset_local_identity(repo_path: &Path) -> GitExecResult {
+        // Exit code 5 from `git config --unset-all` means the key was not present.
+        let name_res = Self::run_git(
+            repo_path,
+            &["config", "--local", "--unset-all", "user.name"],
+            Duration::from_secs(5),
+        );
+        if !name_res.success && name_res.code != 5 {
+            return name_res;
+        }
+        let email_res = Self::run_git(
+            repo_path,
+            &["config", "--local", "--unset-all", "user.email"],
+            Duration::from_secs(5),
+        );
+        if !email_res.success && email_res.code != 5 {
+            return email_res;
+        }
+        GitExecResult {
+            success: true,
+            code: 0,
+            stdout: "Cleared local user.name / user.email overrides".to_string(),
+            stderr: String::new(),
+        }
+    }
+
     pub fn stage_file(repo_path: &Path, file_path: &str) -> GitExecResult {
         Self::run_git(repo_path, &["add", "--", file_path], Duration::from_secs(10))
     }
@@ -278,6 +344,199 @@ impl GitCli {
             &["checkout", "HEAD", "--", file_path],
             Duration::from_secs(10),
         )
+    }
+
+    /// Build a unified diff patch for a whole hunk or a subset of selected line indices.
+    /// When `reverse_from_new` is false, the patch applies forward (working tree -> index).
+    /// When `reverse_from_new` is true, the patch applies backwards from the new side
+    /// (used for unstaging from index toward HEAD, or discarding from worktree toward index).
+    pub fn build_hunk_patch(
+        file_path: &str,
+        hunk: &DiffHunk,
+        selected_line_indices: Option<&[usize]>,
+        reverse_from_new: bool,
+    ) -> Result<(String, u32, u32), String> {
+        if file_path.is_empty() || file_path.contains('\n') || file_path.contains('\r') {
+            return Err("Invalid file path for patch".to_string());
+        }
+
+        let selected_set: Option<HashSet<usize>> =
+            selected_line_indices.map(|indices| indices.iter().copied().collect());
+
+        let mut has_selected_change = false;
+        let mut old_count: u32 = 0;
+        let mut new_count: u32 = 0;
+        let mut body = String::new();
+        let mut last_emitted_origin: Option<char> = None;
+
+        for (idx, line) in hunk.lines.iter().enumerate() {
+            let origin_ch = line.origin.chars().next().unwrap_or(' ');
+            match origin_ch {
+                '=' | '<' | '>' => {
+                    // Emit no-newline marker only when its corresponding line was emitted.
+                    let should_emit = matches!(
+                        (origin_ch, reverse_from_new, last_emitted_origin),
+                        ('=', _, Some(' '))
+                            | ('<', false, Some('-' | ' '))
+                            | ('>', false, Some('+'))
+                            | ('<', true, Some('+'))
+                            | ('>', true, Some('-' | ' '))
+                    );
+                    if should_emit {
+                        body.push_str("\\ No newline at end of file\n");
+                    }
+                    last_emitted_origin = None;
+                }
+                ' ' => {
+                    body.push(' ');
+                    body.push_str(&line.content);
+                    if !line.content.ends_with('\n') {
+                        body.push('\n');
+                    }
+                    old_count += 1;
+                    new_count += 1;
+                    last_emitted_origin = Some(' ');
+                }
+                '-' => {
+                    let is_selected = selected_set.as_ref().is_none_or(|s| s.contains(&idx));
+                    if is_selected {
+                        has_selected_change = true;
+                    }
+                    if !reverse_from_new {
+                        if is_selected {
+                            body.push('-');
+                            body.push_str(&line.content);
+                            if !line.content.ends_with('\n') {
+                                body.push('\n');
+                            }
+                            old_count += 1;
+                            last_emitted_origin = Some('-');
+                        } else {
+                            body.push(' ');
+                            body.push_str(&line.content);
+                            if !line.content.ends_with('\n') {
+                                body.push('\n');
+                            }
+                            old_count += 1;
+                            new_count += 1;
+                            last_emitted_origin = Some(' ');
+                        }
+                    } else if is_selected {
+                        body.push('+');
+                        body.push_str(&line.content);
+                        if !line.content.ends_with('\n') {
+                            body.push('\n');
+                        }
+                        new_count += 1;
+                        last_emitted_origin = Some('+');
+                    } else {
+                        last_emitted_origin = None;
+                    }
+                }
+                '+' => {
+                    let is_selected = selected_set.as_ref().is_none_or(|s| s.contains(&idx));
+                    if is_selected {
+                        has_selected_change = true;
+                    }
+                    if !reverse_from_new {
+                        if is_selected {
+                            body.push('+');
+                            body.push_str(&line.content);
+                            if !line.content.ends_with('\n') {
+                                body.push('\n');
+                            }
+                            new_count += 1;
+                            last_emitted_origin = Some('+');
+                        } else {
+                            last_emitted_origin = None;
+                        }
+                    } else if is_selected {
+                        body.push('-');
+                        body.push_str(&line.content);
+                        if !line.content.ends_with('\n') {
+                            body.push('\n');
+                        }
+                        old_count += 1;
+                        last_emitted_origin = Some('-');
+                    } else {
+                        body.push(' ');
+                        body.push_str(&line.content);
+                        if !line.content.ends_with('\n') {
+                            body.push('\n');
+                        }
+                        old_count += 1;
+                        new_count += 1;
+                        last_emitted_origin = Some(' ');
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        if !has_selected_change {
+            return Err("No changed lines selected in hunk".to_string());
+        }
+
+        let start = if reverse_from_new {
+            hunk.new_start
+        } else {
+            hunk.old_start
+        };
+        let old_start = if old_count == 0 { 0 } else { start.max(1) };
+        let new_start = if new_count == 0 { 0 } else { start.max(1) };
+
+        let patch = format!(
+            "diff --git a/{file_path} b/{file_path}\n--- a/{file_path}\n+++ b/{file_path}\n@@ -{old_start},{old_count} +{new_start},{new_count} @@\n{body}"
+        );
+        Ok((patch, old_count, new_count))
+    }
+
+    /// Apply a hunk or selected lines with `git apply`.
+    /// `action` must be `"stage"`, `"unstage"`, or `"discard"`.
+    pub fn apply_hunk_patch(
+        repo_path: &Path,
+        file_path: &str,
+        hunk: &DiffHunk,
+        selected_line_indices: Option<&[usize]>,
+        action: &str,
+    ) -> GitExecResult {
+        let (cached, reverse_from_new) = match action {
+            "stage" => (true, false),
+            "unstage" => (true, true),
+            "discard" => (false, true),
+            _ => {
+                return GitExecResult {
+                    success: false,
+                    code: -1,
+                    stdout: String::new(),
+                    stderr: format!("Unsupported hunk action: {action}"),
+                };
+            }
+        };
+
+        let (patch, _old_count, new_count) =
+            match Self::build_hunk_patch(file_path, hunk, selected_line_indices, reverse_from_new) {
+                Ok(res) => res,
+                Err(e) => {
+                    return GitExecResult {
+                        success: false,
+                        code: -1,
+                        stdout: String::new(),
+                        stderr: e,
+                    };
+                }
+            };
+
+        // If unstaging all lines of a newly added file (not in HEAD), remove it cleanly from the index.
+        if action == "unstage" && hunk.old_start == 0 && hunk.old_lines == 0 && new_count == 0 {
+            return Self::unstage_file(repo_path, file_path);
+        }
+
+        let mut args = vec!["apply", "--whitespace=nowarn"];
+        if cached {
+            args.push("--cached");
+        }
+        Self::run_git_with_stdin(repo_path, &args, &patch, Duration::from_secs(10))
     }
 
     pub fn add_to_gitignore(repo_path: &Path, pattern: &str) -> GitExecResult {
@@ -863,5 +1122,101 @@ mod tests {
             .find_branch(&branch_name, git2::BranchType::Local)
             .expect("find_branch after");
         assert!(local_branch_after.upstream().is_err());
+    }
+
+    #[test]
+    fn test_apply_hunk_and_partial_line_stage_unstage_discard() {
+        use crate::git::GitReader;
+
+        let temp = tempdir().expect("tempdir");
+        let repo = git2::Repository::init(temp.path()).expect("init");
+        let mut config = repo.config().expect("config");
+        config.set_str("user.name", "Tester").expect("name");
+        config.set_str("user.email", "tester@example.com").expect("email");
+
+        let file_path = temp.path().join("demo.txt");
+        std::fs::write(&file_path, "line1\nline2\nline3\nline4\n").expect("write base");
+        assert!(GitCli::stage_file(temp.path(), "demo.txt").success);
+        assert!(GitCli::commit(temp.path(), "Base commit", false).success);
+
+        // Modify two lines in one hunk: replace line2 -> line2_a, add line2_b, keep line3, replace line4 -> line4_a
+        std::fs::write(&file_path, "line1\nline2_a\nline2_b\nline3\nline4_a\n")
+            .expect("write modified");
+
+        let wt_diff = GitReader::get_file_diff(temp.path(), "demo.txt", false, false)
+            .expect("wt diff");
+        assert_eq!(wt_diff.hunks.len(), 1);
+        let hunk = &wt_diff.hunks[0];
+
+        // Find indices for '-line2\n' and '+line2_a\n' only (partial stage)
+        let partial_indices: Vec<usize> = hunk
+            .lines
+            .iter()
+            .enumerate()
+            .filter(|(_, l)| {
+                (l.origin == "-" && l.content == "line2\n")
+                    || (l.origin == "+" && l.content == "line2_a\n")
+            })
+            .map(|(i, _)| i)
+            .collect();
+        assert_eq!(partial_indices.len(), 2);
+
+        let stage_res = GitCli::apply_hunk_patch(
+            temp.path(),
+            "demo.txt",
+            hunk,
+            Some(&partial_indices),
+            "stage",
+        );
+        assert!(stage_res.success, "partial stage failed: {}", stage_res.stderr);
+
+        // Remaining unstaged diff should contain +line2_b and -line4/+line4_a
+        let remaining_wt = GitReader::get_file_diff(temp.path(), "demo.txt", false, false)
+            .expect("remaining wt diff");
+        assert!(!remaining_wt.hunks.is_empty());
+
+        // Staged diff should contain -line2 and +line2_a
+        let staged_diff = GitReader::get_file_diff(temp.path(), "demo.txt", true, false)
+            .expect("staged diff");
+        assert_eq!(staged_diff.hunks.len(), 1);
+        let staged_hunk = &staged_diff.hunks[0];
+        assert!(staged_hunk.lines.iter().any(|l| l.origin == "+" && l.content == "line2_a\n"));
+        assert!(!staged_hunk.lines.iter().any(|l| l.origin == "+" && l.content == "line2_b\n"));
+
+        // Unstage the full staged hunk
+        let unstage_res = GitCli::apply_hunk_patch(
+            temp.path(),
+            "demo.txt",
+            staged_hunk,
+            None,
+            "unstage",
+        );
+        assert!(unstage_res.success, "unstage hunk failed: {}", unstage_res.stderr);
+
+        let staged_after = GitReader::get_file_diff(temp.path(), "demo.txt", true, false)
+            .expect("staged after");
+        assert!(staged_after.hunks.is_empty());
+
+        // Discard only '+line2_b\n' from working tree
+        let full_wt = GitReader::get_file_diff(temp.path(), "demo.txt", false, false)
+            .expect("full wt");
+        let full_hunk = &full_wt.hunks[0];
+        let discard_idx: Vec<usize> = full_hunk
+            .lines
+            .iter()
+            .enumerate()
+            .filter(|(_, l)| l.origin == "+" && l.content == "line2_b\n")
+            .map(|(i, _)| i)
+            .collect();
+        let discard_res = GitCli::apply_hunk_patch(
+            temp.path(),
+            "demo.txt",
+            full_hunk,
+            Some(&discard_idx),
+            "discard",
+        );
+        assert!(discard_res.success, "partial discard failed: {}", discard_res.stderr);
+        let final_content = std::fs::read_to_string(&file_path).expect("read final");
+        assert_eq!(final_content, "line1\nline2_a\nline3\nline4_a\n");
     }
 }

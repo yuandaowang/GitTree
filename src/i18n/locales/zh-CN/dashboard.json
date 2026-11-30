@@ -235,6 +235,49 @@
       "openCommitTooltip": "跳转到该仓库历史图谱查看提交详情"
     }
   },
+  "hygiene": {
+    "button": "健康体检",
+    "buttonTooltip": "检测局部邮箱身份覆盖、.git 体积膨胀与可清理分支",
+    "title": "工作区健康体检",
+    "subtitle": "全局 Git 身份: {{identity}}",
+    "identityNotSet": "全局 ~/.gitconfig 尚未配置身份",
+    "rescan": "重新扫描",
+    "scanning": "正在体检全工作区仓库...",
+    "filterIssues": "存在建议项 ({{count}})",
+    "filterAll": "全部仓库 ({{count}})",
+    "kpi": {
+      "scanned": "已扫描仓库",
+      "totalSize": ".git 总占用",
+      "identityMismatch": "局部身份覆盖",
+      "largeRepos": "大体积 .git (≥100MB)",
+      "staleBranches": "待清理分支仓库"
+    },
+    "emptyAllGood": "太棒了！全部已扫描仓库均处于健康状态。",
+    "badges": {
+      "identity": "局部身份覆盖",
+      "large": ".git 偏大 ({{size}})",
+      "merged": "{{count}} 个已合并分支",
+      "gone": "{{count}} 个上游已失效"
+    },
+    "localIdentityDetail": "局部配置: {{name}} <{{email}}>",
+    "mergedList": "已合入主干可清理: {{branches}}",
+    "goneList": "远程上游已消失: {{branches}}",
+    "actions": {
+      "unsetIdentity": "恢复全局身份",
+      "runGc": "执行 git gc",
+      "cleanMerged": "清理已合并 ({{count}})",
+      "openRepo": "打开"
+    },
+    "confirmCleanMerged": "确定删除“{{name}}”中 {{count}} 个已合并的本地分支吗？（{{branches}}）",
+    "toast": {
+      "scanFailed": "工作区体检失败: {{error}}",
+      "gcDone": "已完成 {{name}} 的 git gc 压缩清理",
+      "gcFailed": "执行 git gc 失败: {{error}}",
+      "identityReset": "已移除 {{name}} 的局部身份覆盖，将回退全局配置",
+      "identityFailed": "恢复全局身份失败: {{error}}",
+      "cleanedBranches": "已在 {{name}} 中清理 {{count}} 个已合并分支"
+    }
+  },
   "toast": {
     "loadFailed": "加载项目列表失败: {{error}}",
     "refreshed": "已刷新 {{count}} 个仓库",

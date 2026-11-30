@@ -235,6 +235,49 @@
       "openCommitTooltip": "Open commit in repository history"
     }
   },
+  "hygiene": {
+    "button": "Health Check",
+    "buttonTooltip": "Audit repository identity, .git size & stale branches",
+    "title": "Workspace Health Check",
+    "subtitle": "Global Git Identity: {{identity}}",
+    "identityNotSet": "Not configured in ~/.gitconfig",
+    "rescan": "Re-scan",
+    "scanning": "Scanning repositories...",
+    "filterIssues": "Attention Needed ({{count}})",
+    "filterAll": "All Repositories ({{count}})",
+    "kpi": {
+      "scanned": "Scanned Repos",
+      "totalSize": "Total .git Size",
+      "identityMismatch": "Identity Overrides",
+      "largeRepos": "Large .git (>=100MB)",
+      "staleBranches": "Branch Cleanup"
+    },
+    "emptyAllGood": "All scanned repositories look healthy!",
+    "badges": {
+      "identity": "Local Identity Override",
+      "large": "Large .git ({{size}})",
+      "merged": "{{count}} merged branch(es)",
+      "gone": "{{count}} gone upstream"
+    },
+    "localIdentityDetail": "Local config: {{name}} <{{email}}>",
+    "mergedList": "Merged into base: {{branches}}",
+    "goneList": "Remote upstream gone: {{branches}}",
+    "actions": {
+      "unsetIdentity": "Use Global Identity",
+      "runGc": "Run git gc",
+      "cleanMerged": "Delete Merged ({{count}})",
+      "openRepo": "Open"
+    },
+    "confirmCleanMerged": "Delete {{count}} merged local branch(es) in \"{{name}}\"? ({{branches}})",
+    "toast": {
+      "scanFailed": "Health check failed: {{error}}",
+      "gcDone": "Ran git gc on {{name}}",
+      "gcFailed": "git gc failed: {{error}}",
+      "identityReset": "Cleared local identity override on {{name}}",
+      "identityFailed": "Failed to reset local identity: {{error}}",
+      "cleanedBranches": "Deleted {{count}} merged branch(es) in {{name}}"
+    }
+  },
   "toast": {
     "loadFailed": "Failed to load projects: {{error}}",
     "refreshed": "Refreshed {{count}} repositories",

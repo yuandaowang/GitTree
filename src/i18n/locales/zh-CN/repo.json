@@ -155,7 +155,17 @@
     "largeNotice": "差异内容较大（共 {{lines}} 行），已截断显示以保持流畅。",
     "loadFull": "加载完整 Diff",
     "binaryNotice": "二进制文件变更不支持文本预览。",
-    "noChanges": "无内容变更。"
+    "noChanges": "无内容变更。",
+    "stageHunk": "暂存块",
+    "unstageHunk": "取消暂存块",
+    "discardHunk": "丢弃块",
+    "stageSelected": "暂存所选行 ({{count}})",
+    "unstageSelected": "取消暂存所选行 ({{count}})",
+    "discardSelected": "丢弃所选行 ({{count}})",
+    "clearLineSelection": "清空",
+    "lineSelectHint": "点击行号区域可选中单行（Shift+点击连选）",
+    "confirmDiscardHunk": "确定丢弃“{{path}}”中的此改动块吗？此操作无法撤销。",
+    "confirmDiscardLines": "确定丢弃“{{path}}”中选中的 {{count}} 行改动吗？此操作无法撤销。"
   },
   "graph": {
     "loading": "正在加载提交历史...",
@@ -366,6 +376,8 @@
     "discardFailed": "丢弃更改失败: {{error}}",
     "discardedBatch": "已丢弃 {{count}} 个文件中的更改",
     "batchDiscardFailed": "批量丢弃失败: {{error}}",
+    "hunkDiscarded": "已丢弃所选变更",
+    "hunkActionFailed": "局部补丁操作失败: {{error}}",
     "stoppedTracking": "已停止追踪“{{path}}”",
     "stopTrackingFailed": "停止追踪失败: {{error}}",
     "deletedDiskFile": "已从磁盘永久删除“{{path}}”",

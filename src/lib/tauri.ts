@@ -10,12 +10,14 @@ import type {
   GraphNode,
   FileChange,
   DiffFile,
+  DiffHunk,
   GitExecResult,
   GlobalGitIdentity,
   DiagnosticsInfo,
   WorkspaceImportResult,
   AppSettings,
   WorkspaceActivitySummary,
+  WorkspaceHygieneSummary,
 } from '../types';
 
 export const tauriApi = {
@@ -46,6 +48,11 @@ export const tauriApi = {
   refreshAllProjects: () => invoke<Project[]>('refresh_all_projects'),
   getWorkspaceActivity: (projectIds?: string[]) =>
     invoke<WorkspaceActivitySummary>('get_workspace_activity', { projectIds }),
+  scanWorkspaceHygiene: () =>
+    invoke<WorkspaceHygieneSummary>('scan_workspace_hygiene'),
+  gitRunGc: (repoPath: string) => invoke<GitExecResult>('git_run_gc', { repoPath }),
+  gitUnsetLocalIdentity: (repoPath: string) =>
+    invoke<GitExecResult>('git_unset_local_identity', { repoPath }),
   getBranches: (repoPath: string) => invoke<BranchInfo[]>('get_branches', { repoPath }),
   getRemotes: (repoPath: string) => invoke<RemoteInfo[]>('get_remotes', { repoPath }),
   getTags: (repoPath: string) => invoke<TagInfo[]>('get_tags', { repoPath }),
@@ -103,6 +110,20 @@ export const tauriApi = {
     invoke<GitExecResult>('git_unstage_file', { repoPath, filePath }),
   gitDiscardFile: (repoPath: string, filePath: string) =>
     invoke<GitExecResult>('git_discard_file', { repoPath, filePath }),
+  gitApplyHunk: (
+    repoPath: string,
+    filePath: string,
+    hunk: DiffHunk,
+    action: 'stage' | 'unstage' | 'discard',
+    selectedLineIndices?: number[]
+  ) =>
+    invoke<GitExecResult>('git_apply_hunk', {
+      repoPath,
+      filePath,
+      hunk,
+      selectedLineIndices: selectedLineIndices ?? null,
+      action,
+    }),
   gitStopTracking: (repoPath: string, filePath: string) =>
     invoke<GitExecResult>('git_stop_tracking', { repoPath, filePath }),
   gitResolveConflict: (repoPath: string, filePath: string, strategy: 'ours' | 'theirs') =>

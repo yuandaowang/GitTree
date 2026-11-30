@@ -12,14 +12,19 @@ import {
   GitBranch,
   Settings,
   Languages,
+  Command,
 } from 'lucide-react';
 
 interface TabBarProps {
   onAddProject: () => void;
   onOpenSettings: () => void;
+  onOpenCommandPalette: () => void;
 }
 
-export function TabBar({ onAddProject, onOpenSettings }: TabBarProps) {
+const IS_MAC = typeof navigator !== 'undefined' && navigator.userAgent.includes('Mac');
+const MOD = IS_MAC ? '⌘' : 'Ctrl+';
+
+export function TabBar({ onAddProject, onOpenSettings, onOpenCommandPalette }: TabBarProps) {
   const { t, i18n } = useTranslation(['dashboard', 'common']);
   const {
     tabs,
@@ -135,6 +140,17 @@ export function TabBar({ onAddProject, onOpenSettings }: TabBarProps) {
 
       {/* Right Quick Controls */}
       <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={onOpenCommandPalette}
+          className="px-2 py-1 rounded-md text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white bg-white/70 dark:bg-gray-900/70 border border-gray-200 dark:border-gray-700 hover:border-teal-400 transition-colors flex items-center gap-1 text-[11px] font-medium"
+          title={t('common:commandPalette.triggerTooltip', { mod: MOD })}
+        >
+          <Command className="w-3 h-3 text-teal-600 dark:text-teal-400" />
+          <span className="hidden sm:inline">{t('common:commandPalette.trigger')}</span>
+          <kbd className="text-[10px] font-mono text-gray-400">{MOD}K</kbd>
+        </button>
+
         <button
           type="button"
           onClick={toggleLanguage}

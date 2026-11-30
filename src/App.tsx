@@ -10,6 +10,8 @@ import { Dashboard } from './components/dashboard/Dashboard';
 import { RepoWorkspace } from './components/repo/RepoWorkspace';
 import { SettingsModal } from './components/settings/SettingsModal';
 import { ConfirmDialog } from './components/common/ConfirmDialog';
+import { CommandPalette } from './components/common/CommandPalette';
+import { WorkspaceHygieneModal } from './components/dashboard/WorkspaceHygieneModal';
 import toast, {
   Toaster,
   ToastBar,
@@ -61,6 +63,8 @@ export default function App() {
 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+  const [isHygieneOpen, setIsHygieneOpen] = useState(false);
   const startupScanDoneRef = useRef(false);
 
   // Initial load + settings
@@ -156,6 +160,13 @@ export default function App() {
       const isMac = navigator.userAgent.includes('Mac');
       const mod = isMac ? e.metaKey : e.ctrlKey;
 
+      // ⌘K / Ctrl+K: Command Palette
+      if (mod && e.key.toLowerCase() === 'k' && !e.isComposing) {
+        e.preventDefault();
+        setIsCommandPaletteOpen((prev) => !prev);
+        return;
+      }
+
       // ⌘R / Ctrl+R: Refresh All Repos
       if (mod && e.key === 'r') {
         e.preventDefault();
@@ -223,6 +234,18 @@ export default function App() {
 
       // Esc: Close modals or clear selection
       if (e.key === 'Escape' && !e.isComposing) {
+        if (isCommandPaletteOpen) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          setIsCommandPaletteOpen(false);
+          return;
+        }
+        if (isHygieneOpen) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          setIsHygieneOpen(false);
+          return;
+        }
         if (isSettingsOpen) {
           e.preventDefault();
           e.stopImmediatePropagation();
@@ -249,6 +272,8 @@ export default function App() {
     clearSelection,
     closeTab,
     isAddModalOpen,
+    isCommandPaletteOpen,
+    isHygieneOpen,
     isSettingsOpen,
     projects,
     refreshAllProjects,
@@ -328,6 +353,7 @@ export default function App() {
           setIsAddModalOpen(true);
         }}
         onOpenSettings={() => setIsSettingsOpen(true)}
+        onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
       />
 
       {/* Keep Dashboard mounted across tab switches to eliminate 40+ card / heatmap teardown */}
@@ -335,10 +361,26 @@ export default function App() {
         <Dashboard
           isAddModalOpen={isAddModalOpen}
           setIsAddModalOpen={setIsAddModalOpen}
+          onOpenHygiene={() => setIsHygieneOpen(true)}
         />
       </div>
 
       {!isHomeActive && activeProject && <RepoWorkspace project={activeProject} />}
+
+      {/* Global Command Palette (⌘K) */}
+      <CommandPalette
+        isOpen={isCommandPaletteOpen}
+        onClose={() => setIsCommandPaletteOpen(false)}
+        onAddProject={() => setIsAddModalOpen(true)}
+        onOpenSettings={() => setIsSettingsOpen(true)}
+        onOpenHygiene={() => setIsHygieneOpen(true)}
+      />
+
+      {/* Workspace Health Check Modal */}
+      <WorkspaceHygieneModal
+        isOpen={isHygieneOpen}
+        onClose={() => setIsHygieneOpen(false)}
+      />
 
       {/* Global Settings Modal */}
       <SettingsModal isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} />

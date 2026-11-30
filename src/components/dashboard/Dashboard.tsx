@@ -22,9 +22,14 @@ import type { Project } from '../../types';
 interface DashboardProps {
   isAddModalOpen: boolean;
   setIsAddModalOpen: (open: boolean) => void;
+  onOpenHygiene: () => void;
 }
 
-export function Dashboard({ isAddModalOpen, setIsAddModalOpen }: DashboardProps) {
+export function Dashboard({
+  isAddModalOpen,
+  setIsAddModalOpen,
+  onOpenHygiene,
+}: DashboardProps) {
   const { t } = useTranslation(['dashboard', 'common']);
   const {
     projects,
@@ -210,7 +215,11 @@ export function Dashboard({ isAddModalOpen, setIsAddModalOpen }: DashboardProps)
       data-dashboard-scroll="true"
       className="flex-1 flex flex-col min-h-0 bg-gray-50 dark:bg-gray-950 overflow-y-auto"
     >
-      <FilterToolbar filteredCount={filtered.length} totalCount={projects.length} />
+      <FilterToolbar
+        filteredCount={filtered.length}
+        totalCount={projects.length}
+        onOpenHygiene={onOpenHygiene}
+      />
 
       <main className="flex-1 p-4 pb-24">
         {loading && projects.length === 0 ? (

@@ -1,6 +1,7 @@
 use crate::models::{
     BranchInfo, CommitFileChange, CommitInfo, DiffFile, DiffHunk, DiffLine, FileChange,
-    FileStatusKind, GitStatus, Project, ProjectCommitEvent, RemoteInfo, StashInfo, TagInfo,
+    FileStatusKind, GitStatus, Project, ProjectCommitEvent, RemoteInfo, RepoHygieneReport,
+    StashInfo, TagInfo,
 };
 use chrono::{Datelike, Timelike};
 use git2::{BranchType, Delta, Diff, DiffOptions, Oid, Repository, Sort, StatusOptions};
@@ -744,6 +745,122 @@ impl GitReader {
 
         stats
     }
+
+    /// Inspect repository hygiene: local identity override, `.git` directory size,
+    /// merged stale local branches, and branches whose upstream remote is gone.
+    pub fn inspect_repo_hygiene(
+        project: &Project,
+        global_name: &str,
+        global_email: &str,
+    ) -> RepoHygieneReport {
+        const LARGE_GIT_DIR_BYTES: u64 = 100 * 1024 * 1024;
+        const PROTECTED_BRANCHES: &[&str] = &["main", "master", "develop", "dev"];
+
+        let mut report = RepoHygieneReport {
+            project_id: project.id.clone(),
+            project_name: project.name.clone(),
+            local_path: project.local_path.clone(),
+            local_user_name: None,
+            local_user_email: None,
+            identity_mismatch: false,
+            git_dir_size_bytes: 0,
+            large_git_dir: false,
+            merged_stale_branches: Vec::new(),
+            gone_upstream_branches: Vec::new(),
+            error: None,
+        };
+
+        let repo = match Repository::open(Path::new(&project.local_path)) {
+            Ok(r) => r,
+            Err(e) => {
+                report.error = Some(e.to_string());
+                return report;
+            }
+        };
+
+        // Read strictly local `.git/config` overrides so inherited global identity is not flagged.
+        if let Ok(cfg) = repo.config() {
+            if let Ok(local_cfg) = cfg.open_level(git2::ConfigLevel::Local) {
+                report.local_user_name = local_cfg
+                    .get_string("user.name")
+                    .ok()
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty());
+                report.local_user_email = local_cfg
+                    .get_string("user.email")
+                    .ok()
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty());
+            }
+        }
+
+        let name_differs = report
+            .local_user_name
+            .as_deref()
+            .is_some_and(|local| !global_name.is_empty() && local != global_name);
+        let email_differs = report
+            .local_user_email
+            .as_deref()
+            .is_some_and(|local| !global_email.is_empty() && local != global_email);
+        report.identity_mismatch = name_differs || email_differs;
+
+        let mut git_dir_bytes: u64 = 0;
+        for entry in walkdir::WalkDir::new(repo.path())
+            .into_iter()
+            .filter_map(|e| e.ok())
+        {
+            if entry.file_type().is_file() {
+                git_dir_bytes = git_dir_bytes.saturating_add(
+                    entry.metadata().map(|m| m.len()).unwrap_or(0),
+                );
+            }
+        }
+        report.git_dir_size_bytes = git_dir_bytes;
+        report.large_git_dir = git_dir_bytes >= LARGE_GIT_DIR_BYTES;
+
+        // Determine reference tip (prefer main/master/develop, fallback to HEAD)
+        let base_oid = ["main", "master", "develop"]
+            .iter()
+            .find_map(|name| {
+                repo.find_branch(name, BranchType::Local)
+                    .ok()
+                    .and_then(|b| b.get().target())
+            })
+            .or_else(|| repo.head().ok().and_then(|h| h.target()));
+
+        let repo_cfg = repo.config().ok();
+        if let Ok(branches) = repo.branches(Some(BranchType::Local)) {
+            for item in branches.flatten() {
+                let (branch, _) = item;
+                let is_head = branch.is_head();
+                let Ok(Some(name)) = branch.name() else {
+                    continue;
+                };
+                let branch_name = name.to_string();
+
+                if let Some(ref cfg) = repo_cfg {
+                    let remote_key = format!("branch.{branch_name}.remote");
+                    if cfg.get_string(&remote_key).is_ok() && branch.upstream().is_err() {
+                        report.gone_upstream_branches.push(branch_name.clone());
+                    }
+                }
+
+                if is_head || PROTECTED_BRANCHES.contains(&branch_name.as_str()) {
+                    continue;
+                }
+
+                if let (Some(base), Some(tip)) = (base_oid, branch.get().target()) {
+                    if tip == base || repo.graph_descendant_of(base, tip).unwrap_or(false) {
+                        report.merged_stale_branches.push(branch_name);
+                    }
+                }
+            }
+        }
+
+        report.merged_stale_branches.sort();
+        report.gone_upstream_branches.sort();
+        report
+    }
 }
 
 #[derive(Default)]
@@ -831,5 +948,59 @@ mod tests {
         let names: Vec<&str> = remotes.iter().map(|r| r.name.as_str()).collect();
         assert_eq!(names, vec!["origin", "backup", "upstream"]);
         assert_eq!(remotes[0].url, "https://example.com/origin.git");
+    }
+
+    #[test]
+    fn test_inspect_repo_hygiene_detects_local_identity_and_merged_branch() {
+        let temp = tempdir().expect("tempdir");
+        let repo = git2::Repository::init(temp.path()).expect("init");
+        {
+            let mut config = repo.config().expect("config");
+            config.set_str("user.name", "Local Override").expect("name");
+            config.set_str("user.email", "local@work.test").expect("email");
+        }
+
+        std::fs::write(temp.path().join("init.txt"), b"init\n").expect("write");
+        let mut index = repo.index().expect("index");
+        index.add_path(Path::new("init.txt")).expect("add");
+        index.write().expect("write idx");
+        let tree_id = index.write_tree().expect("tree");
+        let tree = repo.find_tree(tree_id).expect("find tree");
+        let sig = git2::Signature::now("Local Override", "local@work.test").expect("sig");
+        let base_oid = repo
+            .commit(Some("HEAD"), &sig, &sig, "Initial", &tree, &[])
+            .expect("commit");
+        let base_commit = repo.find_commit(base_oid).expect("find commit");
+
+        // Create a feature branch pointing to same commit (already merged into current HEAD)
+        repo.branch("feature/done", &base_commit, false)
+            .expect("create feature branch");
+
+        let project = Project {
+            id: "demo-id".to_string(),
+            name: "demo".to_string(),
+            local_path: temp.path().to_string_lossy().to_string(),
+            remote_url: None,
+            remote_host: crate::models::RemoteHost::Local,
+            project_status: crate::models::ProjectStatus::Ready,
+            git_status: None,
+            created_at: String::new(),
+            last_synced: None,
+            last_activity: None,
+            favorite: false,
+            archived: false,
+            labels: Vec::new(),
+            description: None,
+        };
+        let report = GitReader::inspect_repo_hygiene(&project, "Global User", "global@home.test");
+
+        assert!(report.error.is_none());
+        assert_eq!(report.local_user_name.as_deref(), Some("Local Override"));
+        assert_eq!(report.local_user_email.as_deref(), Some("local@work.test"));
+        assert!(report.identity_mismatch);
+        assert!(report.git_dir_size_bytes > 0);
+        assert!(report
+            .merged_stale_branches
+            .contains(&"feature/done".to_string()));
     }
 }

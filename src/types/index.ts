@@ -252,3 +252,28 @@ export interface WorkspaceActivitySummary {
   topAuthors: AuthorActivityStat[];
   recentCommits: ProjectCommitEvent[];
 }
+
+export interface RepoHygieneReport {
+  projectId: string;
+  projectName: string;
+  localPath: string;
+  localUserName: string | null;
+  localUserEmail: string | null;
+  identityMismatch: boolean;
+  gitDirSizeBytes: number;
+  largeGitDir: boolean;
+  mergedStaleBranches: string[];
+  goneUpstreamBranches: string[];
+  error: string | null;
+}
+
+export interface WorkspaceHygieneSummary {
+  globalName: string;
+  globalEmail: string;
+  scannedRepos: number;
+  totalGitDirBytes: number;
+  identityMismatchCount: number;
+  largeRepoCount: number;
+  staleBranchRepoCount: number;
+  reports: RepoHygieneReport[];
+}

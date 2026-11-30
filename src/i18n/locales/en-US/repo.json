@@ -155,7 +155,17 @@
     "largeNotice": "Large diff truncated ({{lines}} lines) to keep UI responsive.",
     "loadFull": "Load Full Diff",
     "binaryNotice": "Binary file changes cannot be displayed as text.",
-    "noChanges": "No content changes."
+    "noChanges": "No content changes.",
+    "stageHunk": "Stage Hunk",
+    "unstageHunk": "Unstage Hunk",
+    "discardHunk": "Discard Hunk",
+    "stageSelected": "Stage Lines ({{count}})",
+    "unstageSelected": "Unstage Lines ({{count}})",
+    "discardSelected": "Discard Lines ({{count}})",
+    "clearLineSelection": "Clear",
+    "lineSelectHint": "Click line numbers to select lines (Shift+Click for range)",
+    "confirmDiscardHunk": "Discard this hunk in \"{{path}}\"? This cannot be undone.",
+    "confirmDiscardLines": "Discard {{count}} selected line(s) in \"{{path}}\"? This cannot be undone."
   },
   "graph": {
     "loading": "Loading commit history...",
@@ -366,6 +376,8 @@
     "discardFailed": "Discard failed: {{error}}",
     "discardedBatch": "Discarded changes in {{count}} files",
     "batchDiscardFailed": "Batch discard failed: {{error}}",
+    "hunkDiscarded": "Discarded selected changes",
+    "hunkActionFailed": "Patch operation failed: {{error}}",
     "stoppedTracking": "Stopped tracking \"{{path}}\"",
     "stopTrackingFailed": "Stop tracking failed: {{error}}",
     "deletedDiskFile": "Deleted \"{{path}}\" from disk",

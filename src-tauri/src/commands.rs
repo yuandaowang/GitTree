@@ -2,8 +2,9 @@ use crate::git::{graph::GraphNode, GitCli, GitGraph, GitPool, GitReader};
 use crate::importer::SourceTreeImporter;
 use crate::models::{
     normalize_labels, AppSettings, BranchInfo, CommitFileChange, CommitInfo, DiagnosticsInfo,
-    DiffFile, FileChange, GitExecResult, GlobalGitIdentity, Project, ProjectStatus, RemoteHost,
-    RemoteInfo, StashInfo, TagInfo, WorkspaceActivitySummary, WorkspaceImportResult,
+    DiffFile, DiffHunk, FileChange, GitExecResult, GlobalGitIdentity, Project, ProjectStatus,
+    RemoteHost, RemoteInfo, StashInfo, TagInfo, WorkspaceActivitySummary, WorkspaceHygieneSummary,
+    WorkspaceImportResult,
 };
 use crate::scanner::RepositoryScanner;
 use crate::store::ProjectStore;
@@ -313,6 +314,30 @@ pub async fn get_workspace_activity(
 }
 
 #[tauri::command]
+pub async fn scan_workspace_hygiene(
+    state: State<'_, AppState>,
+) -> Result<WorkspaceHygieneSummary, String> {
+    let projects = state.store.load_projects();
+    Ok(state.git_pool.scan_workspace_hygiene(projects).await)
+}
+
+#[tauri::command]
+pub async fn git_run_gc(repo_path: String) -> Result<GitExecResult, String> {
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || GitCli::run_gc(&path))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn git_unset_local_identity(repo_path: String) -> Result<GitExecResult, String> {
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || GitCli::unset_local_identity(&path))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub async fn get_branches(repo_path: String) -> Result<Vec<BranchInfo>, String> {
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || GitReader::get_branches(&path))
@@ -517,6 +542,28 @@ pub async fn git_discard_file(
     tokio::task::spawn_blocking(move || GitCli::discard_file(&path, &file_path))
         .await
         .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn git_apply_hunk(
+    repo_path: String,
+    file_path: String,
+    hunk: DiffHunk,
+    selected_line_indices: Option<Vec<usize>>,
+    action: String,
+) -> Result<GitExecResult, String> {
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || {
+        GitCli::apply_hunk_patch(
+            &path,
+            &file_path,
+            &hunk,
+            selected_line_indices.as_deref(),
+            &action,
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]

@@ -17,6 +17,7 @@ import {
   ArrowUpDown,
   FolderGit2,
   Activity,
+  ShieldCheck,
 } from 'lucide-react';
 
 const IS_MAC = navigator.userAgent.includes('Mac');
@@ -25,9 +26,10 @@ const MOD = IS_MAC ? '⌘' : 'Ctrl+';
 interface FilterToolbarProps {
   filteredCount: number;
   totalCount: number;
+  onOpenHygiene?: () => void;
 }
 
-export function FilterToolbar({ filteredCount, totalCount }: FilterToolbarProps) {
+export function FilterToolbar({ filteredCount, totalCount, onOpenHygiene }: FilterToolbarProps) {
   const { t } = useTranslation('dashboard');
   const {
     projects,
@@ -138,6 +140,18 @@ export function FilterToolbar({ filteredCount, totalCount }: FilterToolbarProps)
             {t('views.countSummary', { filtered: filteredCount, total: totalCount })}
           </span>
         </div>
+
+        {onOpenHygiene && (
+          <button
+            type="button"
+            onClick={onOpenHygiene}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-gray-100 dark:bg-gray-800 hover:bg-teal-50 dark:hover:bg-teal-950/50 border border-gray-200 dark:border-gray-700 hover:border-teal-300 dark:hover:border-teal-700 text-gray-700 dark:text-gray-300 hover:text-teal-700 dark:hover:text-teal-300 transition-colors"
+            title={t('hygiene.buttonTooltip')}
+          >
+            <ShieldCheck className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+            <span>{t('hygiene.button')}</span>
+          </button>
+        )}
       </div>
 
       {/* Filters Row */}

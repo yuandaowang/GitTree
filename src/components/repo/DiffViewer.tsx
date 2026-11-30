@@ -3,8 +3,18 @@ import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useRepoStore } from '../../stores/useRepoStore';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
-import type { DiffFile, DiffLine } from '../../types';
-import { FileDiff, Split, AlignLeft, RefreshCw, AlertTriangle } from 'lucide-react';
+import { confirmDialog } from '../../stores/useConfirmStore';
+import type { DiffFile, DiffHunk, DiffLine } from '../../types';
+import {
+  FileDiff,
+  Split,
+  AlignLeft,
+  RefreshCw,
+  AlertTriangle,
+  Plus,
+  Minus,
+  RotateCcw,
+} from 'lucide-react';
 
 interface DiffViewerProps {
   diffOverride?: DiffFile | null;
@@ -14,9 +24,14 @@ interface DiffViewerProps {
   onLoadFull?: () => void;
 }
 
+interface SplitCell {
+  line: DiffLine;
+  lineIndex: number;
+}
+
 interface SplitRow {
-  left: DiffLine | null;
-  right: DiffLine | null;
+  left: SplitCell | null;
+  right: SplitCell | null;
 }
 
 function buildSplitRows(lines: DiffLine[]): SplitRow[] {
@@ -26,14 +41,14 @@ function buildSplitRows(lines: DiffLine[]): SplitRow[] {
   while (i < lines.length) {
     const line = lines[i];
     if (line.origin === '-') {
-      const removed: DiffLine[] = [];
-      const added: DiffLine[] = [];
+      const removed: SplitCell[] = [];
+      const added: SplitCell[] = [];
       while (i < lines.length && lines[i].origin === '-') {
-        removed.push(lines[i]);
+        removed.push({ line: lines[i], lineIndex: i });
         i += 1;
       }
       while (i < lines.length && lines[i].origin === '+') {
-        added.push(lines[i]);
+        added.push({ line: lines[i], lineIndex: i });
         i += 1;
       }
       const pairCount = Math.max(removed.length, added.length);
@@ -44,10 +59,11 @@ function buildSplitRows(lines: DiffLine[]): SplitRow[] {
         });
       }
     } else if (line.origin === '+') {
-      rows.push({ left: null, right: line });
+      rows.push({ left: null, right: { line, lineIndex: i } });
       i += 1;
     } else {
-      rows.push({ left: line, right: line });
+      const cell: SplitCell = { line, lineIndex: i };
+      rows.push({ left: cell, right: cell });
       i += 1;
     }
   }
@@ -62,24 +78,35 @@ export function DiffViewer({
   onLoadFull,
 }: DiffViewerProps = {}) {
   const { t } = useTranslation('repo');
-  const { activeDiff, selectedFilePath, selectedFileStaged, loadingDiff, selectFile } =
-    useRepoStore(
-      useShallow((s) => ({
-        activeDiff: s.activeDiff,
-        selectedFilePath: s.selectedFilePath,
-        selectedFileStaged: s.selectedFileStaged,
-        loadingDiff: s.loadingDiff,
-        selectFile: s.selectFile,
-      }))
-    );
-  const { defaultDiffMode, diffFontSize, maxDiffLines } = useWorkspaceStore(
+  const {
+    activeDiff,
+    files,
+    selectedFilePath,
+    selectedFileStaged,
+    loadingDiff,
+    selectFile,
+    applyHunkAction,
+  } = useRepoStore(
+    useShallow((s) => ({
+      activeDiff: s.activeDiff,
+      files: s.files,
+      selectedFilePath: s.selectedFilePath,
+      selectedFileStaged: s.selectedFileStaged,
+      loadingDiff: s.loadingDiff,
+      selectFile: s.selectFile,
+      applyHunkAction: s.applyHunkAction,
+    }))
+  );
+  const { defaultDiffMode, diffFontSize, maxDiffLines, confirmBeforeDiscard } = useWorkspaceStore(
     useShallow((s) => ({
       defaultDiffMode: s.settings.defaultDiffMode,
       diffFontSize: s.settings.diffFontSize,
       maxDiffLines: s.settings.maxDiffLines,
+      confirmBeforeDiscard: s.settings.confirmBeforeDiscard,
     }))
   );
   const [diffMode, setDiffMode] = useState<'unified' | 'split'>(defaultDiffMode);
+  const [busyHunkIdx, setBusyHunkIdx] = useState<number | null>(null);
 
   useEffect(() => {
     setDiffMode(defaultDiffMode);
@@ -88,6 +115,50 @@ export function DiffViewer({
   const effectiveDiff = diffOverride !== undefined ? diffOverride : activeDiff;
   const effectivePath = filePathOverride !== undefined ? filePathOverride : selectedFilePath;
   const effectiveLoading = loadingOverride !== undefined ? loadingOverride : loadingDiff;
+
+  const activeFileStatus = useMemo(() => {
+    if (diffOverride !== undefined || !selectedFilePath) return null;
+    return (
+      files.find((f) => f.path === selectedFilePath && f.isStaged === selectedFileStaged)?.status ??
+      null
+    );
+  }, [diffOverride, files, selectedFilePath, selectedFileStaged]);
+
+  const canPatchHunks =
+    diffOverride === undefined &&
+    Boolean(effectivePath) &&
+    Boolean(effectiveDiff) &&
+    !effectiveDiff?.isBinary &&
+    !effectiveDiff?.isTruncated &&
+    activeFileStatus !== 'untracked' &&
+    activeFileStatus !== 'conflicted';
+
+  const handleHunkPatch = async (
+    hIdx: number,
+    hunk: DiffHunk,
+    action: 'stage' | 'unstage' | 'discard',
+    selectedLineIndices?: number[]
+  ) => {
+    if (!effectivePath || busyHunkIdx !== null) return;
+
+    if (action === 'discard' && confirmBeforeDiscard) {
+      const ok = await confirmDialog({
+        title: selectedLineIndices?.length ? t('diff.discardSelected', { count: selectedLineIndices.length }) : t('diff.discardHunk'),
+        message: selectedLineIndices?.length
+          ? t('diff.confirmDiscardLines', { count: selectedLineIndices.length, path: effectivePath })
+          : t('diff.confirmDiscardHunk', { path: effectivePath }),
+        danger: true,
+      });
+      if (!ok) return;
+    }
+
+    setBusyHunkIdx(hIdx);
+    try {
+      await applyHunkAction(effectivePath, hunk, action, selectedLineIndices);
+    } finally {
+      setBusyHunkIdx(null);
+    }
+  };
 
   const handleLoadFull = () => {
     if (onLoadFull) {
@@ -197,10 +268,17 @@ export function DiffViewer({
           <div className="space-y-4">
             {hunks.map((hunk, hIdx) => (
               <HunkBlock
-                key={hIdx}
+                key={`${effectivePath}-${selectedFileStaged}-${hIdx}-${hunk.header}`}
                 hunk={hunk}
                 diffMode={diffMode}
                 diffFontSize={diffFontSize}
+                interactive={canPatchHunks}
+                isStaged={selectedFileStaged}
+                isBusy={busyHunkIdx === hIdx}
+                disabled={busyHunkIdx !== null}
+                onPatch={(action, selectedLineIndices) =>
+                  void handleHunkPatch(hIdx, hunk, action, selectedLineIndices)
+                }
               />
             ))}
           </div>
@@ -214,20 +292,163 @@ function HunkBlock({
   hunk,
   diffMode,
   diffFontSize,
+  interactive,
+  isStaged,
+  isBusy,
+  disabled,
+  onPatch,
 }: {
   hunk: DiffFile['hunks'][number];
   diffMode: 'unified' | 'split';
   diffFontSize: number;
+  interactive: boolean;
+  isStaged: boolean;
+  isBusy: boolean;
+  disabled: boolean;
+  onPatch: (action: 'stage' | 'unstage' | 'discard', selectedLineIndices?: number[]) => void;
 }) {
+  const { t } = useTranslation('repo');
+  const [selectedIndices, setSelectedIndices] = useState<Set<number>>(new Set());
+  const [lastClickedIdx, setLastClickedIdx] = useState<number | null>(null);
+
+  useEffect(() => {
+    setSelectedIndices(new Set());
+    setLastClickedIdx(null);
+  }, [hunk]);
+
   const splitRows = useMemo(
     () => (diffMode === 'split' ? buildSplitRows(hunk.lines) : []),
     [diffMode, hunk.lines]
   );
 
+  const toggleLineSelection = (lineIndex: number, shiftKey: boolean) => {
+    if (!interactive || disabled) return;
+    const line = hunk.lines[lineIndex];
+    if (!line || (line.origin !== '+' && line.origin !== '-')) return;
+
+    setSelectedIndices((prev) => {
+      const next = new Set(prev);
+      if (shiftKey && lastClickedIdx !== null) {
+        const start = Math.min(lastClickedIdx, lineIndex);
+        const end = Math.max(lastClickedIdx, lineIndex);
+        for (let idx = start; idx <= end; idx++) {
+          const item = hunk.lines[idx];
+          if (item && (item.origin === '+' || item.origin === '-')) {
+            next.add(idx);
+          }
+        }
+      } else if (next.has(lineIndex)) {
+        next.delete(lineIndex);
+      } else {
+        next.add(lineIndex);
+      }
+      return next;
+    });
+    setLastClickedIdx(lineIndex);
+  };
+
+  const selectedArray = useMemo(
+    () => Array.from(selectedIndices).sort((a, b) => a - b),
+    [selectedIndices]
+  );
+
   return (
     <div className="border border-gray-200 dark:border-gray-800 rounded-lg overflow-hidden">
-      <div className="bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 px-3 py-1 text-[11px] font-mono border-b border-gray-200 dark:border-gray-800">
-        {hunk.header.trim()}
+      <div className="bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 px-3 py-1 text-[11px] font-mono border-b border-gray-200 dark:border-gray-800 flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="truncate">{hunk.header.trim()}</span>
+          {interactive && (
+            <span className="hidden lg:inline font-sans text-[10px] text-blue-600/70 dark:text-blue-300/60">
+              {t('diff.lineSelectHint')}
+            </span>
+          )}
+        </div>
+
+        {interactive && (
+          <div className="flex items-center gap-1 font-sans shrink-0">
+            {selectedArray.length > 0 && (
+              <>
+                {isStaged ? (
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => onPatch('unstage', selectedArray)}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-600 hover:bg-amber-700 text-white text-[10px] font-semibold disabled:opacity-50 transition-colors"
+                  >
+                    <Minus className="w-3 h-3" />
+                    <span>{t('diff.unstageSelected', { count: selectedArray.length })}</span>
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => onPatch('stage', selectedArray)}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-teal-600 hover:bg-teal-700 text-white text-[10px] font-semibold disabled:opacity-50 transition-colors"
+                    >
+                      <Plus className="w-3 h-3" />
+                      <span>{t('diff.stageSelected', { count: selectedArray.length })}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => onPatch('discard', selectedArray)}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-semibold disabled:opacity-50 transition-colors"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>{t('diff.discardSelected', { count: selectedArray.length })}</span>
+                    </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => {
+                    setSelectedIndices(new Set());
+                    setLastClickedIdx(null);
+                  }}
+                  className="px-1.5 py-0.5 rounded border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50 text-[10px] font-medium disabled:opacity-50"
+                >
+                  {t('diff.clearLineSelection')}
+                </button>
+                <span className="mx-0.5 h-3 w-px bg-blue-200 dark:bg-blue-800" />
+              </>
+            )}
+
+            {isStaged ? (
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => onPatch('unstage')}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 text-[10px] font-semibold disabled:opacity-50 transition-colors"
+              >
+                <Minus className="w-3 h-3 text-amber-600" />
+                <span>{isBusy ? '...' : t('diff.unstageHunk')}</span>
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => onPatch('stage')}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white dark:bg-gray-900 border border-teal-300 dark:border-teal-700 text-teal-700 dark:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/60 text-[10px] font-semibold disabled:opacity-50 transition-colors"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>{isBusy ? '...' : t('diff.stageHunk')}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => onPatch('discard')}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white dark:bg-gray-900 border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/60 text-[10px] font-semibold disabled:opacity-50 transition-colors"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>{t('diff.discardHunk')}</span>
+                </button>
+              </>
+            )}
+          </div>
+        )}
       </div>
 
       {diffMode === 'unified' ? (
@@ -238,7 +459,11 @@ function HunkBlock({
           {hunk.lines.map((line, lIdx) => {
             const isAdded = line.origin === '+';
             const isDeleted = line.origin === '-';
-            const bg = isAdded
+            const isChangeable = isAdded || isDeleted;
+            const isSelected = selectedIndices.has(lIdx);
+            const bg = isSelected
+              ? 'bg-teal-100/90 dark:bg-teal-900/60 text-gray-900 dark:text-teal-50 ring-1 ring-inset ring-teal-500/40'
+              : isAdded
               ? 'bg-emerald-50/80 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200'
               : isDeleted
               ? 'bg-rose-50/80 dark:bg-rose-950/40 text-rose-900 dark:text-rose-200'
@@ -246,14 +471,28 @@ function HunkBlock({
 
             return (
               <div key={lIdx} className={`flex items-start ${bg} hover:brightness-95`}>
-                <span className="w-10 text-right pr-2 text-gray-400 select-none shrink-0 font-mono text-[10px]">
-                  {line.oldLineno ?? ''}
-                </span>
-                <span className="w-10 text-right pr-2 text-gray-400 select-none shrink-0 font-mono text-[10px] border-r border-gray-200 dark:border-gray-800">
-                  {line.newLineno ?? ''}
-                </span>
-                <span className="w-4 text-center select-none shrink-0 font-bold">{line.origin}</span>
-                <pre className="flex-1 overflow-x-auto whitespace-pre font-mono pr-2">
+                <button
+                  type="button"
+                  disabled={!interactive || !isChangeable}
+                  onClick={(e) => toggleLineSelection(lIdx, e.shiftKey)}
+                  className={`flex items-center shrink-0 select-none ${
+                    interactive && isChangeable
+                      ? 'cursor-pointer hover:bg-teal-500/15'
+                      : 'cursor-default'
+                  }`}
+                  tabIndex={interactive && isChangeable ? 0 : -1}
+                >
+                  <span className="w-10 text-right pr-2 text-gray-400 font-mono text-[10px]">
+                    {line.oldLineno ?? ''}
+                  </span>
+                  <span className="w-10 text-right pr-2 text-gray-400 font-mono text-[10px] border-r border-gray-200 dark:border-gray-800">
+                    {line.newLineno ?? ''}
+                  </span>
+                  <span className="w-4 text-center font-bold">
+                    {isSelected ? '✓' : line.origin}
+                  </span>
+                </button>
+                <pre className="flex-1 overflow-x-auto whitespace-pre font-mono pr-2 select-text">
                   {line.content}
                 </pre>
               </div>
@@ -265,43 +504,83 @@ function HunkBlock({
           className="divide-y divide-gray-100 dark:divide-gray-800/40"
           style={{ fontSize: `${diffFontSize}px` }}
         >
-          {splitRows.map((row, rIdx) => (
-            <div key={rIdx} className="grid grid-cols-2 divide-x divide-gray-200 dark:divide-gray-800">
-              <div
-                className={`flex items-start min-w-0 ${
-                  row.left?.origin === '-'
-                    ? 'bg-rose-50/80 dark:bg-rose-950/40 text-rose-900 dark:text-rose-200'
-                    : row.left
-                    ? 'text-gray-800 dark:text-gray-300'
-                    : 'bg-gray-50/60 dark:bg-gray-900/60'
-                }`}
-              >
-                <span className="w-9 text-right pr-2 text-gray-400 select-none shrink-0 font-mono text-[10px] border-r border-gray-200 dark:border-gray-800">
-                  {row.left?.oldLineno ?? ''}
-                </span>
-                <pre className="flex-1 overflow-x-auto whitespace-pre font-mono px-2">
-                  {row.left?.content ?? ''}
-                </pre>
-              </div>
+          {splitRows.map((row, rIdx) => {
+            const leftChangeable = row.left?.line.origin === '-';
+            const leftSelected =
+              row.left !== null && leftChangeable && selectedIndices.has(row.left.lineIndex);
+            const rightChangeable = row.right?.line.origin === '+';
+            const rightSelected =
+              row.right !== null && rightChangeable && selectedIndices.has(row.right.lineIndex);
 
+            return (
               <div
-                className={`flex items-start min-w-0 ${
-                  row.right?.origin === '+'
-                    ? 'bg-emerald-50/80 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200'
-                    : row.right
-                    ? 'text-gray-800 dark:text-gray-300'
-                    : 'bg-gray-50/60 dark:bg-gray-900/60'
-                }`}
+                key={rIdx}
+                className="grid grid-cols-2 divide-x divide-gray-200 dark:divide-gray-800"
               >
-                <span className="w-9 text-right pr-2 text-gray-400 select-none shrink-0 font-mono text-[10px] border-r border-gray-200 dark:border-gray-800">
-                  {row.right?.newLineno ?? ''}
-                </span>
-                <pre className="flex-1 overflow-x-auto whitespace-pre font-mono px-2">
-                  {row.right?.content ?? ''}
-                </pre>
+                <div
+                  className={`flex items-start min-w-0 ${
+                    leftSelected
+                      ? 'bg-teal-100/90 dark:bg-teal-900/60 text-gray-900 dark:text-teal-50 ring-1 ring-inset ring-teal-500/40'
+                      : leftChangeable
+                      ? 'bg-rose-50/80 dark:bg-rose-950/40 text-rose-900 dark:text-rose-200'
+                      : row.left
+                      ? 'text-gray-800 dark:text-gray-300'
+                      : 'bg-gray-50/60 dark:bg-gray-900/60'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    disabled={!interactive || !leftChangeable}
+                    onClick={(e) =>
+                      row.left && toggleLineSelection(row.left.lineIndex, e.shiftKey)
+                    }
+                    className={`w-9 text-right pr-2 text-gray-400 select-none shrink-0 font-mono text-[10px] border-r border-gray-200 dark:border-gray-800 ${
+                      interactive && leftChangeable
+                        ? 'cursor-pointer hover:bg-teal-500/15'
+                        : 'cursor-default'
+                    }`}
+                    tabIndex={interactive && leftChangeable ? 0 : -1}
+                  >
+                    {leftSelected ? '✓' : row.left?.line.oldLineno ?? ''}
+                  </button>
+                  <pre className="flex-1 overflow-x-auto whitespace-pre font-mono px-2 select-text">
+                    {row.left?.line.content ?? ''}
+                  </pre>
+                </div>
+
+                <div
+                  className={`flex items-start min-w-0 ${
+                    rightSelected
+                      ? 'bg-teal-100/90 dark:bg-teal-900/60 text-gray-900 dark:text-teal-50 ring-1 ring-inset ring-teal-500/40'
+                      : rightChangeable
+                      ? 'bg-emerald-50/80 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200'
+                      : row.right
+                      ? 'text-gray-800 dark:text-gray-300'
+                      : 'bg-gray-50/60 dark:bg-gray-900/60'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    disabled={!interactive || !rightChangeable}
+                    onClick={(e) =>
+                      row.right && toggleLineSelection(row.right.lineIndex, e.shiftKey)
+                    }
+                    className={`w-9 text-right pr-2 text-gray-400 select-none shrink-0 font-mono text-[10px] border-r border-gray-200 dark:border-gray-800 ${
+                      interactive && rightChangeable
+                        ? 'cursor-pointer hover:bg-teal-500/15'
+                        : 'cursor-default'
+                    }`}
+                    tabIndex={interactive && rightChangeable ? 0 : -1}
+                  >
+                    {rightSelected ? '✓' : row.right?.line.newLineno ?? ''}
+                  </button>
+                  <pre className="flex-1 overflow-x-auto whitespace-pre font-mono px-2 select-text">
+                    {row.right?.line.content ?? ''}
+                  </pre>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

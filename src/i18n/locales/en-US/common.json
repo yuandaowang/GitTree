@@ -42,5 +42,44 @@
     "zh-CN": "简体中文",
     "en-US": "English",
     "switchTooltip": "Switch language (中文 / English)"
+  },
+  "commandPalette": {
+    "trigger": "Quick Actions",
+    "triggerTooltip": "Command Palette ({{mod}}K)",
+    "placeholder": "Type a command or search repository...",
+    "empty": "No matching commands or repositories.",
+    "hintNavigate": "Navigate",
+    "hintRun": "Run",
+    "hintClose": "Close",
+    "groups": {
+      "currentRepo": "Current Repository",
+      "repositories": "Repositories",
+      "workspace": "Workspace & Preferences"
+    },
+    "items": {
+      "repoStatus": "Switch to File Status",
+      "repoHistory": "Switch to History / Graph",
+      "repoFetch": "Fetch Remote Updates",
+      "repoPull": "Open Pull Dialog",
+      "repoPush": "Open Push Dialog",
+      "repoBranch": "Manage Branches",
+      "repoTag": "Create Tag",
+      "repoStash": "Manage Stashes",
+      "repoStageAll": "Stage All Changes",
+      "repoUnstageAll": "Unstage All Changes",
+      "repoOpenEditor": "Open Current Repo in Editor",
+      "repoOpenTerminal": "Open Current Repo in Terminal",
+      "repoOpenFinder": "Show Current Repo in Finder",
+      "openRepoSubtitle": "Open repository tab · {{branch}}",
+      "goProjects": "Go to Projects Board",
+      "goActivity": "Go to Workspace Activity",
+      "openHygiene": "Workspace Health Check (Hygiene)",
+      "openHygieneSubtitle": "Audit identity mismatches, .git size & stale branches",
+      "refreshAll": "Refresh All Repositories",
+      "addProject": "Add / Scan / Clone Repository",
+      "toggleTheme": "Toggle Light / Dark Theme",
+      "toggleLanguage": "Switch UI Language",
+      "openSettings": "Open Settings"
+    }
   }
 }

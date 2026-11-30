@@ -3,6 +3,7 @@ import type {
   BranchInfo,
   CommitFileChange,
   DiffFile,
+  DiffHunk,
   FileChange,
   GitExecResult,
   GraphNode,
@@ -152,6 +153,12 @@ interface RepoState {
   unstageFile: (filePath: string) => Promise<void>;
   discardFile: (filePath: string) => Promise<void>;
   discardFiles: (filePaths: string[]) => Promise<void>;
+  applyHunkAction: (
+    filePath: string,
+    hunk: DiffHunk,
+    action: 'stage' | 'unstage' | 'discard',
+    selectedLineIndices?: number[]
+  ) => Promise<boolean>;
   stopTrackingFile: (filePath: string) => Promise<void>;
   deleteDiskFile: (filePath: string) => Promise<void>;
   resolveConflict: (filePath: string, strategy: 'ours' | 'theirs') => Promise<void>;
@@ -1138,6 +1145,38 @@ export const useRepoStore = create<RepoState>((set, get) => ({
       toast.success(i18n.t('repo:toast.discardedBatch', { count: filePaths.length }));
     } catch (e: unknown) {
       toast.error(i18n.t('repo:toast.batchDiscardFailed', { error: String(e) }));
+    }
+  },
+
+  applyHunkAction: async (
+    filePath: string,
+    hunk: DiffHunk,
+    action: 'stage' | 'unstage' | 'discard',
+    selectedLineIndices?: number[]
+  ) => {
+    const { currentRepoPath } = get();
+    if (!currentRepoPath) return false;
+    try {
+      const res = await tauriApi.gitApplyHunk(
+        currentRepoPath,
+        filePath,
+        hunk,
+        action,
+        selectedLineIndices
+      );
+      if (res.success) {
+        await get().loadRepoData({ silent: true });
+        syncDashboardCard(currentRepoPath);
+        if (action === 'discard') {
+          toast.success(i18n.t('repo:toast.hunkDiscarded'));
+        }
+        return true;
+      }
+      toast.error(i18n.t('repo:toast.hunkActionFailed', { error: res.stderr || res.stdout }));
+      return false;
+    } catch (e: unknown) {
+      toast.error(i18n.t('repo:toast.hunkActionFailed', { error: String(e) }));
+      return false;
     }
   },
 
