@@ -702,6 +702,7 @@ pub async fn get_compare_file_diff(
     file_path: String,
     allow_large: Option<bool>,
 ) -> Result<DiffFile, String> {
+    ensure_registered_repo(&state, &repo_path)?;
     let path = PathBuf::from(repo_path);
     let max_diff_lines = state.store.load_settings().max_diff_lines;
     tokio::task::spawn_blocking(move || {
@@ -725,6 +726,7 @@ pub async fn get_stash_diff(
     index: usize,
     allow_large: Option<bool>,
 ) -> Result<DiffFile, String> {
+    ensure_registered_repo(&state, &repo_path)?;
     let max_lines = state.store.load_settings().max_diff_lines;
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || {
@@ -765,6 +767,7 @@ pub async fn get_commit_file_diff(
     file_path: String,
     allow_large: Option<bool>,
 ) -> Result<DiffFile, String> {
+    ensure_registered_repo(&state, &repo_path)?;
     let max_lines = state.store.load_settings().max_diff_lines;
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || {
@@ -2248,10 +2251,12 @@ pub async fn resolve_delete_conflict(
 
 #[tauri::command]
 pub async fn get_file_history(
+    state: State<'_, AppState>,
     repo_path: String,
     file_path: String,
     limit: Option<usize>,
 ) -> Result<Vec<CommitInfo>, String> {
+    ensure_registered_repo(&state, &repo_path)?;
     let path = PathBuf::from(repo_path);
     let max_count = limit.unwrap_or(100);
     tokio::task::spawn_blocking(move || GitCli::get_file_history(&path, &file_path, max_count))
@@ -2261,10 +2266,12 @@ pub async fn get_file_history(
 
 #[tauri::command]
 pub async fn get_file_blame(
+    state: State<'_, AppState>,
     repo_path: String,
     file_path: String,
     revision: Option<String>,
 ) -> Result<FileBlameResult, String> {
+    ensure_registered_repo(&state, &repo_path)?;
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || {
         GitCli::get_file_blame(&path, &file_path, revision.as_deref())
