@@ -36,28 +36,38 @@ While SourceTree pioneered visual single-repo Git workflows, managing many repos
 ## Core Features
 
 ### 1. Project Aggregation Dashboard
-- **10-State Visual Status Strip**: Instant left border & branch dot cues for `Synced`, `Dirty`, `Needs Push`, `Needs Pull`, `Needs Sync`, `Diverged`, `Error`, `Ready`, `Local Only`, and `Not Configured`, with instant hover tooltips on branch and sync counters.
-- **Quick Card Actions**: Click the local path on any card to open its folder directly, launch your configured terminal or editor, or jump to the remote repository URL.
+- **10-State Visual Status Strip & 14-Day Sparklines**: Instant left border & branch dot cues for `Synced`, `Dirty`, `Needs Push`, `Needs Pull`, `Needs Sync`, `Diverged`, `Error`, `Ready`, `Local Only`, and `Not Configured`, paired with per-card 14-day commit pulse sparklines in Detail view and instant hover tooltips.
+- **Collapsible Linked Worktree Rows**: Repositories with linked Git worktrees display an expandable sub-list directly inside the card showing branch, dirty count, and one-click actions to open a Workspace tab, Editor, or Terminal.
+- **Workspace Hygiene Scan**: Audit all tracked repositories for local vs. global `user.name`/`user.email` mismatches, oversized `.git` directories (with one-click `git gc`), and merged/gone branches with batch cleanup.
+- **Quick Card Actions & Command Palette (`⌘K`)**: Open the local folder, terminal, editor, or remote URL straight from any card, or press `⌘K` to jump across repos, trigger Git actions, or toggle settings.
 - **Smart Filtering & Grouping**: Filter by status, multi-select custom labels, favorites, or archived state; group by **Label**, **Parent Folder**, or **Remote Host** (`GitHub`, `Gitee`, `GitLab`, `Custom`, `Local`).
-- **Workspace Auto-Discovery**: Recursive directory scanner (pruning `node_modules`, `target`, `dist`, and nested `.git`), optional startup auto-scan, and direct `git clone` support.
+- **Workspace Auto-Discovery**: Recursive directory scanner (pruning `node_modules`, `target`, `dist`, linked worktrees, and nested `.git`), optional startup auto-scan, and direct `git clone` support.
 - **Bulk Action Dock**: Select multiple repositories to run batch `Fetch`, `Pull (FF-only)`, or `Push` (automatically skipping dirty repos on push) with itemized success/failure feedback.
 
 ### 2. Multi-Tab Single-Repository Workspace
-- **Persistent Browser-Style Tabs**: Fixed Home tab + independent repository tabs (`⌘1~9` to switch, `⌘W` to close) that preserve each repo's active view, commit draft, and diff selection.
-- **Workspace & Diff Viewer**:
+- **Persistent Browser-Style Tabs**: Fixed Home tab + independent repository or worktree tabs (`⌘1~9` to switch, `⌘W` to close) preserving each workspace's view mode, commit draft, and diff selection.
+- **Workspace, Diff & Hunk / Line Staging**:
   - Split **Unstaged** (including untracked) & **Staged** file lists with batch Stage/Unstage/Discard, `.gitignore` rules, conflict resolution (`ours` / `theirs`), and disk deletion.
-  - **Unified / Split Diff** viewer with configurable font size and large-diff truncation guard (load full file on demand).
+  - **Unified / Split Diff** viewer with **Hunk-level & selected multi-line Stage/Unstage/Discard**, configurable font size, large-diff protection, and **Interactive Git Blame** (commit age heatmap & click-to-jump in Graph).
   - Commit editor with Summary + Description, `Amend latest commit`, and `Commit & Push` (`⌘Enter`).
-- **Commit Graph & History**:
+- **Commit Graph, Interactive Rebase & Visual Bisect**:
   - Virtualized commit list (`@tanstack/react-virtual`) with **SVG branch topology lanes**, search by message/SHA/author, and file-level commit diff inspection.
-  - **Commit Details Modal**: Inspect full 40-char SHA, clickable parent commits (jump directly to ancestors), deterministic author identicon & email, full timezone-aware timestamp, pointing branches/tags, and one-click copy actions.
-  - Context-menu operations: **Checkout**, **Create Branch/Tag**, **Merge (`--no-ff` optional)**, **Rebase**, **Cherry-pick**, **Revert**, and **Reset** (`soft` / `mixed` / `hard`).
-- **Branches, Tags & Stashes**: Hierarchical `/` branch trees (local & remote), upstream tracking management, lightweight/annotated tags (push/delete local & remote), and stash save/diff/apply/pop/drop.
+  - **Commit Details Modal**: Inspect full 40-char SHA, clickable parent commits, deterministic author identicon & email, timezone-aware timestamp, pointing refs, and one-click copy actions.
+  - History & rewrite operations: **Checkout**, **Create Branch/Tag**, **Merge (`--no-ff` optional)**, **Rebase**, **Visual Interactive Rebase Builder** (drag-reorder + `Pick / Reword / Squash / Fixup / Drop` + conflict Continue/Abort), **Cherry-pick**, **Revert**, and **Reset** (`soft` / `mixed` / `hard`).
+  - **Visual Git Bisect Wizard**: Persistent binary-search bar showing estimated remaining steps and candidate count, `Good / Bad / Skip / Reset` controls, and live Commit Graph highlights (`BAD`, `GOOD`, `SKIP`, `BISECT`, `CULPRIT`).
+- **Branches, Tags, Stashes, Worktrees & Reflog Time Machine**:
+  - Hierarchical `/` branch trees, upstream tracking management, lightweight/annotated tags, and stash save/diff/apply/pop/drop.
+  - **Git Worktree Management**: Create, inspect, remove, prune, and launch parallel worktrees from the repo sidebar or modal.
+  - **Reflog Time Machine & Toolbar Quick Undo**: Inspect `HEAD` history snapshots with file diffs, create rescue branches, cherry-pick lost commits, or trigger the toolbar **Undo** button whenever a recent reset/rebase/amend is detected.
 
-### 3. Workspace Activity Insights
-- **53-Week Contribution Heatmap** across all tracked repositories.
-- **Commit Streaks, Hourly & Weekday Distribution**, Top Active Repositories, and Top Authors.
-- **Global Commit Timeline** with click-to-jump directly into the repository's Commit Graph.
+### 3. Single-Repo Insights & Global Activity Analytics
+- **Single-Repo `Insights` View** (custom dependency-free SVG charts, computed on-demand over a `90d / 1000 commits` window):
+  - **Code Hotspot Treemap**: Size by file volume and heat by churn frequency, with directory drill-down and click-to-open file history;
+  - **Ownership, Bus Factor & Code Age**: Directory contributor breakdown highlighting single-owner (`Bus Factor = 1`) modules plus repository age distribution;
+  - **Branch Divergence Radar**: Visual Ahead/Behind offsets against base branch, overlapping-file conflict warnings, and stale branch cleanup;
+  - **Temporal Coupling Graph**: Discover co-changed file pairs across commits rendered as an interactive SVG network graph.
+- **Ref Compare & Local Changelog Generator**: Compare any two branches, tags, or commits with aggregated diffs and offline Conventional-Commits Markdown Release Notes generation.
+- **Workspace Activity Dashboard**: 53-week contribution heatmap, commit streaks, hourly/weekday distribution, top active repos/authors, and a clickable cross-repo timeline.
 
 ### 4. Rich Settings & Developer Ergonomics
 - **General**: Interface language (`System` / `English` / `简体中文`), Appearance (`System` / `Light` / `Dark`), **8 Theme Accent Colors** with live preview, and discard confirmation toggle.
@@ -78,19 +88,19 @@ GitTree/
 ├── .github/workflows/          # Cross-platform CI checks & installer release workflows
 ├── src/                        # React + TypeScript + Tailwind CSS v4 frontend
 │   ├── components/
-│   │   ├── common/             # ConfirmDialog & instant Portal Tooltip
-│   │   ├── dashboard/          # ProjectCard, Dashboard, FilterToolbar, BulkDock, ActivityDashboard
-│   │   ├── repo/               # RepoWorkspace, FileStatusView, CommitGraphView, DiffViewer, dialogs/
+│   │   ├── common/             # ConfirmDialog, CommandPalette (⌘K) & instant Portal Tooltip
+│   │   ├── dashboard/          # ProjectCard, Sparkline, HygieneModal, Dashboard, BulkDock, Activity
+│   │   ├── repo/               # RepoWorkspace, Diff/Hunk staging, Blame, Bisect, Insights & dialogs/
 │   │   ├── settings/           # Tabbed SettingsModal & SettingsTabs
 │   │   └── layout/             # Multi-tab TabBar
 │   ├── stores/                 # Zustand workspace & per-repo session stores
 │   └── i18n/                   # Typed en-US & zh-CN localization resources
 └── src-tauri/                  # Tauri v2 Rust backend
     └── src/
-        ├── git/                # reader.rs (vendored libgit2), graph.rs (SVG lanes), cli.rs, pool.rs
+        ├── git/                # reader.rs, insights.rs, graph.rs, cli.rs, pool.rs
         ├── scanner.rs          # Pruned directory repository scanner
         ├── importer.rs         # SourceTree bookmark & group importer
-        ├── watcher.rs          # Debounced FSEvents watcher
+        ├── watcher.rs          # Debounced & worktree-isolated FSEvents watcher
         ├── store.rs            # Atomic JSON persistence with .bak recovery
         └── commands.rs         # Tauri IPC command handlers
 ```
@@ -101,6 +111,7 @@ GitTree/
 
 | Shortcut (macOS / Win·Linux) | Action |
 | :--- | :--- |
+| `⌘K` / `Ctrl+K` | Open Command Palette (jump repos / Git actions / settings) |
 | `⌘R` / `Ctrl+R` | Refresh all repositories |
 | `⌘N` / `Ctrl+N` | Add / Scan / Clone repository |
 | `⌘F` / `Ctrl+F` | Focus repository search |

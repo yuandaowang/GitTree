@@ -36,28 +36,38 @@ SourceTree 擅长单仓库基础图形化操作，但在高频切换多个项目
 ## 核心功能一览
 
 ### 1. 首页多仓库聚合看板
-- **10 种状态颜色条与即时悬浮提示**：左侧颜色条与状态点直观区分 `已同步`、`有未提交改动`、`待推送`、`待拉取`、`需同步`、`已分叉`、`异常`、`已配置无上游`、`仅本地`、`未配置`，底部状态指标支持即时悬浮提示。
-- **卡片快捷直达**：点击卡片本地路径可直接打开所在文件夹，支持一键呼出配置的终端、代码编辑器或远程仓库网页。
+- **10 种状态颜色条与 14 天脉搏图**：左侧颜色条与状态点直观区分 `已同步`、`有未提交改动`、`待推送`、`待拉取`、`需同步`、`已分叉`、`异常`、`已配置无上游`、`仅本地`、`未配置`，详情模式内置 14 天提交 **Sparkline 脉搏图** 与即时悬浮提示。
+- **关联 Worktree 主卡折叠展示**：检测到仓库存在 Linked Worktree 时，主卡内直接呈现可折叠子条目，展示分支、脏改动数，并支持一键打开工作区 Tab、编辑器或终端。
+- **跨仓库工作区健康体检（Workspace Hygiene）**：一键扫描全量仓库，检测局部 `user.name/email` 与全局身份冲突、`.git` 目录膨胀（支持触发 `git gc`）、以及已合并或上游失效的陈旧分支并支持批量清理。
+- **卡片快捷直达与全局命令面板（`⌘K`）**：点击卡片路径直接打开目录，一键呼出终端/编辑器/远程网页；支持 `⌘K` 模糊搜索快速跳转仓库、切换视图/主题或触发常用 Git 操作。
 - **灵活筛选与分组**：支持关键词搜索、状态过滤、多选自定义标签、星标收藏与归档切换；支持按 **标签**、**父目录** 或 **托管平台**（`GitHub` / `Gitee` / `GitLab` / `Custom` / `Local`）分组展示。
-- **高效扫描与克隆**：递归目录扫描（自动剪枝 `node_modules`、`target`、`dist` 及嵌套 `.git`），支持配置启动自动扫描新增仓库，支持输入远端地址一键 `Clone`。
+- **高效扫描与克隆**：递归目录扫描（自动剪枝 `node_modules`、`target`、`dist`、关联 worktree 及嵌套 `.git`），支持配置启动自动扫描新增仓库，支持输入远端地址一键 `Clone`。
 - **底部批量操作坞**：选中多个项目后滑出批量工具栏，支持批量 `Fetch`、`Pull (FF-Only)` 与 `Push`（自动跳过存在未提交改动的仓库）。
 
 ### 2. 多标签页单仓库工作区
-- **浏览器式多标签页**：首页看板固定在首个 Tab，双击卡片或点击操作进入仓库后开启独立 Tab（`⌘1~9` 切换、`⌘W` 关闭），各自隔离保存视图模式、选中提交与未提交草稿。
-- **工作区变更与 Diff 查看**：
+- **浏览器式多标签页**：首页看板固定在首个 Tab，双击卡片或打开 Worktree 后开启独立 Tab（`⌘1~9` 切换、`⌘W` 关闭），各自隔离保存视图模式、选中提交与未提交草稿。
+- **工作区变更与精细暂存（Diff & Hunk / Line Staging）**：
   - 分离展示 **Staged** 与 **Unstaged（含 Untracked）** 文件，支持单选/批量 Stage、Unstage、Discard、添加 `.gitignore`、冲突解决（`ours` / `theirs`）及删除文件。
-  - **Unified / Split 双栏 Diff**，支持自定义代码字号与大文件 Diff 截断保护（可按需点击加载完整内容）。
+  - **Unified / Split 双栏 Diff**，支持 **Hunk 级与多行选区精准暂存 / 丢弃**、自定义代码字号与大文件截断保护；文件历史与详情中支持 **交互式 Git Blame 视图**（代码年龄冷暖热力色条与点击跳转提交）。
   - 提交区支持 Summary + Description、`Amend` 修正提交以及 `Commit & Push`（`⌘Enter` 快捷提交）。
-- **提交历史与分支拓扑图（Commit Graph）**：
+- **提交历史、交互式变基与 Bisect 向导**：
   - 基于 `@tanstack/react-virtual` 虚拟滚动 + **SVG 分支轨道拓扑连线**，支持按提交信息、SHA、作者搜索，点击提交联动查看变更文件与 Diff。
-  - **提交详情弹窗**：点击详情按钮可查看完整 40 位 SHA、可点击跳转的父级提交、作者几何头像与邮箱、含时区的完整提交日期、分支/Tag 引用及一键复制操作。
-  - 完整历史操作：`Checkout`、新建分支/Tag、`Merge`（可选 `--no-ff`）、`Rebase`、`Cherry-pick`、`Revert`、`Reset`（`soft` / `mixed` / `hard`）。
-- **分支、标签与贮藏管理**：按 `/` 层级树展示本地与远程分支、设置/取消上游追踪、轻量/附注 Tag 创建与推拉删除、Stash 保存/Diff 预览/Apply/Pop/Drop。
+  - **提交详情弹窗**：查看完整 40 位 SHA、可点击跳转的父级提交、作者几何头像与邮箱、含时区的完整提交日期、分支/Tag 引用及一键复制操作。
+  - 完整历史操作：`Checkout`、新建分支/Tag、`Merge`（可选 `--no-ff`）、`Rebase`、**可视化 Interactive Rebase 编排器**（拖拽排序 + `Pick / Reword / Squash / Fixup / Drop` + 冲突 Continue/Abort）、`Cherry-pick`、`Revert`、`Reset`（`soft` / `mixed` / `hard`）。
+  - **Git Bisect 图形化向导**：顶部引导条展示剩余步数与候选数，提供 `Good / Bad / Skip / Reset` 快捷操作并在提交图谱实时高亮 `BAD` / `GOOD` / `SKIP` / `BISECT` / `CULPRIT` 节点。
+- **分支、标签、贮藏、Worktree 与操作时光机**：
+  - 按 `/` 层级树展示本地与远程分支、设置/取消上游追踪、轻量/附注 Tag 管理、Stash 保存/Diff 预览/Apply/Pop/Drop。
+  - **Git Worktree 管理**：侧边栏与弹窗统一创建、删除、清理并快速用编辑器/终端/新 Tab 打开。
+  - **Reflog 操作时光机与外露快捷 Undo**：解析 `git reflog` 轨迹并预览快照 Diff，支持创建救援分支 / Cherry-pick / Mixed Reset；检测到近期高危 `Reset` / `Rebase` / `Amend` 时，工具栏直接高亮 **撤回操作** 一键生成安全救援分支。
 
-### 3. 工作区提交活跃度分析
-- **53 周全局贡献点阵热力图**与连续提交统计。
-- **提交时段（24 小时）/ 星期分布**、活跃仓库排行与活跃贡献者排行。
-- **跨仓库全局提交时间线**，点击任意提交可直达对应仓库的拓扑图谱定位该记录。
+### 3. 单仓库洞察与全局活跃度分析
+- **单仓库 `Insights` 洞察视图**（纯自研 SVG 图表，按 `90 天 / 1000 次提交` 窗口按需异步计算）：
+  - **代码热点矩形树图（Hotspot Treemap）**：以面积映射体积、色彩映射修改频次，支持目录下钻并点击文件直达历史记录；
+  - **代码归属与老化分析（Ownership & Code Age）**：目录级贡献者堆叠分布、`Bus Factor = 1` 单人高风险模块标注与文件活跃年龄分布；
+  - **分支分歧雷达（Branch Divergence Radar）**：基于基准分支对比各活跃分支 Ahead/Behind 偏移与重叠改动预警，支持清理陈旧已合并分支；
+  - **隐式耦合关系图（Temporal Coupling）**：挖掘同提交高共改频率文件对并绘制轻量共改网络图。
+- **任意两点对比与本地 Changelog 生成**：对比任意两个分支/Tag/Commit 间的聚合 Diff，并按 Conventional Commits 自动归类生成 Markdown Release Notes。
+- **全局 Workspace Activity 仪表盘**：53 周贡献点阵热力图、连续提交统计、24 小时/星期分布、活跃仓库与提交者排行，支持跨仓库提交时间线直跳图谱定位。
 
 ### 4. 丰富的设置中心
 - **常规**：界面语言（`跟随系统` / `简体中文` / `English`）、外观主题（`系统` / `浅色` / `深色`）、**8 种主题强调色**（点击实时预览）、丢弃改动二次确认开关。
@@ -78,19 +88,19 @@ GitTree/
 ├── .github/workflows/          # 跨平台 CI 检查与多端安装包云构建工作流
 ├── src/                        # React + TypeScript + Tailwind CSS v4 前端
 │   ├── components/
-│   │   ├── common/             # ConfirmDialog 与高速 Portal Tooltip 组件
-│   │   ├── dashboard/          # 看板、筛选栏、项目卡片、批量坞、活跃度统计
-│   │   ├── repo/               # 单仓库工作区、文件状态、提交图谱、Diff 查看器与弹窗
+│   │   ├── common/             # ConfirmDialog、CommandPalette (⌘K) 与高速 Tooltip
+│   │   ├── dashboard/          # 看板、筛选栏、项目卡片、Sparkline、健康体检、批量坞、活跃度统计
+│   │   ├── repo/               # 单仓库工作区、Diff/Hunk 暂存、Blame、Bisect、Insights 视图与弹窗
 │   │   ├── settings/           # 左侧分栏设置弹窗与各设置页签
 │   │   └── layout/             # 顶部多仓库 Tab 栏
 │   ├── stores/                 # Zustand 全局工作区与单仓库状态管理
 │   └── i18n/                   # 强类型 zh-CN / en-US 国际化资源
 └── src-tauri/                  # Tauri v2 Rust 后端
     └── src/
-        ├── git/                # reader.rs (内置 libgit2)、graph.rs (拓扑通道)、cli.rs、pool.rs
+        ├── git/                # reader.rs (libgit2)、insights.rs、graph.rs、cli.rs、pool.rs
         ├── scanner.rs          # 自动剪枝目录扫描器
         ├── importer.rs         # SourceTree 书签与分组导入器
-        ├── watcher.rs          # 防抖 FSEvents 文件监听器
+        ├── watcher.rs          # 防抖与 Worktree 隔离的 FSEvents 文件监听器
         ├── store.rs            # 带 .bak 自动恢复的原子 JSON 存储
         └── commands.rs         # Tauri IPC 命令入口
 ```
@@ -101,6 +111,7 @@ GitTree/
 
 | 快捷键（macOS / Win·Linux） | 功能说明 |
 | :--- | :--- |
+| `⌘K` / `Ctrl+K` | 打开全局命令面板（仓库跳转 / Git 操作 / 设置切换） |
 | `⌘R` / `Ctrl+R` | 刷新全部仓库状态 |
 | `⌘N` / `Ctrl+N` | 添加 / 扫描 / 克隆仓库 |
 | `⌘F` / `Ctrl+F` | 聚焦首页搜索框 |
