@@ -39,7 +39,11 @@ function buildBranchTree(branches: BranchInfo[]): BranchTreeNode {
   return root;
 }
 
-export function RepoSidebar() {
+interface RepoSidebarProps {
+  width?: number;
+}
+
+export function RepoSidebar({ width = 240 }: RepoSidebarProps) {
   const { t } = useTranslation('repo');
   const {
     files,
@@ -87,7 +91,10 @@ export function RepoSidebar() {
   };
 
   return (
-    <aside className="w-60 border-r border-gray-200 dark:border-gray-800 bg-gray-50/60 dark:bg-gray-950/80 flex flex-col select-none overflow-y-auto text-xs py-2 shrink-0">
+    <aside
+      style={{ width: `${width}px` }}
+      className="bg-gray-50/60 dark:bg-gray-950/80 flex flex-col select-none overflow-y-auto text-xs py-2 shrink-0"
+    >
       {/* Workspace Section */}
       <div className="px-3 pb-2 space-y-0.5">
         <div className="px-2 py-1 text-[10px] font-bold text-gray-400 uppercase tracking-wider">

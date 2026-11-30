@@ -6,6 +6,7 @@ import { RepoToolbar } from './RepoToolbar';
 import { RepoSidebar } from './RepoSidebar';
 import { FileStatusView } from './FileStatusView';
 import { CommitGraphView } from './CommitGraphView';
+import { SplitResizer, usePersistentSplit } from './SplitResizer';
 import { PullModal } from './dialogs/PullModal';
 import { PushModal } from './dialogs/PushModal';
 import { BranchModal } from './dialogs/BranchModal';
@@ -21,6 +22,16 @@ export function RepoWorkspace({ project }: RepoWorkspaceProps) {
   const { t } = useTranslation('repo');
   const { currentRepoPath, setRepoPath, viewMode, lastCmdResult, clearCmdResult } = useRepoStore();
   const [logExpanded, setLogExpanded] = useState(false);
+  const {
+    size: sidebarWidth,
+    setSize: setSidebarWidth,
+    reset: resetSidebarWidth,
+  } = usePersistentSplit({
+    storageKey: 'gittree.split.repoSidebarWidth',
+    defaultSize: 240,
+    minSize: 170,
+    maxSize: 420,
+  });
 
   useEffect(() => {
     if (currentRepoPath !== project.localPath) {
@@ -35,7 +46,13 @@ export function RepoWorkspace({ project }: RepoWorkspaceProps) {
 
       {/* Main Body: Sidebar + Active View */}
       <div className="flex-1 flex overflow-hidden min-h-0">
-        <RepoSidebar />
+        <RepoSidebar width={sidebarWidth} />
+
+        <SplitResizer
+          orientation="vertical"
+          onDragDelta={(delta) => setSidebarWidth((w) => w + delta)}
+          onReset={resetSidebarWidth}
+        />
 
         {viewMode === 'status' ? <FileStatusView /> : <CommitGraphView />}
       </div>

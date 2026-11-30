@@ -1,8 +1,9 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useTranslation } from 'react-i18next';
 import { useRepoStore } from '../../stores/useRepoStore';
 import { DiffViewer } from './DiffViewer';
+import { SplitResizer, usePersistentSplit } from './SplitResizer';
 import { formatDateTime, formatShortDate } from '../../lib/format';
 import type { BranchInfo, GraphNode, TagInfo } from '../../types';
 import { GitCommit, User, Calendar, Search, FileCode2, ChevronDown, RefreshCw } from 'lucide-react';
@@ -38,6 +39,43 @@ export function CommitGraphView() {
   } = useRepoStore();
 
   const [searchTerm, setSearchTerm] = useState('');
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [bounds, setBounds] = useState({ width: 0, height: 0 });
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const update = () => setBounds({ width: el.clientWidth, height: el.clientHeight });
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const maxDrawerHeight = bounds.height > 0 ? Math.max(200, bounds.height - 150) : 900;
+  const maxDetailLeftWidth = bounds.width > 0 ? Math.max(260, bounds.width - 260) : 900;
+
+  const {
+    size: drawerHeight,
+    setSize: setDrawerHeight,
+    reset: resetDrawerHeight,
+  } = usePersistentSplit({
+    storageKey: 'gittree.split.graphDrawerHeight',
+    defaultSize: 256,
+    minSize: 140,
+    maxSize: maxDrawerHeight,
+  });
+
+  const {
+    size: detailLeftWidth,
+    setSize: setDetailLeftWidth,
+    reset: resetDetailLeftWidth,
+  } = usePersistentSplit({
+    storageKey: 'gittree.split.graphDetailLeftWidth',
+    defaultSize: 384,
+    minSize: 220,
+    maxSize: maxDetailLeftWidth,
+  });
 
   const filteredNodes = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
@@ -77,7 +115,10 @@ export function CommitGraphView() {
   }
 
   return (
-    <div className="flex-1 flex flex-col overflow-hidden bg-white dark:bg-gray-900 select-none min-w-0">
+    <div
+      ref={containerRef}
+      className="flex-1 flex flex-col overflow-hidden bg-white dark:bg-gray-900 select-none min-w-0"
+    >
       {/* Top Graph Search & Info Bar */}
       <div className="h-9 px-3 border-b border-gray-200 dark:border-gray-800 bg-gray-50/80 dark:bg-gray-900 flex items-center justify-between gap-3 shrink-0">
         <div className="relative w-72">
@@ -126,9 +167,21 @@ export function CommitGraphView() {
 
       {/* Bottom Detail Split Drawer: Commit Meta + Changed Files | File Diff */}
       {selectedNode && (
-        <div className="h-64 border-t border-gray-200 dark:border-gray-800 flex overflow-hidden bg-gray-50/70 dark:bg-gray-950/60 shrink-0">
-          <div className="w-96 border-r border-gray-200 dark:border-gray-800 flex flex-col overflow-hidden shrink-0">
-            <div className="p-3 border-b border-gray-200 dark:border-gray-800 space-y-1.5 overflow-y-auto max-h-28">
+        <>
+          <SplitResizer
+            orientation="horizontal"
+            onDragDelta={(delta) => setDrawerHeight((h) => h - delta)}
+            onReset={resetDrawerHeight}
+          />
+          <div
+            style={{ height: `${drawerHeight}px` }}
+            className="flex overflow-hidden bg-gray-50/70 dark:bg-gray-950/60 shrink-0"
+          >
+            <div
+              style={{ width: `${detailLeftWidth}px` }}
+              className="flex flex-col overflow-hidden shrink-0"
+            >
+              <div className="p-3 border-b border-gray-200 dark:border-gray-800 space-y-1.5 overflow-y-auto max-h-[45%]">
               <div className="flex items-start justify-between gap-2">
                 <h3 className="font-bold text-xs text-gray-900 dark:text-gray-100 leading-snug">
                   {selectedNode.commit.summary}
@@ -183,6 +236,12 @@ export function CommitGraphView() {
             </div>
           </div>
 
+          <SplitResizer
+            orientation="vertical"
+            onDragDelta={(delta) => setDetailLeftWidth((w) => w + delta)}
+            onReset={resetDetailLeftWidth}
+          />
+
           <DiffViewer
             diffOverride={selectedCommitDiff}
             filePathOverride={selectedCommitFilePath}
@@ -195,6 +254,7 @@ export function CommitGraphView() {
             }}
           />
         </div>
+        </>
       )}
     </div>
   );

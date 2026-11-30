@@ -1,4 +1,7 @@
 {
+  "layout": {
+    "resizeHint": "Drag to resize (double-click to reset)"
+  },
   "toolbar": {
     "history": "History",
     "historyTooltip": "Commit History & Graph",

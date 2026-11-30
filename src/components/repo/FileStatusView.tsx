@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRepoStore } from '../../stores/useRepoStore';
 import { DiffViewer } from './DiffViewer';
 import { FileContextMenu, type FileContextTarget } from './FileContextMenu';
+import { SplitResizer, usePersistentSplit } from './SplitResizer';
 import { FileHistoryModal } from './dialogs/FileHistoryModal';
 import { Plus, Minus, RotateCcw, GitCommit, EyeOff, CheckSquare } from 'lucide-react';
 import type { FileChange } from '../../types';
@@ -37,6 +38,42 @@ export function FileStatusView() {
   const [checkedPaths, setCheckedPaths] = useState<Set<string>>(new Set());
   const [contextTarget, setContextTarget] = useState<FileContextTarget | null>(null);
   const [historyFilePath, setHistoryFilePath] = useState<string | null>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const listsRef = useRef<HTMLDivElement>(null);
+  const [containerWidth, setContainerWidth] = useState(0);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const update = () => setContainerWidth(el.clientWidth);
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const maxLeftWidth = containerWidth > 0 ? Math.max(260, containerWidth - 280) : 700;
+  const {
+    size: leftWidth,
+    setSize: setLeftWidth,
+    reset: resetLeftWidth,
+  } = usePersistentSplit({
+    storageKey: 'gittree.split.fileStatusLeftWidth',
+    defaultSize: 336,
+    minSize: 240,
+    maxSize: maxLeftWidth,
+  });
+
+  const {
+    size: stagedPct,
+    setSize: setStagedPct,
+    reset: resetStagedPct,
+  } = usePersistentSplit({
+    storageKey: 'gittree.split.fileStatusStagedPct',
+    defaultSize: 45,
+    minSize: 20,
+    maxSize: 80,
+  });
 
   const stagedFiles = files.filter((f) => f.isStaged);
   const unstagedFiles = files.filter((f) => !f.isStaged);
@@ -105,11 +142,15 @@ export function FileStatusView() {
   };
 
   return (
-    <div className="flex-1 flex overflow-hidden">
+    <div ref={containerRef} className="flex-1 flex overflow-hidden">
       {/* Left Column: Staged and Unstaged file lists */}
-      <div className="w-80 border-r border-gray-200 dark:border-gray-800 flex flex-col bg-white dark:bg-gray-900 select-none shrink-0">
-        {/* Upper Half: Staged Changes */}
-        <div className="flex-1 flex flex-col border-b border-gray-200 dark:border-gray-800 min-h-0">
+      <div
+        style={{ width: `${leftWidth}px` }}
+        className="flex flex-col bg-white dark:bg-gray-900 select-none shrink-0"
+      >
+        <div ref={listsRef} className="flex-1 flex flex-col min-h-0">
+          {/* Upper Half: Staged Changes */}
+          <div style={{ height: `${stagedPct}%` }} className="flex flex-col min-h-0 shrink-0">
           <div className="h-8 px-3 bg-gray-50 dark:bg-gray-800/80 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between text-xs font-semibold text-gray-700 dark:text-gray-300">
             <div className="flex items-center gap-1.5">
               <span>{t('fileStatus.stagedChanges')}</span>
@@ -150,10 +191,19 @@ export function FileStatusView() {
               ))
             )}
           </div>
-        </div>
+          </div>
 
-        {/* Lower Half: Unstaged Changes */}
-        <div className="flex-1 flex flex-col min-h-0">
+          <SplitResizer
+            orientation="horizontal"
+            onDragDelta={(delta) => {
+              const totalH = listsRef.current?.clientHeight || 400;
+              setStagedPct((p) => p + (delta / totalH) * 100);
+            }}
+            onReset={resetStagedPct}
+          />
+
+          {/* Lower Half: Unstaged Changes */}
+          <div className="flex-1 flex flex-col min-h-0">
           <div className="h-8 px-3 bg-gray-50 dark:bg-gray-800/80 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between text-xs font-semibold text-gray-700 dark:text-gray-300">
             <div className="flex items-center gap-1.5">
               <span>{t('fileStatus.unstagedChanges')}</span>
@@ -209,6 +259,7 @@ export function FileStatusView() {
                 />
               ))
             )}
+          </div>
           </div>
         </div>
 
@@ -270,6 +321,12 @@ export function FileStatusView() {
           </div>
         </div>
       </div>
+
+      <SplitResizer
+        orientation="vertical"
+        onDragDelta={(delta) => setLeftWidth((w) => w + delta)}
+        onReset={resetLeftWidth}
+      />
 
       {/* Right Column: Diff Viewer */}
       <DiffViewer />

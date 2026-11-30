@@ -1,4 +1,7 @@
 {
+  "layout": {
+    "resizeHint": "拖动调整布局大小（双击恢复默认）"
+  },
   "toolbar": {
     "history": "提交历史",
     "historyTooltip": "提交历史与分支拓扑图",

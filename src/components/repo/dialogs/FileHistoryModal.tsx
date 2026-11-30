@@ -6,6 +6,7 @@ import type { CommitInfo, DiffFile } from '../../../types';
 import { tauriApi } from '../../../lib/tauri';
 import { formatDateTime } from '../../../lib/format';
 import { DiffViewer } from '../DiffViewer';
+import { SplitResizer, usePersistentSplit } from '../SplitResizer';
 
 interface FileHistoryModalProps {
   repoPath: string | null;
@@ -20,6 +21,16 @@ export function FileHistoryModal({ repoPath, filePath, onClose }: FileHistoryMod
   const [selectedCommitId, setSelectedCommitId] = useState<string | null>(null);
   const [diffFile, setDiffFile] = useState<DiffFile | null>(null);
   const [loadingDiff, setLoadingDiff] = useState(false);
+  const {
+    size: leftWidth,
+    setSize: setLeftWidth,
+    reset: resetLeftWidth,
+  } = usePersistentSplit({
+    storageKey: 'gittree.split.fileHistoryLeftWidth',
+    defaultSize: 384,
+    minSize: 240,
+    maxSize: 640,
+  });
 
   useEffect(() => {
     if (!repoPath || !filePath) return;
@@ -115,7 +126,10 @@ export function FileHistoryModal({ repoPath, filePath, onClose }: FileHistoryMod
 
         <div className="flex-1 flex overflow-hidden">
           {/* Left: Commit List */}
-          <div className="w-96 border-r border-gray-100 dark:border-gray-800 overflow-y-auto p-2 space-y-1 shrink-0">
+          <div
+            style={{ width: `${leftWidth}px` }}
+            className="overflow-y-auto p-2 space-y-1 shrink-0"
+          >
             {loading ? (
               <div className="py-12 flex items-center justify-center gap-2 text-xs text-gray-400">
                 <RefreshCw className="w-4 h-4 animate-spin text-teal-600" />
@@ -162,6 +176,12 @@ export function FileHistoryModal({ repoPath, filePath, onClose }: FileHistoryMod
               })
             )}
           </div>
+
+          <SplitResizer
+            orientation="vertical"
+            onDragDelta={(delta) => setLeftWidth((w) => w + delta)}
+            onReset={resetLeftWidth}
+          />
 
           {/* Right: File Diff at Selected Commit */}
           {selectedCommit ? (
