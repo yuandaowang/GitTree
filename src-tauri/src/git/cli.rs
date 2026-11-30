@@ -127,14 +127,29 @@ fn validate_submodule_path(path: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Reject values that Git would parse as options, including a leading `-` or control characters.
+pub(crate) fn reject_option_token(value: &str) -> Result<&str, String> {
+    let value = value.trim();
+    if value.is_empty() || value.starts_with('-') || value.chars().any(char::is_control) {
+        return Err("Invalid Git argument".to_string());
+    }
+    Ok(value)
+}
+
 /// Arguments for `git push`. `--force-if-includes` is only added together with a lease.
+/// The remote and branch come after `--`, so a crafted name cannot become another option.
 pub(crate) fn push_arg_list(
     set_upstream: bool,
     force_with_lease: bool,
     include_if_includes: bool,
     remote: &str,
     branch: Option<&str>,
-) -> Vec<String> {
+) -> Result<Vec<String>, String> {
+    let remote = reject_option_token(remote)?;
+    let branch = match branch.map(str::trim).filter(|name| !name.is_empty()) {
+        Some(name) => Some(reject_option_token(name)?),
+        None => None,
+    };
     let mut args = vec!["push".to_string()];
     if force_with_lease {
         args.push("--force-with-lease".to_string());
@@ -145,11 +160,12 @@ pub(crate) fn push_arg_list(
     if set_upstream {
         args.push("-u".to_string());
     }
+    args.push("--".to_string());
     args.push(remote.to_string());
-    if let Some(name) = branch.map(str::trim).filter(|name| !name.is_empty()) {
+    if let Some(name) = branch {
         args.push(name.to_string());
     }
-    args
+    Ok(args)
 }
 
 fn git_at_least(major: u32, minor: u32) -> bool {
@@ -467,11 +483,18 @@ impl GitCli {
                 stderr: "Failed to create parent directory for clone".to_string(),
             };
         }
+        if let Err(err) = reject_option_token(url) {
+            return invalid_input(err);
+        }
         let target_str = target_dir.to_string_lossy();
+        if target_str.starts_with('-') {
+            return invalid_input("Invalid clone target directory".to_string());
+        }
         let mut args = vec!["clone"];
         if recurse_submodules {
             args.push("--recurse-submodules");
         }
+        args.push("--");
         args.push(url);
         args.push(target_str.as_ref());
         Self::run_git(parent, &args, timeout)
@@ -612,10 +635,14 @@ impl GitCli {
         prune: bool,
         timeout: Duration,
     ) -> GitExecResult {
+        let Ok(remote) = reject_option_token(remote) else {
+            return invalid_input("Invalid remote name".to_string());
+        };
         let mut args = vec!["fetch"];
         if prune {
             args.push("--prune");
         }
+        args.push("--");
         args.push(remote);
         Self::run_git(repo_path, &args, timeout)
     }
@@ -644,15 +671,26 @@ impl GitCli {
         ff_only: bool,
         timeout: Duration,
     ) -> GitExecResult {
+        let Ok(remote) = reject_option_token(remote) else {
+            return invalid_input("Invalid remote name".to_string());
+        };
+        let branch = match branch.map(str::trim).filter(|name| !name.is_empty()) {
+            Some(name) => match reject_option_token(name) {
+                Ok(name) => Some(name),
+                Err(err) => return invalid_input(err),
+            },
+            None => None,
+        };
         let mut args = vec!["pull"];
         if rebase {
             args.push("--rebase");
         } else if ff_only {
             args.push("--ff-only");
         }
+        args.push("--");
         args.push(remote);
-        if let Some(b) = branch.filter(|b| !b.is_empty()) {
-            args.push(b);
+        if let Some(name) = branch {
+            args.push(name);
         }
         Self::run_git(repo_path, &args, timeout)
     }
@@ -667,13 +705,16 @@ impl GitCli {
         force_with_lease: bool,
         timeout: Duration,
     ) -> GitExecResult {
-        let args = push_arg_list(
+        let args = match push_arg_list(
             set_upstream,
             force_with_lease,
             force_with_lease && git_at_least(2, 30),
             remote,
             branch,
-        );
+        ) {
+            Ok(args) => args,
+            Err(err) => return invalid_input(err),
+        };
         let refs: Vec<&str> = args.iter().map(String::as_str).collect();
         Self::run_git(repo_path, &refs, timeout)
     }
@@ -1053,6 +1094,9 @@ impl GitCli {
     }
 
     pub fn checkout(repo_path: &Path, target: &str, is_new: bool) -> GitExecResult {
+        let Ok(target) = reject_option_token(target) else {
+            return invalid_input("Invalid checkout target".to_string());
+        };
         let mut args = vec!["checkout"];
         if is_new {
             args.push("-b");
@@ -1062,18 +1106,28 @@ impl GitCli {
     }
 
     pub fn merge_branch(repo_path: &Path, branch_name: &str, no_ff: bool) -> GitExecResult {
+        let Ok(branch_name) = reject_option_token(branch_name) else {
+            return invalid_input("Invalid branch name".to_string());
+        };
         let mut args = vec!["merge"];
         if no_ff {
             args.push("--no-ff");
         }
+        args.push("--");
         args.push(branch_name);
         Self::run_git(repo_path, &args, Duration::from_secs(30))
     }
 
     pub fn rename_branch(repo_path: &Path, old_name: &str, new_name: &str) -> GitExecResult {
+        let Ok(old_name) = reject_option_token(old_name) else {
+            return invalid_input("Invalid branch name".to_string());
+        };
+        let Ok(new_name) = reject_option_token(new_name) else {
+            return invalid_input("Invalid branch name".to_string());
+        };
         Self::run_git(
             repo_path,
-            &["branch", "-m", old_name, new_name],
+            &["branch", "-m", "--", old_name, new_name],
             Duration::from_secs(10),
         )
     }
@@ -1084,6 +1138,17 @@ impl GitCli {
         message: Option<&str>,
         target_commit: Option<&str>,
     ) -> GitExecResult {
+        let Ok(tag_name) = reject_option_token(tag_name) else {
+            return invalid_input("Invalid tag name".to_string());
+        };
+        if let Some(target) = target_commit
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+        {
+            if reject_option_token(target).is_err() {
+                return invalid_input("Invalid tag target".to_string());
+            }
+        }
         let mut args = vec!["tag"];
         if let Some(msg) = message.filter(|m| !m.trim().is_empty()) {
             args.push("-a");
@@ -1109,22 +1174,41 @@ impl GitCli {
         tag_name: Option<&str>,
         timeout: Duration,
     ) -> GitExecResult {
-        if let Some(name) = tag_name.filter(|n| !n.trim().is_empty()) {
-            Self::run_git(repo_path, &["push", remote, name], timeout)
+        let Ok(remote) = reject_option_token(remote) else {
+            return invalid_input("Invalid remote name".to_string());
+        };
+        if let Some(name) = tag_name.map(str::trim).filter(|name| !name.is_empty()) {
+            let Ok(name) = reject_option_token(name) else {
+                return invalid_input("Invalid tag name".to_string());
+            };
+            Self::run_git(repo_path, &["push", "--", remote, name], timeout)
         } else {
-            Self::run_git(repo_path, &["push", remote, "--tags"], timeout)
+            Self::run_git(repo_path, &["push", "--tags", "--", remote], timeout)
         }
     }
 
     pub fn delete_tag(repo_path: &Path, tag_name: &str) -> GitExecResult {
-        Self::run_git(repo_path, &["tag", "-d", tag_name], Duration::from_secs(10))
+        let Ok(tag_name) = reject_option_token(tag_name) else {
+            return invalid_input("Invalid tag name".to_string());
+        };
+        Self::run_git(
+            repo_path,
+            &["tag", "-d", "--", tag_name],
+            Duration::from_secs(10),
+        )
     }
 
     pub fn delete_remote_tag(repo_path: &Path, remote: &str, tag_name: &str) -> GitExecResult {
+        let Ok(remote) = reject_option_token(remote) else {
+            return invalid_input("Invalid remote name".to_string());
+        };
+        let Ok(tag_name) = reject_option_token(tag_name) else {
+            return invalid_input("Invalid tag name".to_string());
+        };
         let refspec = format!(":refs/tags/{tag_name}");
         Self::run_git(
             repo_path,
-            &["push", remote, &refspec],
+            &["push", "--", remote, &refspec],
             Duration::from_secs(30),
         )
     }
@@ -1173,10 +1257,13 @@ impl GitCli {
     }
 
     pub fn delete_branch(repo_path: &Path, branch_name: &str, force: bool) -> GitExecResult {
+        let Ok(branch_name) = reject_option_token(branch_name) else {
+            return invalid_input("Invalid branch name".to_string());
+        };
         let flag = if force { "-D" } else { "-d" };
         Self::run_git(
             repo_path,
-            &["branch", flag, branch_name],
+            &["branch", flag, "--", branch_name],
             Duration::from_secs(10),
         )
     }
@@ -1267,9 +1354,15 @@ impl GitCli {
         remote: &str,
         branch_name: &str,
     ) -> GitExecResult {
+        let Ok(remote) = reject_option_token(remote) else {
+            return invalid_input("Invalid remote name".to_string());
+        };
+        let Ok(branch_name) = reject_option_token(branch_name) else {
+            return invalid_input("Invalid branch name".to_string());
+        };
         Self::run_git(
             repo_path,
-            &["push", remote, "--delete", branch_name],
+            &["push", "--delete", "--", remote, branch_name],
             Duration::from_secs(30),
         )
     }
@@ -1417,9 +1510,12 @@ impl GitCli {
     }
 
     pub fn cherry_pick(repo_path: &Path, commit_id: &str) -> GitExecResult {
+        let Ok(commit_id) = reject_option_token(commit_id) else {
+            return invalid_input("Invalid commit id".to_string());
+        };
         Self::run_git(
             repo_path,
-            &["cherry-pick", commit_id],
+            &["cherry-pick", "--", commit_id],
             Duration::from_secs(30),
         )
     }
@@ -1431,15 +1527,21 @@ impl GitCli {
     ) -> GitExecResult {
         if let Some(parent_idx) = mainline {
             let parent_str = parent_idx.to_string();
+            let Ok(commit_id) = reject_option_token(commit_id) else {
+                return invalid_input("Invalid commit id".to_string());
+            };
             Self::run_git(
                 repo_path,
-                &["revert", "--no-edit", "-m", &parent_str, commit_id],
+                &["revert", "--no-edit", "-m", &parent_str, "--", commit_id],
                 Duration::from_secs(30),
             )
         } else {
+            let Ok(commit_id) = reject_option_token(commit_id) else {
+                return invalid_input("Invalid commit id".to_string());
+            };
             Self::run_git(
                 repo_path,
-                &["revert", "--no-edit", commit_id],
+                &["revert", "--no-edit", "--", commit_id],
                 Duration::from_secs(30),
             )
         }
@@ -1459,15 +1561,25 @@ impl GitCli {
                 };
             }
         };
+        let Ok(commit_id) = reject_option_token(commit_id) else {
+            return invalid_input("Invalid commit id".to_string());
+        };
         Self::run_git(
             repo_path,
-            &["reset", flag, commit_id],
+            &["reset", flag, "--", commit_id],
             Duration::from_secs(15),
         )
     }
 
     pub fn rebase(repo_path: &Path, upstream: &str) -> GitExecResult {
-        Self::run_git(repo_path, &["rebase", upstream], Duration::from_secs(30))
+        let Ok(upstream) = reject_option_token(upstream) else {
+            return invalid_input("Invalid upstream ref".to_string());
+        };
+        Self::run_git(
+            repo_path,
+            &["rebase", "--", upstream],
+            Duration::from_secs(30),
+        )
     }
 
     pub fn set_branch_upstream(
@@ -1728,15 +1840,16 @@ impl GitCli {
         create_new_branch: bool,
         base_ref: Option<&str>,
     ) -> GitExecResult {
-        let clean_target = target_path.trim();
-        let clean_branch = branch.trim();
-        if clean_target.is_empty() || clean_branch.is_empty() {
-            return GitExecResult {
-                success: false,
-                code: -1,
-                stdout: String::new(),
-                stderr: "Worktree path and branch cannot be empty".to_string(),
-            };
+        let Ok(clean_target) = reject_option_token(target_path) else {
+            return invalid_input("Invalid worktree path".to_string());
+        };
+        let Ok(clean_branch) = reject_option_token(branch) else {
+            return invalid_input("Invalid branch name".to_string());
+        };
+        if let Some(base) = base_ref.map(str::trim).filter(|value| !value.is_empty()) {
+            if reject_option_token(base).is_err() {
+                return invalid_input("Invalid base ref".to_string());
+            }
         }
 
         let mut args: Vec<&str> = vec!["worktree", "add"];
@@ -2193,9 +2306,12 @@ impl GitCli {
             "cp {}",
             posix_shell_quote(&normalize_posix_path(&todo_path))
         );
+        let Ok(base_commit_id) = reject_option_token(base_commit_id) else {
+            return invalid_input("Invalid rebase base".to_string());
+        };
         let res = Self::run_git_with_env(
             repo_path,
-            &["rebase", "-i", base_commit_id.trim()],
+            &["rebase", "-i", "--", base_commit_id],
             &[("GIT_SEQUENCE_EDITOR", &seq_editor), ("GIT_EDITOR", "true")],
             Duration::from_secs(60),
         );
@@ -2371,13 +2487,8 @@ impl GitCli {
     pub fn bisect_start(repo_path: &Path, bad_ref: &str, good_ref: &str) -> GitExecResult {
         let bad = bad_ref.trim();
         let good = good_ref.trim();
-        if bad.is_empty() || good.is_empty() {
-            return GitExecResult {
-                success: false,
-                code: -1,
-                stdout: String::new(),
-                stderr: "Bad and good references cannot be empty".to_string(),
-            };
+        if reject_option_token(bad).is_err() || reject_option_token(good).is_err() {
+            return invalid_input("Invalid bisect reference".to_string());
         }
         Self::run_git(
             repo_path,
@@ -3340,24 +3451,41 @@ mod tests {
     #[test]
     fn test_force_push_args_add_if_includes_only_with_a_lease() {
         assert_eq!(
-            push_arg_list(true, true, true, "origin", Some("main")),
+            push_arg_list(true, true, true, "origin", Some("main")).expect("push args"),
             [
                 "push",
                 "--force-with-lease",
                 "--force-if-includes",
                 "-u",
+                "--",
                 "origin",
                 "main"
             ]
         );
         assert_eq!(
-            push_arg_list(false, false, true, "origin", Some(" ")),
-            ["push", "origin"]
+            push_arg_list(false, false, true, "origin", Some(" ")).expect("push args"),
+            ["push", "--", "origin"]
         );
         assert_eq!(
-            push_arg_list(false, true, false, "origin", Some("dev")),
-            ["push", "--force-with-lease", "origin", "dev"]
+            push_arg_list(false, true, false, "origin", Some("dev")).expect("push args"),
+            ["push", "--force-with-lease", "--", "origin", "dev"]
         );
+        assert!(push_arg_list(false, false, false, "--force", Some("main")).is_err());
+    }
+
+    #[test]
+    fn clone_and_fetch_reject_option_shaped_inputs() {
+        let root = tempdir().expect("tempdir");
+        let cloned = GitCli::clone_repo_with_timeout(
+            "--upload-pack=/tmp/evil",
+            &root.path().join("repo"),
+            Duration::from_secs(5),
+            false,
+        );
+        assert!(!cloned.success);
+        assert!(cloned.stderr.contains("Invalid Git argument"));
+        let fetched = GitCli::fetch(root.path(), "--upload-pack=./payload");
+        assert!(!fetched.success);
     }
 
     #[test]

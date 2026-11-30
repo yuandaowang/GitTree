@@ -1327,6 +1327,15 @@ pub async fn git_create_branch(
     if checkout {
         ensure_trusted(&state, &repo_path)?;
     }
+    if crate::git::cli::reject_option_token(&branch_name).is_err()
+        || start_point
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .is_some_and(|value| crate::git::cli::reject_option_token(value).is_err())
+    {
+        return Err("Invalid branch name".to_string());
+    }
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || {
         let run = || {
