@@ -6,14 +6,21 @@ import { useRepoStore } from '../../stores/useRepoStore';
 import { DiffViewer } from './DiffViewer';
 import { CommitContextMenu, type CommitContextTarget } from './CommitContextMenu';
 import { CommitDetailsModal } from './dialogs/CommitDetailsModal';
+import { UncommittedGraphPanel } from './UncommittedGraphPanel';
 import { SplitResizer, usePersistentSplit } from './SplitResizer';
 import { Tooltip } from '../common/Tooltip';
 import { formatDateTime, formatShortDate } from '../../lib/format';
+import {
+  buildDisplayGraphNodes,
+  hasIncomingEdgeFromAbove,
+  isUncommittedNodeId,
+  type DisplayGraphNode,
+} from '../../lib/commitGraph';
 import type {
   BisectStateInfo,
   BranchInfo,
   CommitFileChange,
-  GraphNode,
+  FileChange,
   TagInfo,
 } from '../../types';
 import {
@@ -44,6 +51,7 @@ export function CommitGraphView() {
   const { t } = useTranslation('repo');
   const {
     graphNodes,
+    files,
     loadingFiles,
     branches,
     tags,
@@ -56,9 +64,11 @@ export function CommitGraphView() {
     selectedCommitFilePath,
     selectedCommitDiff,
     selectCommitFile,
+    setViewMode,
   } = useRepoStore(
     useShallow((s) => ({
       graphNodes: s.graphNodes,
+      files: s.files,
       loadingFiles: s.loadingFiles,
       branches: s.branches,
       tags: s.tags,
@@ -71,6 +81,7 @@ export function CommitGraphView() {
       selectedCommitFilePath: s.selectedCommitFilePath,
       selectedCommitDiff: s.selectedCommitDiff,
       selectCommitFile: s.selectCommitFile,
+      setViewMode: s.setViewMode,
     }))
   );
 
@@ -119,36 +130,65 @@ export function CommitGraphView() {
     maxSize: maxDetailLeftWidth,
   });
 
+  const displayNodes = useMemo(
+    () =>
+      buildDisplayGraphNodes({
+        graphNodes,
+        files,
+        branches,
+        summaryLabel: t('graph.uncommitted.summary'),
+        authorLabel: t('graph.uncommitted.author'),
+        shortIdLabel: t('graph.uncommitted.badge'),
+      }),
+    [graphNodes, files, branches, t]
+  );
+
   const filteredNodes = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
-    if (!q) return graphNodes;
-    return graphNodes.filter(
-      (n) =>
+    if (!q) return displayNodes;
+    return displayNodes.filter((n) => {
+      if (isUncommittedNodeId(n.commit.id)) {
+        return (
+          n.commit.summary.toLowerCase().includes(q) ||
+          'uncommitted changes'.includes(q) ||
+          files.some((f) => f.path.toLowerCase().includes(q))
+        );
+      }
+      return (
         n.commit.summary.toLowerCase().includes(q) ||
         n.commit.id.toLowerCase().includes(q) ||
         n.commit.authorName.toLowerCase().includes(q)
-    );
-  }, [graphNodes, searchTerm]);
+      );
+    });
+  }, [displayNodes, searchTerm, files]);
 
   const selectedNode = useMemo(
     () =>
-      graphNodes.find((n) => n.commit.id === selectedCommitId) ||
+      displayNodes.find((n) => n.commit.id === selectedCommitId) ||
       filteredNodes[0] ||
       null,
-    [graphNodes, filteredNodes, selectedCommitId]
+    [displayNodes, filteredNodes, selectedCommitId]
   );
 
+  const isUncommittedSelected = Boolean(selectedNode && isUncommittedNodeId(selectedNode.commit.id));
+
   const selectedPointingBranches = useMemo(
-    () => (selectedNode ? branches.filter((b) => b.commitId === selectedNode.commit.id) : []),
-    [branches, selectedNode]
+    () =>
+      selectedNode && !isUncommittedSelected
+        ? branches.filter((b) => b.commitId === selectedNode.commit.id)
+        : [],
+    [branches, selectedNode, isUncommittedSelected]
   );
 
   const selectedPointingTags = useMemo(
-    () => (selectedNode ? tags.filter((tag) => tag.commitId === selectedNode.commit.id) : []),
-    [tags, selectedNode]
+    () =>
+      selectedNode && !isUncommittedSelected
+        ? tags.filter((tag) => tag.commitId === selectedNode.commit.id)
+        : [],
+    [tags, selectedNode, isUncommittedSelected]
   );
 
-  if (loadingFiles && graphNodes.length === 0) {
+  if (loadingFiles && displayNodes.length === 0) {
     return (
       <div className="flex-1 flex items-center justify-center text-gray-400 gap-2 p-8">
         <RefreshCw className="w-4 h-4 animate-spin text-teal-600" />
@@ -157,7 +197,7 @@ export function CommitGraphView() {
     );
   }
 
-  if (graphNodes.length === 0) {
+  if (displayNodes.length === 0) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center text-gray-400 gap-2 p-8">
         <GitCommit className="w-8 h-8 opacity-40" />
@@ -184,7 +224,13 @@ export function CommitGraphView() {
           />
         </div>
         <div className="flex items-center gap-2 text-[11px] text-gray-500 font-mono">
-          <span>{t('graph.commitCount', { count: filteredNodes.length })}</span>
+          <span>
+            {t('graph.commitCount', {
+              count: searchTerm.trim()
+                ? filteredNodes.filter((n) => !n.isUncommitted).length
+                : graphNodes.length,
+            })}
+          </span>
           {hasMoreGraph && (
             <button
               type="button"
@@ -210,12 +256,14 @@ export function CommitGraphView() {
       {/* Graph Rows */}
       <CommitGraphRows
         filteredNodes={filteredNodes}
+        files={files}
         branches={branches}
         tags={tags}
         bisectState={bisectState}
         selectedCommitId={selectedNode?.commit.id ?? null}
         showSvg={!searchTerm}
         onSelectCommit={(id) => void setSelectedCommitId(id)}
+        onDoubleClickUncommitted={() => setViewMode('status')}
         onContextMenuCommit={(e, node, pointingBranches) => {
           e.preventDefault();
           e.stopPropagation();
@@ -247,84 +295,94 @@ export function CommitGraphView() {
               style={{ width: `${detailLeftWidth}px` }}
               className="flex flex-col overflow-hidden shrink-0"
             >
-              <div className="p-3 border-b border-gray-200 dark:border-gray-800 space-y-1.5 overflow-y-auto max-h-[45%]">
-              <div className="flex items-start justify-between gap-2">
-                <h3 className="font-bold text-xs text-gray-900 dark:text-gray-100 leading-snug">
-                  {selectedNode.commit.summary}
-                </h3>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-gray-200 dark:bg-gray-800 text-teal-600 dark:text-teal-400 font-bold">
-                    {selectedNode.commit.shortId}
-                  </span>
-                  <Tooltip content={t('graph.detailsTooltip')}>
-                    <button
-                      type="button"
-                      onClick={() => setIsDetailsOpen(true)}
-                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:border-teal-500 hover:text-teal-600 dark:hover:text-teal-400 transition-colors"
-                    >
-                      <Info className="w-3 h-3" />
-                      <span>{t('graph.detailsButton')}</span>
-                    </button>
-                  </Tooltip>
-                </div>
-              </div>
+              {isUncommittedSelected ? (
+                <UncommittedGraphPanel />
+              ) : (
+                <>
+                  <div className="p-3 border-b border-gray-200 dark:border-gray-800 space-y-1.5 overflow-y-auto max-h-[45%]">
+                    <div className="flex items-start justify-between gap-2">
+                      <h3 className="font-bold text-xs text-gray-900 dark:text-gray-100 leading-snug">
+                        {selectedNode.commit.summary}
+                      </h3>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-gray-200 dark:bg-gray-800 text-teal-600 dark:text-teal-400 font-bold">
+                          {selectedNode.commit.shortId}
+                        </span>
+                        <Tooltip content={t('graph.detailsTooltip')}>
+                          <button
+                            type="button"
+                            onClick={() => setIsDetailsOpen(true)}
+                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:border-teal-500 hover:text-teal-600 dark:hover:text-teal-400 transition-colors"
+                          >
+                            <Info className="w-3 h-3" />
+                            <span>{t('graph.detailsButton')}</span>
+                          </button>
+                        </Tooltip>
+                      </div>
+                    </div>
 
-              {selectedNode.commit.message &&
-                selectedNode.commit.message.trim() !== selectedNode.commit.summary.trim() && (
-                  <p className="text-[11px] text-gray-600 dark:text-gray-400 whitespace-pre-wrap">
-                    {selectedNode.commit.message}
-                  </p>
-                )}
+                    {selectedNode.commit.message &&
+                      selectedNode.commit.message.trim() !== selectedNode.commit.summary.trim() && (
+                        <p className="text-[11px] text-gray-600 dark:text-gray-400 whitespace-pre-wrap">
+                          {selectedNode.commit.message}
+                        </p>
+                      )}
 
-              <div className="flex flex-wrap items-center gap-3 text-[11px] text-gray-500 pt-0.5">
-                <span className="flex items-center gap-1">
-                  <User className="w-3 h-3 text-gray-400" />
-                  <span>{selectedNode.commit.authorName}</span>
-                </span>
-                <span className="flex items-center gap-1">
-                  <Calendar className="w-3 h-3 text-gray-400" />
-                  <span>{formatDateTime(selectedNode.commit.timestamp)}</span>
-                </span>
-              </div>
+                    <div className="flex flex-wrap items-center gap-3 text-[11px] text-gray-500 pt-0.5">
+                      <span className="flex items-center gap-1">
+                        <User className="w-3 h-3 text-gray-400" />
+                        <span>{selectedNode.commit.authorName}</span>
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <Calendar className="w-3 h-3 text-gray-400" />
+                        <span>{formatDateTime(selectedNode.commit.timestamp)}</span>
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="px-3 py-1.5 bg-gray-100/70 dark:bg-gray-900 text-[10px] font-bold text-gray-500 uppercase tracking-wider border-b border-gray-200 dark:border-gray-800">
+                    {t('graph.changedFiles', { count: selectedCommitFiles.length })}
+                  </div>
+
+                  <CommitFilesList
+                    files={selectedCommitFiles}
+                    selectedPath={selectedCommitFilePath}
+                    onSelect={(path) => void selectCommitFile(path)}
+                  />
+                </>
+              )}
             </div>
 
-            <div className="px-3 py-1.5 bg-gray-100/70 dark:bg-gray-900 text-[10px] font-bold text-gray-500 uppercase tracking-wider border-b border-gray-200 dark:border-gray-800">
-              {t('graph.changedFiles', { count: selectedCommitFiles.length })}
-            </div>
-
-            <CommitFilesList
-              files={selectedCommitFiles}
-              selectedPath={selectedCommitFilePath}
-              onSelect={(path) => void selectCommitFile(path)}
+            <SplitResizer
+              orientation="vertical"
+              onDragDelta={(delta) => setDetailLeftWidth((w) => w + delta)}
+              onReset={resetDetailLeftWidth}
             />
+
+            {isUncommittedSelected ? (
+              <DiffViewer />
+            ) : (
+              <DiffViewer
+                diffOverride={selectedCommitDiff}
+                filePathOverride={selectedCommitFilePath}
+                badgeOverride={t('graph.commitBadge', { sha: selectedNode.commit.shortId })}
+                revisionOverride={selectedNode.commit.id}
+                loadingOverride={false}
+                onLoadFull={() => {
+                  if (selectedCommitFilePath) {
+                    void selectCommitFile(selectedCommitFilePath, true);
+                  }
+                }}
+              />
+            )}
           </div>
-
-          <SplitResizer
-            orientation="vertical"
-            onDragDelta={(delta) => setDetailLeftWidth((w) => w + delta)}
-            onReset={resetDetailLeftWidth}
-          />
-
-          <DiffViewer
-            diffOverride={selectedCommitDiff}
-            filePathOverride={selectedCommitFilePath}
-            badgeOverride={t('graph.commitBadge', { sha: selectedNode.commit.shortId })}
-            revisionOverride={selectedNode.commit.id}
-            loadingOverride={false}
-            onLoadFull={() => {
-              if (selectedCommitFilePath) {
-                void selectCommitFile(selectedCommitFilePath, true);
-              }
-            }}
-          />
-        </div>
         </>
       )}
 
       <CommitDetailsModal
-        isOpen={isDetailsOpen}
+        isOpen={isDetailsOpen && !isUncommittedSelected}
         onClose={() => setIsDetailsOpen(false)}
-        commit={selectedNode?.commit ?? null}
+        commit={isUncommittedSelected ? null : (selectedNode?.commit ?? null)}
         pointingBranches={selectedPointingBranches}
         pointingTags={selectedPointingTags}
         changedFiles={selectedCommitFiles}
@@ -416,30 +474,36 @@ function CommitFilesList({
 
 function CommitGraphRows({
   filteredNodes,
+  files,
   branches,
   tags,
   bisectState,
   selectedCommitId,
   showSvg,
   onSelectCommit,
+  onDoubleClickUncommitted,
   onContextMenuCommit,
 }: {
-  filteredNodes: GraphNode[];
+  filteredNodes: DisplayGraphNode[];
+  files: FileChange[];
   branches: BranchInfo[];
   tags: TagInfo[];
   bisectState: BisectStateInfo | null;
   selectedCommitId: string | null;
   showSvg: boolean;
   onSelectCommit: (id: string) => void;
+  onDoubleClickUncommitted: () => void;
   onContextMenuCommit: (
     e: React.MouseEvent,
-    node: GraphNode,
+    node: DisplayGraphNode,
     pointingBranches: BranchInfo[]
   ) => void;
 }) {
   const { t } = useTranslation('repo');
   const scrollRef = useRef<HTMLDivElement>(null);
   const useVirtual = filteredNodes.length > 30;
+  const stagedCount = useMemo(() => files.filter((f) => f.isStaged).length, [files]);
+  const unstagedCount = files.length - stagedCount;
 
   const branchesByCommit = useMemo(() => {
     const map = new Map<string, BranchInfo[]>();
@@ -478,13 +542,14 @@ function CommitGraphRows({
     );
   }
 
-  const renderRow = (node: GraphNode, rowIndex: number, style?: React.CSSProperties) => {
+  const renderRow = (node: DisplayGraphNode, rowIndex: number, style?: React.CSSProperties) => {
     const { commit, lane, edges, passThroughLanes } = node;
+    const isUncommitted = Boolean(node.isUncommitted);
     const isSelected = selectedCommitId === commit.id;
-    const pointingBranches = branchesByCommit.get(commit.id) ?? [];
-    const pointingTags = tagsByCommit.get(commit.id) ?? [];
+    const pointingBranches = isUncommitted ? [] : (branchesByCommit.get(commit.id) ?? []);
+    const pointingTags = isUncommitted ? [] : (tagsByCommit.get(commit.id) ?? []);
 
-    const isBisectActive = Boolean(bisectState?.active);
+    const isBisectActive = !isUncommitted && Boolean(bisectState?.active);
     const isBisectCulprit = isBisectActive && bisectState?.culpritCommit?.id === commit.id;
     const isBisectHead = isBisectActive && bisectState?.currentCommitId === commit.id;
     const isBisectBad = isBisectActive && bisectState?.badCommitId === commit.id;
@@ -492,17 +557,25 @@ function CommitGraphRows({
     const isBisectSkip = isBisectActive && bisectState?.skippedCommitIds.includes(commit.id);
 
     const color = LANE_COLORS[lane % LANE_COLORS.length];
+    const uncommittedColor = '#94a3b8';
     const nodeX = lane * LANE_WIDTH + 10;
     const nodeY = ROW_HEIGHT / 2;
+    const prevNode = rowIndex > 0 ? filteredNodes[rowIndex - 1] : undefined;
+    const hasIncoming = hasIncomingEdgeFromAbove(prevNode, node);
 
     return (
       <div
         key={commit.id}
         onClick={() => onSelectCommit(commit.id)}
+        onDoubleClick={isUncommitted ? onDoubleClickUncommitted : undefined}
         onContextMenu={(e) => onContextMenuCommit(e, node, pointingBranches)}
         style={{ height: `${ROW_HEIGHT}px`, ...style }}
         className={`grid grid-cols-[120px_76px_1fr_130px_96px] items-center px-3 text-xs cursor-pointer border-b border-gray-100/70 dark:border-gray-800/40 transition-colors ${
-          isBisectCulprit
+          isUncommitted
+            ? isSelected
+              ? 'bg-amber-50/90 dark:bg-amber-950/50 text-gray-900 dark:text-gray-100 font-semibold'
+              : 'bg-gray-50/80 dark:bg-gray-800/30 hover:bg-amber-50/50 dark:hover:bg-amber-950/30 text-gray-900 dark:text-gray-100 font-semibold'
+            : isBisectCulprit
             ? 'bg-emerald-50/90 dark:bg-emerald-950/50 text-emerald-950 dark:text-emerald-100 font-semibold'
             : isBisectHead
             ? 'bg-amber-50/90 dark:bg-amber-950/40 text-amber-950 dark:text-amber-100 font-medium'
@@ -529,7 +602,30 @@ function CommitGraphRows({
                 );
               })}
 
-              {rowIndex > 0 && (
+              {node.uncommittedPassThroughLane !== undefined && (
+                <line
+                  x1={node.uncommittedPassThroughLane * LANE_WIDTH + 10}
+                  y1={0}
+                  x2={node.uncommittedPassThroughLane * LANE_WIDTH + 10}
+                  y2={ROW_HEIGHT}
+                  stroke={uncommittedColor}
+                  strokeWidth="1.75"
+                />
+              )}
+
+              {node.uncommittedIncomingFromLane !== undefined && (
+                <path
+                  d={`M ${node.uncommittedIncomingFromLane * LANE_WIDTH + 10} 0 C ${
+                    node.uncommittedIncomingFromLane * LANE_WIDTH + 10
+                  } ${nodeY * 0.6}, ${nodeX} ${nodeY * 0.4}, ${nodeX} ${nodeY}`}
+                  fill="none"
+                  stroke={uncommittedColor}
+                  strokeWidth="1.75"
+                  strokeLinecap="round"
+                />
+              )}
+
+              {hasIncoming && (
                 <line
                   x1={nodeX}
                   y1={0}
@@ -543,8 +639,11 @@ function CommitGraphRows({
               {edges.map((e, idx) => {
                 const targetX = e.toLane * LANE_WIDTH + 10;
                 const targetY = ROW_HEIGHT;
-                const edgeColor =
-                  e.toLane === lane ? color : LANE_COLORS[e.toLane % LANE_COLORS.length];
+                const edgeColor = isUncommitted
+                  ? uncommittedColor
+                  : e.toLane === lane
+                  ? color
+                  : LANE_COLORS[e.toLane % LANE_COLORS.length];
                 return (
                   <path
                     key={idx}
@@ -559,21 +658,41 @@ function CommitGraphRows({
                 );
               })}
 
-              <circle
-                cx={nodeX}
-                cy={nodeY}
-                r="4"
-                fill={color}
-                stroke="white"
-                strokeWidth="1.5"
-                className="dark:stroke-gray-900"
-              />
+              {isUncommitted ? (
+                <circle
+                  cx={nodeX}
+                  cy={nodeY}
+                  r="4.25"
+                  fill="white"
+                  stroke="#64748b"
+                  strokeWidth="2"
+                  className="dark:fill-gray-900 dark:stroke-gray-400"
+                />
+              ) : (
+                <circle
+                  cx={nodeX}
+                  cy={nodeY}
+                  r="4"
+                  fill={color}
+                  stroke="white"
+                  strokeWidth="1.5"
+                  className="dark:stroke-gray-900"
+                />
+              )}
             </svg>
           )}
         </div>
 
-        <div className="font-mono text-[11px] text-teal-600 dark:text-teal-400 font-bold truncate">
-          {commit.shortId}
+        <div className="truncate">
+          {isUncommitted ? (
+            <span className="inline-block font-mono text-[10px] px-1.5 py-0.2 rounded bg-amber-100/90 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 font-bold">
+              {commit.shortId}
+            </span>
+          ) : (
+            <span className="font-mono text-[11px] text-teal-600 dark:text-teal-400 font-bold">
+              {commit.shortId}
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-1.5 truncate pr-2">
@@ -625,15 +744,24 @@ function CommitGraphRows({
             </span>
           )}
 
-          <span className="truncate text-xs">{commit.summary}</span>
+          <span className={`truncate text-xs ${isUncommitted ? 'font-bold' : ''}`}>
+            {commit.summary}
+          </span>
+          {isUncommitted && (
+            <span className="text-[10px] font-normal text-gray-500 dark:text-gray-400 shrink-0">
+              ({t('graph.uncommitted.statsSummary', { count: files.length })}
+              {stagedCount > 0 ? ` · ${t('graph.uncommitted.stagedBadge', { count: stagedCount })}` : ''}
+              {unstagedCount > 0 ? ` · ${t('graph.uncommitted.unstagedBadge', { count: unstagedCount })}` : ''})
+            </span>
+          )}
         </div>
 
-        <div className="text-gray-500 dark:text-gray-400 truncate text-[11px] pr-2">
+        <div className="text-gray-500 dark:text-gray-400 truncate text-[11px] pr-2 font-normal">
           {commit.authorName}
         </div>
 
-        <div className="text-right text-gray-400 font-mono text-[10px] whitespace-nowrap">
-          {formatShortDate(commit.timestamp)}
+        <div className="text-right text-gray-400 font-mono text-[10px] whitespace-nowrap font-normal">
+          {isUncommitted ? t('graph.uncommitted.now') : formatShortDate(commit.timestamp)}
         </div>
       </div>
     );

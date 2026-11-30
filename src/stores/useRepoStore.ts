@@ -15,6 +15,7 @@ import type {
   WorktreeInfo,
 } from '../types';
 import { tauriApi } from '../lib/tauri';
+import { UNCOMMITTED_COMMIT_ID } from '../lib/commitGraph';
 import { useWorkspaceStore } from './useWorkspaceStore';
 import i18n from '../i18n';
 import toast from 'react-hot-toast';
@@ -290,6 +291,36 @@ function syncDashboardCard(repoPath: string) {
   void useWorkspaceStore.getState().refreshSingleProjectByPath(repoPath);
 }
 
+function pickMatchingWorkingFile(
+  files: FileChange[],
+  selectedFilePath: string | null,
+  selectedFileStaged: boolean
+): FileChange | null {
+  return (
+    files.find((f) => f.path === selectedFilePath && f.isStaged === selectedFileStaged) ??
+    files.find((f) => f.path === selectedFilePath) ??
+    files[0] ??
+    null
+  );
+}
+
+function resolveDefaultHistoryCommitId(
+  files: FileChange[],
+  graphNodes: GraphNode[],
+  currentSelectedId: string | null
+): string | null {
+  if (currentSelectedId === UNCOMMITTED_COMMIT_ID) {
+    return files.length > 0 ? UNCOMMITTED_COMMIT_ID : graphNodes[0]?.commit.id ?? null;
+  }
+  if (currentSelectedId) {
+    return currentSelectedId;
+  }
+  if (files.length > 0) {
+    return UNCOMMITTED_COMMIT_ID;
+  }
+  return graphNodes[0]?.commit.id ?? null;
+}
+
 function createDefaultSession(): RepoSessionSnapshot {
   const configuredPageSize =
     useWorkspaceStore.getState().settings.commitGraphPageSize || INITIAL_GRAPH_LIMIT;
@@ -346,12 +377,24 @@ export const useRepoStore = create<RepoState>((set, get) => ({
       void get().loadRepoData();
     } else if (Date.now() - restored.lastFetchedAt > SESSION_STALE_MS) {
       void get().loadRepoData({ silent: true });
-    } else if (
-      restored.viewMode === 'history' &&
-      restored.selectedCommitId &&
-      restored.selectedCommitFiles.length === 0
-    ) {
-      void get().setSelectedCommitId(restored.selectedCommitId);
+    } else if (restored.viewMode === 'history') {
+      const targetId = resolveDefaultHistoryCommitId(
+        restored.files,
+        restored.graphNodes,
+        restored.selectedCommitId
+      );
+      if (targetId === UNCOMMITTED_COMMIT_ID) {
+        if (!restored.activeDiff || restored.selectedCommitId !== UNCOMMITTED_COMMIT_ID) {
+          void get().setSelectedCommitId(UNCOMMITTED_COMMIT_ID);
+        }
+      } else if (
+        targetId &&
+        (targetId !== restored.selectedCommitId || restored.selectedCommitFiles.length === 0)
+      ) {
+        void get().setSelectedCommitId(targetId);
+      } else if (!targetId && restored.selectedCommitId !== null) {
+        void get().setSelectedCommitId(null);
+      }
     }
   },
 
@@ -406,18 +449,32 @@ export const useRepoStore = create<RepoState>((set, get) => ({
     const state = get();
     if (viewMode === 'status') {
       if (state.files.length > 0 && !state.activeDiff) {
-        const target =
-          state.files.find(
-            (f) => f.path === state.selectedFilePath && f.isStaged === state.selectedFileStaged
-          ) ?? state.files[0];
+        const target = pickMatchingWorkingFile(
+          state.files,
+          state.selectedFilePath,
+          state.selectedFileStaged
+        );
         if (target) {
           void get().selectFile(target.path, target.isStaged);
         }
       }
     } else if (viewMode === 'history') {
-      const targetCommit = state.selectedCommitId ?? state.graphNodes[0]?.commit.id ?? null;
-      if (targetCommit && state.selectedCommitFiles.length === 0) {
+      const targetCommit = resolveDefaultHistoryCommitId(
+        state.files,
+        state.graphNodes,
+        state.selectedCommitId
+      );
+      if (targetCommit === UNCOMMITTED_COMMIT_ID) {
+        if (!state.activeDiff || state.selectedCommitId !== UNCOMMITTED_COMMIT_ID) {
+          void get().setSelectedCommitId(UNCOMMITTED_COMMIT_ID);
+        }
+      } else if (
+        targetCommit &&
+        (targetCommit !== state.selectedCommitId || state.selectedCommitFiles.length === 0)
+      ) {
         void get().setSelectedCommitId(targetCommit);
+      } else if (!targetCommit && state.selectedCommitId !== null) {
+        void get().setSelectedCommitId(null);
       }
     }
   },
@@ -447,7 +504,7 @@ export const useRepoStore = create<RepoState>((set, get) => ({
   lastFetchedAt: 0,
 
   setSelectedCommitId: async (id) => {
-    const { currentRepoPath } = get();
+    const { currentRepoPath, files, selectedFilePath, selectedFileStaged } = get();
     set({
       selectedCommitId: id,
       selectedCommitFiles: [],
@@ -456,6 +513,20 @@ export const useRepoStore = create<RepoState>((set, get) => ({
     });
     if (!currentRepoPath || !id) {
       set((s) => ({ sessions: saveCurrentSession(s) }));
+      return;
+    }
+
+    if (id === UNCOMMITTED_COMMIT_ID) {
+      const target = pickMatchingWorkingFile(files, selectedFilePath, selectedFileStaged);
+      if (target) {
+        void get().selectFile(target.path, target.isStaged);
+      } else {
+        set((s) => ({
+          selectedFilePath: null,
+          activeDiff: null,
+          sessions: saveCurrentSession(s),
+        }));
+      }
       return;
     }
 
@@ -1272,15 +1343,19 @@ export const useRepoStore = create<RepoState>((set, get) => ({
       });
 
       const currentStateBeforeGraph = get();
-      if (currentStateBeforeGraph.viewMode === 'status') {
+      if (
+        currentStateBeforeGraph.viewMode === 'status' ||
+        (currentStateBeforeGraph.viewMode === 'history' &&
+          currentStateBeforeGraph.selectedCommitId === UNCOMMITTED_COMMIT_ID)
+      ) {
         const { selectedFilePath, selectedFileStaged } = currentStateBeforeGraph;
-        const matchingCurrent =
-          files.find((f) => f.path === selectedFilePath && f.isStaged === selectedFileStaged) ??
-          files.find((f) => f.path === selectedFilePath);
+        const matchingCurrent = pickMatchingWorkingFile(
+          files,
+          selectedFilePath,
+          selectedFileStaged
+        );
         if (matchingCurrent) {
           void get().selectFile(matchingCurrent.path, matchingCurrent.isStaged);
-        } else if (files.length > 0) {
-          void get().selectFile(files[0].path, files[0].isStaged);
         } else {
           set({ selectedFilePath: null, activeDiff: null });
         }
@@ -1307,10 +1382,15 @@ export const useRepoStore = create<RepoState>((set, get) => ({
 
       const { viewMode, selectedCommitId } = get();
       if (viewMode === 'history') {
-        if (selectedCommitId) {
-          void get().setSelectedCommitId(selectedCommitId);
-        } else if (graphNodes.length > 0) {
-          void get().setSelectedCommitId(graphNodes[0].commit.id);
+        const nextCommitId = resolveDefaultHistoryCommitId(files, graphNodes, selectedCommitId);
+        if (nextCommitId === UNCOMMITTED_COMMIT_ID) {
+          if (selectedCommitId !== UNCOMMITTED_COMMIT_ID) {
+            void get().setSelectedCommitId(UNCOMMITTED_COMMIT_ID);
+          }
+        } else if (nextCommitId) {
+          void get().setSelectedCommitId(nextCommitId);
+        } else if (selectedCommitId !== null) {
+          void get().setSelectedCommitId(null);
         }
       }
     } catch (e: unknown) {

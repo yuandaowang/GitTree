@@ -402,7 +402,7 @@ export function FileStatusView() {
   );
 }
 
-function FileRow({
+export function FileRow({
   file,
   isSelected,
   checked,

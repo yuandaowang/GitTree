@@ -218,6 +218,25 @@
     "commitBadge": "提交 {{sha}}",
     "detailsButton": "详情",
     "detailsTooltip": "查看完整提交详情",
+    "uncommitted": {
+      "badge": "工作区",
+      "summary": "未提交的变更",
+      "author": "当前工作区",
+      "now": "当前",
+      "statsSummary": "{{count}} 个文件变动",
+      "stagedBadge": "已暂存 {{count}}",
+      "unstagedBadge": "未暂存 {{count}}",
+      "conflictedBadge": "冲突 {{count}}",
+      "goCommitButton": "去提交",
+      "goCommitTooltip": "切换到文件状态与提交视图（双击节点也可直达）",
+      "stashButton": "贮藏",
+      "stashTooltip": "将当前未提交改动贮藏 (Stash)",
+      "discardAllButton": "丢弃未暂存",
+      "discardAllTooltip": "丢弃全部未暂存改动与未追踪文件",
+      "confirmDiscardAllTitle": "丢弃全部未暂存改动",
+      "confirmDiscardAllMsg": "确定丢弃全部 {{count}} 个未暂存文件中的工作区改动（含未追踪文件）吗？此操作不可撤销！",
+      "doubleClickHint": "可直接在此暂存/取消暂存文件或 Hunk，双击行进入完整提交视图"
+    },
     "details": {
       "title": "提交详情",
       "commitLabel": "提交",
@@ -236,6 +255,12 @@
       "copiedToast": "已复制到剪贴板"
     },
     "contextMenu": {
+      "openStatusView": "打开提交 / 文件状态视图",
+      "stageAll": "暂存全部改动 (Stage All)",
+      "unstageAll": "取消全部暂存 (Unstage All)",
+      "stashChanges": "贮藏改动 (Stash)...",
+      "createBranchFromHead": "基于当前 HEAD 创建分支...",
+      "discardAllUnstaged": "丢弃全部未暂存改动...",
       "checkoutBranch": "检出分支“{{name}}”",
       "checkoutCommit": "检出提交“{{sha}}”（分离头指针）",
       "createBranch": "创建分支...",

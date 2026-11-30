@@ -18,8 +18,13 @@ import {
   X,
   Layers,
   SearchCode,
+  Plus,
+  Minus,
+  Archive,
+  FileEdit,
 } from 'lucide-react';
 import type { BranchInfo, CommitInfo } from '../../types';
+import { isUncommittedNodeId } from '../../lib/commitGraph';
 import { useRepoStore } from '../../stores/useRepoStore';
 import { confirmDialog } from '../../stores/useConfirmStore';
 
@@ -46,6 +51,7 @@ export function CommitContextMenu({ target, onClose }: CommitContextMenuProps) {
   const { t } = useTranslation(['repo', 'common']);
   const {
     branches,
+    files,
     checkoutBranch,
     createBranch,
     createTag,
@@ -56,10 +62,16 @@ export function CommitContextMenu({ target, onClose }: CommitContextMenuProps) {
     rebaseOnto,
     openInteractiveRebase,
     openBisectModal,
+    stageAll,
+    unstageAll,
+    discardFiles,
+    setViewMode,
+    openStashModal,
     executingCmd,
   } = useRepoStore(
     useShallow((s) => ({
       branches: s.branches,
+      files: s.files,
       checkoutBranch: s.checkoutBranch,
       createBranch: s.createBranch,
       createTag: s.createTag,
@@ -70,6 +82,11 @@ export function CommitContextMenu({ target, onClose }: CommitContextMenuProps) {
       rebaseOnto: s.rebaseOnto,
       openInteractiveRebase: s.openInteractiveRebase,
       openBisectModal: s.openBisectModal,
+      stageAll: s.stageAll,
+      unstageAll: s.unstageAll,
+      discardFiles: s.discardFiles,
+      setViewMode: s.setViewMode,
+      openStashModal: s.openStashModal,
       executingCmd: s.executingCmd,
     }))
   );
@@ -188,6 +205,96 @@ export function CommitContextMenu({ target, onClose }: CommitContextMenuProps) {
   const renderContextMenu = () => {
     if (!target) return null;
     const { commit, pointingBranches } = target;
+    if (isUncommittedNodeId(commit.id)) {
+      const stagedFiles = files.filter((f) => f.isStaged);
+      const unstagedFiles = files.filter((f) => !f.isStaged);
+      return createPortal(
+        <div
+          ref={menuRef}
+          role="menu"
+          onContextMenu={(e) => e.preventDefault()}
+          style={{ left: `${position.left}px`, top: `${position.top}px` }}
+          className="fixed z-50 min-w-56 py-1 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 shadow-2xl text-xs select-none"
+        >
+          <MenuItem
+            icon={<FileEdit className="w-3.5 h-3.5 text-teal-600" />}
+            label={t('repo:graph.contextMenu.openStatusView')}
+            onClick={() => {
+              onClose();
+              setViewMode('status');
+            }}
+          />
+
+          <MenuSeparator />
+
+          <MenuItem
+            icon={<Plus className="w-3.5 h-3.5 text-emerald-600" />}
+            label={t('repo:graph.contextMenu.stageAll')}
+            disabled={unstagedFiles.length === 0}
+            onClick={() => {
+              onClose();
+              void stageAll();
+            }}
+          />
+          <MenuItem
+            icon={<Minus className="w-3.5 h-3.5 text-amber-600" />}
+            label={t('repo:graph.contextMenu.unstageAll')}
+            disabled={stagedFiles.length === 0}
+            onClick={() => {
+              onClose();
+              void unstageAll();
+            }}
+          />
+          <MenuItem
+            icon={<Archive className="w-3.5 h-3.5 text-blue-600" />}
+            label={t('repo:graph.contextMenu.stashChanges')}
+            onClick={() => {
+              onClose();
+              openStashModal();
+            }}
+          />
+
+          <MenuSeparator />
+
+          <MenuItem
+            icon={<GitBranch className="w-3.5 h-3.5 text-blue-600" />}
+            label={t('repo:graph.contextMenu.createBranchFromHead')}
+            disabled={!currentHeadCommitId}
+            onClick={() => {
+              if (!currentHeadCommitId) return;
+              openBranchPrompt({
+                ...commit,
+                id: currentHeadCommitId,
+                shortId: currentHeadCommitId.slice(0, 7),
+              });
+            }}
+          />
+
+          <MenuSeparator />
+
+          <MenuItem
+            icon={<RotateCcw className="w-3.5 h-3.5 text-rose-500" />}
+            label={t('repo:graph.contextMenu.discardAllUnstaged')}
+            danger
+            disabled={unstagedFiles.length === 0}
+            onClick={() => {
+              onClose();
+              void confirmDialog({
+                title: t('repo:graph.uncommitted.confirmDiscardAllTitle'),
+                message: t('repo:graph.uncommitted.confirmDiscardAllMsg', {
+                  count: unstagedFiles.length,
+                }),
+                danger: true,
+              }).then((ok) => {
+                if (ok) void discardFiles(unstagedFiles.map((f) => f.path));
+              });
+            }}
+          />
+        </div>,
+        document.body
+      );
+    }
+
     const isHeadCommit = currentHeadCommitId === commit.id;
     const localPointingBranches = pointingBranches.filter((b) => !b.isRemote && !b.isCurrent);
     const submenuAnchorClass = flipSubmenuLeft ? 'right-full mr-1' : 'left-full ml-1';

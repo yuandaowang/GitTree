@@ -218,6 +218,25 @@
     "commitBadge": "Commit {{sha}}",
     "detailsButton": "Details",
     "detailsTooltip": "View full commit details",
+    "uncommitted": {
+      "badge": "WIP",
+      "summary": "Uncommitted changes",
+      "author": "Working Tree",
+      "now": "Now",
+      "statsSummary": "{{count}} files changed",
+      "stagedBadge": "Staged {{count}}",
+      "unstagedBadge": "Unstaged {{count}}",
+      "conflictedBadge": "Conflicted {{count}}",
+      "goCommitButton": "Commit",
+      "goCommitTooltip": "Switch to File Status & Commit view (or double-click row)",
+      "stashButton": "Stash",
+      "stashTooltip": "Stash current uncommitted changes",
+      "discardAllButton": "Discard Unstaged",
+      "discardAllTooltip": "Discard all unstaged working tree changes and untracked files",
+      "confirmDiscardAllTitle": "Discard All Unstaged Changes",
+      "confirmDiscardAllMsg": "Are you sure you want to discard working tree changes across all {{count}} unstaged files (including untracked files)? This cannot be undone!",
+      "doubleClickHint": "Stage/unstage files or hunks right here, or double-click row to commit"
+    },
     "details": {
       "title": "Commit Details",
       "commitLabel": "Commit",
@@ -236,6 +255,12 @@
       "copiedToast": "Copied to clipboard"
     },
     "contextMenu": {
+      "openStatusView": "Open File Status / Commit View",
+      "stageAll": "Stage All Changes",
+      "unstageAll": "Unstage All Changes",
+      "stashChanges": "Stash Changes...",
+      "createBranchFromHead": "Create Branch at HEAD...",
+      "discardAllUnstaged": "Discard All Unstaged Changes...",
       "checkoutBranch": "Checkout Branch \"{{name}}\"",
       "checkoutCommit": "Checkout Commit \"{{sha}}\" (Detached HEAD)",
       "createBranch": "Branch...",
