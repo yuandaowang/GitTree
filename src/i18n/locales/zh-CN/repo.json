@@ -433,7 +433,8 @@
     "tabs": {
       "treemap": "代码热点树图",
       "ownership": "归属与代码老化",
-      "branches": "分支分歧雷达"
+      "branches": "分支分歧雷达",
+      "coupling": "隐式耦合图"
     },
     "treemap": {
       "title": "代码热点矩形树图 (Treemap)",
@@ -473,6 +474,17 @@
       "aheadBehind": "领先 +{{ahead}} / 落后 -{{behind}}",
       "deleteMergedBtn": "清理分支",
       "confirmDeleteMerged": "确定删除已合入主干的本地分支“{{name}}”吗？"
+    },
+    "coupling": {
+      "title": "隐式耦合关系图 (Temporal Coupling)",
+      "subtitle": "经常在同一次提交中被成对修改的文件组合（已自动过滤超过 25 个文件的大批量格式化提交）",
+      "empty": "当前统计窗口内未发现重复协同修改（≥ 2 次）的文件对。",
+      "pairsCount": "共 {{count}} 组耦合",
+      "coChanges": "协同 {{count}} 次",
+      "strength": "耦合度 {{pct}}%",
+      "legendLow": "< 40%",
+      "legendMid": "40–69%",
+      "legendHigh": "≥ 70% 强耦合"
     }
   },
   "toast": {

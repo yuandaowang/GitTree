@@ -343,6 +343,15 @@ export interface BranchDivergenceInfo {
   overlapFilesCount: number;
 }
 
+export interface TemporalCouplingEdge {
+  fileA: string;
+  fileB: string;
+  coChanges: number;
+  touchesA: number;
+  touchesB: number;
+  couplingPct: number;
+}
+
 export interface RepoInsightsSummary {
   windowDays: number;
   maxCommits: number;
@@ -354,6 +363,7 @@ export interface RepoInsightsSummary {
   directoryOwnership: DirectoryOwnershipStat[];
   codeAgeBuckets: CodeAgeBucket[];
   branchDivergence: BranchDivergenceInfo[];
+  couplingPairs?: TemporalCouplingEdge[];
 }
 
 export interface RepoCompareSummary {

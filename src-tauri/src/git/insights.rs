@@ -2,6 +2,7 @@ use crate::git::reader::{collect_diff, map_delta_status, DEFAULT_MAX_DIFF_LINES}
 use crate::models::{
     AuthorShareStat, BranchDivergenceInfo, CodeAgeBucket, CommitFileChange, CommitInfo, DiffFile,
     DirectoryOwnershipStat, InsightFileNode, RepoCompareSummary, RepoInsightsSummary,
+    TemporalCouplingEdge,
 };
 use git2::{BranchType, DiffOptions, ObjectType, Oid, Repository, Sort, TreeWalkMode, TreeWalkResult};
 use std::collections::{HashMap, HashSet};
@@ -12,6 +13,7 @@ pub struct GitInsights;
 const DEFAULT_WINDOW_DAYS: u32 = 90;
 const DEFAULT_MAX_COMMITS: usize = 1000;
 const BULK_COMMIT_FILE_THRESHOLD: usize = 300;
+const MAX_COCHANGE_FILES_PER_COMMIT: usize = 25;
 const MAX_COMPARE_COMMITS: usize = 500;
 
 #[derive(Default)]
@@ -87,6 +89,7 @@ impl GitInsights {
                 directory_ownership: Vec::new(),
                 code_age_buckets: Vec::new(),
                 branch_divergence: Vec::new(),
+                coupling_pairs: Vec::new(),
             });
         };
 
@@ -123,6 +126,7 @@ impl GitInsights {
         let _ = revwalk.set_sorting(Sort::TIME);
 
         let mut file_accums: HashMap<String, FileAccum> = HashMap::new();
+        let mut cochange_counts: HashMap<(String, String), usize> = HashMap::new();
         let mut analyzed_commits: usize = 0;
 
         for oid_res in revwalk {
@@ -157,6 +161,7 @@ impl GitInsights {
                 .trim()
                 .to_string();
 
+            let mut commit_tracked_files: Vec<String> = Vec::new();
             for delta in diff.deltas() {
                 let Some(path) = delta
                     .new_file()
@@ -169,6 +174,7 @@ impl GitInsights {
                 if !tracked_sizes.contains_key(&path) {
                     continue;
                 }
+                commit_tracked_files.push(path.clone());
                 let entry = file_accums.entry(path).or_default();
                 if ts > entry.last_modified_ts {
                     entry.last_modified_ts = ts;
@@ -176,6 +182,23 @@ impl GitInsights {
                 if attribute_churn {
                     entry.touch_count += 1;
                     *entry.authors.entry(author_name.clone()).or_insert(0) += 1;
+                }
+            }
+
+            // Record unordered co-change pairs only for focused commits to avoid formatting-commit noise.
+            commit_tracked_files.sort();
+            commit_tracked_files.dedup();
+            if commit_tracked_files.len() >= 2
+                && commit_tracked_files.len() <= MAX_COCHANGE_FILES_PER_COMMIT
+            {
+                for i in 0..commit_tracked_files.len() {
+                    for j in (i + 1)..commit_tracked_files.len() {
+                        let key = (
+                            commit_tracked_files[i].clone(),
+                            commit_tracked_files[j].clone(),
+                        );
+                        *cochange_counts.entry(key).or_insert(0) += 1;
+                    }
                 }
             }
         }
@@ -416,6 +439,41 @@ impl GitInsights {
                 .then_with(|| b.last_commit_ts.cmp(&a.last_commit_ts))
         });
 
+        let mut coupling_pairs: Vec<TemporalCouplingEdge> = cochange_counts
+            .into_iter()
+            .filter(|(_, count)| *count >= 2)
+            .map(|((file_a, file_b), co_changes)| {
+                let touches_a = file_accums
+                    .get(&file_a)
+                    .map(|a| a.touch_count)
+                    .unwrap_or(co_changes)
+                    .max(co_changes);
+                let touches_b = file_accums
+                    .get(&file_b)
+                    .map(|a| a.touch_count)
+                    .unwrap_or(co_changes)
+                    .max(co_changes);
+                let union = (touches_a + touches_b).saturating_sub(co_changes).max(1);
+                let coupling_pct = ((co_changes as f64 / union as f64) * 100.0).round() as u32;
+                TemporalCouplingEdge {
+                    file_a,
+                    file_b,
+                    co_changes,
+                    touches_a,
+                    touches_b,
+                    coupling_pct: coupling_pct.min(100),
+                }
+            })
+            .collect();
+
+        coupling_pairs.sort_by(|a, b| {
+            b.co_changes
+                .cmp(&a.co_changes)
+                .then_with(|| b.coupling_pct.cmp(&a.coupling_pct))
+                .then_with(|| a.file_a.cmp(&b.file_a))
+        });
+        coupling_pairs.truncate(30);
+
         Ok(RepoInsightsSummary {
             window_days: days,
             max_commits: commit_cap,
@@ -427,6 +485,7 @@ impl GitInsights {
             directory_ownership,
             code_age_buckets,
             branch_divergence,
+            coupling_pairs,
         })
     }
 
@@ -625,5 +684,27 @@ mod tests {
         )
         .expect("compare file diff");
         assert_eq!(diff.added_lines, 1);
+
+        // Touch src/main.rs and src/lib.rs together twice to trigger temporal coupling >= 2.
+        std::fs::write(temp.path().join("src/lib.rs"), "pub fn a() {}\n").expect("write lib 1");
+        std::fs::write(temp.path().join("src/main.rs"), "fn main() { /* a */ }\n")
+            .expect("write main 1");
+        assert!(GitCli::stage_file(temp.path(), "src/lib.rs").success);
+        assert!(GitCli::stage_file(temp.path(), "src/main.rs").success);
+        assert!(GitCli::commit(temp.path(), "feat: pair 1", false).success);
+
+        std::fs::write(temp.path().join("src/lib.rs"), "pub fn b() {}\n").expect("write lib 2");
+        std::fs::write(temp.path().join("src/main.rs"), "fn main() { /* b */ }\n")
+            .expect("write main 2");
+        assert!(GitCli::stage_file(temp.path(), "src/lib.rs").success);
+        assert!(GitCli::stage_file(temp.path(), "src/main.rs").success);
+        assert!(GitCli::commit(temp.path(), "feat: pair 2", false).success);
+
+        let insights2 =
+            GitInsights::collect_repo_insights(temp.path(), Some(90), Some(1000)).expect("insights2");
+        assert!(!insights2.coupling_pairs.is_empty());
+        assert_eq!(insights2.coupling_pairs[0].file_a, "src/lib.rs");
+        assert_eq!(insights2.coupling_pairs[0].file_b, "src/main.rs");
+        assert_eq!(insights2.coupling_pairs[0].co_changes, 2);
     }
 }

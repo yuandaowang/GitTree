@@ -456,6 +456,17 @@ pub struct BranchDivergenceInfo {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct TemporalCouplingEdge {
+    pub file_a: String,
+    pub file_b: String,
+    pub co_changes: usize,
+    pub touches_a: usize,
+    pub touches_b: usize,
+    pub coupling_pct: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct RepoInsightsSummary {
     pub window_days: u32,
     pub max_commits: usize,
@@ -467,6 +478,8 @@ pub struct RepoInsightsSummary {
     pub directory_ownership: Vec<DirectoryOwnershipStat>,
     pub code_age_buckets: Vec<CodeAgeBucket>,
     pub branch_divergence: Vec<BranchDivergenceInfo>,
+    #[serde(default)]
+    pub coupling_pairs: Vec<TemporalCouplingEdge>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

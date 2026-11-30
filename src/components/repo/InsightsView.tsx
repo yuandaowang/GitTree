@@ -13,6 +13,7 @@ import {
   Trash2,
   ChevronRight,
   Clock,
+  Network,
 } from 'lucide-react';
 import { useRepoStore } from '../../stores/useRepoStore';
 import { confirmDialog } from '../../stores/useConfirmStore';
@@ -26,6 +27,7 @@ import type {
   DirectoryOwnershipStat,
   InsightFileNode,
   RepoInsightsSummary,
+  TemporalCouplingEdge,
 } from '../../types';
 
 interface TreemapTileData {
@@ -109,7 +111,9 @@ export function InsightsView() {
 
   const [summary, setSummary] = useState<RepoInsightsSummary | null>(null);
   const [loading, setLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState<'treemap' | 'ownership' | 'branches'>('treemap');
+  const [activeTab, setActiveTab] = useState<'treemap' | 'ownership' | 'branches' | 'coupling'>(
+    'treemap'
+  );
   const [prefix, setPrefix] = useState('');
   const [historyFilePath, setHistoryFilePath] = useState<string | null>(null);
 
@@ -205,6 +209,17 @@ export function InsightsView() {
           >
             {t('insights.tabs.branches')}
           </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('coupling')}
+            className={`px-3 py-1 rounded-md font-medium transition-colors ${
+              activeTab === 'coupling'
+                ? 'bg-white dark:bg-gray-900 text-gray-900 dark:text-white shadow-xs'
+                : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
+            }`}
+          >
+            {t('insights.tabs.coupling')}
+          </button>
         </div>
 
         <div className="flex items-center gap-2 text-[11px] text-gray-500">
@@ -262,6 +277,12 @@ export function InsightsView() {
             baseBranch={summary.baseBranch}
             branches={summary.branchDivergence}
             onDeleteMerged={(name) => void handleDeleteMergedBranch(name)}
+          />
+        )}
+        {activeTab === 'coupling' && (
+          <TemporalCouplingPanel
+            edges={summary.couplingPairs ?? []}
+            onOpenFileHistory={(path) => setHistoryFilePath(path)}
           />
         )}
       </div>
@@ -911,6 +932,240 @@ const BranchRadarPanel = React.memo(function BranchRadarPanel({
             </div>
           );
         })}
+      </div>
+    </div>
+  );
+});
+
+function shortBasename(path: string): string {
+  const idx = path.lastIndexOf('/');
+  return idx >= 0 ? path.slice(idx + 1) : path;
+}
+
+function couplingColor(pct: number): string {
+  if (pct >= 70) return '#e11d48';
+  if (pct >= 40) return '#d97706';
+  return '#0d9488';
+}
+
+const TemporalCouplingPanel = React.memo(function TemporalCouplingPanel({
+  edges,
+  onOpenFileHistory,
+}: {
+  edges: TemporalCouplingEdge[];
+  onOpenFileHistory: (path: string) => void;
+}) {
+  const { t } = useTranslation('repo');
+  const [hoveredFile, setHoveredFile] = useState<string | null>(null);
+  const [hoveredEdgeIdx, setHoveredEdgeIdx] = useState<number | null>(null);
+
+  const graphData = useMemo(() => {
+    const topEdges = edges.slice(0, 18);
+    const nodeNames: string[] = [];
+    const seen = new Set<string>();
+    for (const e of topEdges) {
+      if (!seen.has(e.fileA)) {
+        seen.add(e.fileA);
+        nodeNames.push(e.fileA);
+      }
+      if (!seen.has(e.fileB)) {
+        seen.add(e.fileB);
+        nodeNames.push(e.fileB);
+      }
+    }
+
+    const cx = 230;
+    const cy = 200;
+    const radius = 142;
+    const positions = new Map<string, { x: number; y: number; angle: number }>();
+    nodeNames.forEach((name, idx) => {
+      const angle = (idx / Math.max(nodeNames.length, 1)) * Math.PI * 2 - Math.PI / 2;
+      positions.set(name, {
+        x: cx + Math.cos(angle) * radius,
+        y: cy + Math.sin(angle) * radius,
+        angle,
+      });
+    });
+
+    const maxCo = topEdges.reduce((m, e) => Math.max(m, e.coChanges), 1);
+    return { topEdges, nodeNames, positions, cx, cy, maxCo };
+  }, [edges]);
+
+  if (edges.length === 0) {
+    return (
+      <div className="flex-1 flex flex-col items-center justify-center text-gray-400 gap-2 py-16">
+        <Network className="w-8 h-8 opacity-40" />
+        <p className="text-xs">{t('insights.coupling.empty')}</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="text-xs font-bold text-gray-900 dark:text-white flex items-center gap-1.5">
+            <Network className="w-3.5 h-3.5 text-teal-600" />
+            <span>{t('insights.coupling.title')}</span>
+          </h3>
+          <p className="text-[11px] text-gray-500 dark:text-gray-400">
+            {t('insights.coupling.subtitle')}
+          </p>
+        </div>
+        <div className="flex items-center gap-3 text-[10px] text-gray-500">
+          <span className="inline-flex items-center gap-1">
+            <span className="w-2.5 h-1 rounded bg-[#0d9488]" />
+            {t('insights.coupling.legendLow')}
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="w-2.5 h-1 rounded bg-[#d97706]" />
+            {t('insights.coupling.legendMid')}
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="w-2.5 h-1 rounded bg-[#e11d48]" />
+            {t('insights.coupling.legendHigh')}
+          </span>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {/* Custom SVG Circular Coupling Network */}
+        <div className="p-3 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-950/40 flex items-center justify-center">
+          <svg viewBox="0 0 460 400" className="w-full max-w-[460px] h-[360px]">
+            {graphData.topEdges.map((edge, idx) => {
+              const p1 = graphData.positions.get(edge.fileA);
+              const p2 = graphData.positions.get(edge.fileB);
+              if (!p1 || !p2) return null;
+              const isHighlighted =
+                hoveredEdgeIdx === idx ||
+                hoveredFile === edge.fileA ||
+                hoveredFile === edge.fileB;
+              const dimmed =
+                (hoveredFile !== null || hoveredEdgeIdx !== null) && !isHighlighted;
+              const strokeW = 1.2 + (edge.coChanges / graphData.maxCo) * 3.2;
+              const ctrlX = (p1.x + p2.x) * 0.5 * 0.65 + graphData.cx * 0.35;
+              const ctrlY = (p1.y + p2.y) * 0.5 * 0.65 + graphData.cy * 0.35;
+
+              return (
+                <path
+                  key={`${edge.fileA}-${edge.fileB}`}
+                  d={`M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} Q ${ctrlX.toFixed(1)} ${ctrlY.toFixed(1)} ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`}
+                  fill="none"
+                  stroke={couplingColor(edge.couplingPct)}
+                  strokeWidth={isHighlighted ? strokeW + 1 : strokeW}
+                  strokeOpacity={dimmed ? 0.14 : isHighlighted ? 0.95 : 0.65}
+                  className="cursor-pointer transition-opacity"
+                  onMouseEnter={() => setHoveredEdgeIdx(idx)}
+                  onMouseLeave={() => setHoveredEdgeIdx(null)}
+                >
+                  <title>{`${edge.fileA} ↔ ${edge.fileB}: ${edge.coChanges}x (${edge.couplingPct}%)`}</title>
+                </path>
+              );
+            })}
+
+            {graphData.nodeNames.map((name) => {
+              const pos = graphData.positions.get(name);
+              if (!pos) return null;
+              const isActive = hoveredFile === name;
+              const labelX = graphData.cx + Math.cos(pos.angle) * 160;
+              const labelY = graphData.cy + Math.sin(pos.angle) * 160;
+              const anchor =
+                Math.cos(pos.angle) > 0.2
+                  ? 'start'
+                  : Math.cos(pos.angle) < -0.2
+                  ? 'end'
+                  : 'middle';
+
+              return (
+                <g
+                  key={name}
+                  className="cursor-pointer"
+                  onMouseEnter={() => setHoveredFile(name)}
+                  onMouseLeave={() => setHoveredFile(null)}
+                  onClick={() => onOpenFileHistory(name)}
+                >
+                  <circle
+                    cx={pos.x}
+                    cy={pos.y}
+                    r={isActive ? 6 : 4.5}
+                    className={
+                      isActive
+                        ? 'fill-teal-500 stroke-white dark:stroke-gray-900'
+                        : 'fill-gray-700 dark:fill-gray-200 stroke-white dark:stroke-gray-900'
+                    }
+                    strokeWidth={1.5}
+                  >
+                    <title>{name}</title>
+                  </circle>
+                  <text
+                    x={labelX}
+                    y={labelY + 3}
+                    textAnchor={anchor}
+                    className={`text-[9px] font-mono ${
+                      isActive
+                        ? 'fill-teal-600 dark:fill-teal-400 font-bold'
+                        : 'fill-gray-600 dark:fill-gray-300'
+                    }`}
+                  >
+                    {shortBasename(name)}
+                  </text>
+                </g>
+              );
+            })}
+          </svg>
+        </div>
+
+        {/* Ranked Co-change Pairs */}
+        <div className="space-y-2 max-h-[386px] overflow-y-auto pr-1">
+          {edges.map((edge, idx) => {
+            const isActive =
+              hoveredEdgeIdx === idx ||
+              hoveredFile === edge.fileA ||
+              hoveredFile === edge.fileB;
+            return (
+              <div
+                key={`${edge.fileA}::${edge.fileB}`}
+                onMouseEnter={() => setHoveredEdgeIdx(idx)}
+                onMouseLeave={() => setHoveredEdgeIdx(null)}
+                className={`p-2.5 rounded-lg border transition-colors space-y-1.5 ${
+                  isActive
+                    ? 'border-teal-400 bg-teal-50/50 dark:bg-teal-950/30'
+                    : 'border-gray-200 dark:border-gray-800 bg-gray-50/40 dark:bg-gray-950/30'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <span
+                    className="font-semibold px-1.5 py-0.5 rounded text-white text-[10px] font-mono"
+                    style={{ backgroundColor: couplingColor(edge.couplingPct) }}
+                  >
+                    {t('insights.coupling.strength', { pct: edge.couplingPct })}
+                  </span>
+                  <span className="font-mono text-gray-500">
+                    {t('insights.coupling.coChanges', { count: edge.coChanges })}
+                  </span>
+                </div>
+                <div className="flex flex-col gap-0.5 font-mono text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => onOpenFileHistory(edge.fileA)}
+                    className="text-left text-gray-800 dark:text-gray-200 hover:text-teal-600 dark:hover:text-teal-400 truncate"
+                    title={edge.fileA}
+                  >
+                    {edge.fileA}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenFileHistory(edge.fileB)}
+                    className="text-left text-gray-600 dark:text-gray-400 hover:text-teal-600 dark:hover:text-teal-400 truncate"
+                    title={edge.fileB}
+                  >
+                    ↔ {edge.fileB}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </div>
     </div>
   );

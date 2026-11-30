@@ -433,7 +433,8 @@
     "tabs": {
       "treemap": "Hotspot Treemap",
       "ownership": "Ownership & Code Age",
-      "branches": "Branch Divergence Radar"
+      "branches": "Branch Divergence Radar",
+      "coupling": "Temporal Coupling"
     },
     "treemap": {
       "title": "Code Hotspot Treemap",
@@ -473,6 +474,17 @@
       "aheadBehind": "+{{ahead}} / -{{behind}}",
       "deleteMergedBtn": "Delete Branch",
       "confirmDeleteMerged": "Delete merged local branch \"{{name}}\"?"
+    },
+    "coupling": {
+      "title": "Temporal Coupling (Co-change Network)",
+      "subtitle": "Files frequently modified together in the same commit (excludes bulk commits > 25 files)",
+      "empty": "No repeated co-change pairs (>= 2 commits) found in this window.",
+      "pairsCount": "{{count}} coupled pairs",
+      "coChanges": "{{count}} co-changes",
+      "strength": "{{pct}}% coupling",
+      "legendLow": "< 40%",
+      "legendMid": "40–69%",
+      "legendHigh": ">= 70% strong"
     }
   },
   "toast": {
