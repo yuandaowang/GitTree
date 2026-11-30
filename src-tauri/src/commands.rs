@@ -58,6 +58,23 @@ pub(crate) fn path_is_trusted(repo_path: &Path, trusted_paths: &[PathBuf]) -> bo
         .any(|path| normalized_git_common_dir(path).as_ref() == Some(&candidate_common))
 }
 
+fn registered_repo_paths(state: &AppState) -> Vec<PathBuf> {
+    state
+        .store
+        .load_projects()
+        .into_iter()
+        .map(|project| PathBuf::from(project.local_path))
+        .collect()
+}
+
+fn ensure_registered_repo(state: &AppState, repo_path: &str) -> Result<(), String> {
+    if path_is_trusted(Path::new(repo_path), &registered_repo_paths(state)) {
+        Ok(())
+    } else {
+        Err("Repository is not registered in GitTree".to_string())
+    }
+}
+
 fn ensure_trusted(state: &AppState, repo_path: &str) -> Result<(), String> {
     let trusted_paths = state
         .store
@@ -505,7 +522,11 @@ pub async fn get_project_worktrees(
 }
 
 #[tauri::command]
-pub async fn git_run_gc(repo_path: String) -> Result<GitExecResult, String> {
+pub async fn git_run_gc(
+    state: State<'_, AppState>,
+    repo_path: String,
+) -> Result<GitExecResult, String> {
+    ensure_registered_repo(&state, &repo_path)?;
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || GitCli::run_gc(&path))
         .await
@@ -513,7 +534,11 @@ pub async fn git_run_gc(repo_path: String) -> Result<GitExecResult, String> {
 }
 
 #[tauri::command]
-pub async fn git_unset_local_identity(repo_path: String) -> Result<GitExecResult, String> {
+pub async fn git_unset_local_identity(
+    state: State<'_, AppState>,
+    repo_path: String,
+) -> Result<GitExecResult, String> {
+    ensure_registered_repo(&state, &repo_path)?;
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || GitCli::unset_local_identity(&path))
         .await
@@ -728,7 +753,11 @@ pub async fn get_commit_file_diff(
 }
 
 #[tauri::command]
-pub async fn get_status_files(repo_path: String) -> Result<Vec<FileChange>, String> {
+pub async fn get_status_files(
+    state: State<'_, AppState>,
+    repo_path: String,
+) -> Result<Vec<FileChange>, String> {
+    ensure_registered_repo(&state, &repo_path)?;
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || GitReader::get_status_files(&path))
         .await
@@ -743,6 +772,7 @@ pub async fn get_file_diff(
     staged: bool,
     allow_large: Option<bool>,
 ) -> Result<DiffFile, String> {
+    ensure_registered_repo(&state, &repo_path)?;
     let max_lines = state.store.load_settings().max_diff_lines;
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || {
@@ -795,9 +825,11 @@ pub async fn git_pull(
 }
 
 async fn run_remote_change(
+    state: &AppState,
     repo_path: String,
     change: impl FnOnce(&std::path::Path) -> GitExecResult + Send + 'static,
 ) -> Result<GitExecResult, String> {
+    ensure_registered_repo(state, &repo_path)?;
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || change(&path))
         .await
@@ -806,25 +838,37 @@ async fn run_remote_change(
 
 #[tauri::command]
 pub async fn git_remote_add(
+    state: State<'_, AppState>,
     repo_path: String,
     name: String,
     url: String,
 ) -> Result<GitExecResult, String> {
-    run_remote_change(repo_path, move |path| GitCli::add_remote(path, &name, &url)).await
+    run_remote_change(&state, repo_path, move |path| {
+        GitCli::add_remote(path, &name, &url)
+    })
+    .await
 }
 
 #[tauri::command]
-pub async fn git_remote_remove(repo_path: String, name: String) -> Result<GitExecResult, String> {
-    run_remote_change(repo_path, move |path| GitCli::remove_remote(path, &name)).await
+pub async fn git_remote_remove(
+    state: State<'_, AppState>,
+    repo_path: String,
+    name: String,
+) -> Result<GitExecResult, String> {
+    run_remote_change(&state, repo_path, move |path| {
+        GitCli::remove_remote(path, &name)
+    })
+    .await
 }
 
 #[tauri::command]
 pub async fn git_remote_rename(
+    state: State<'_, AppState>,
     repo_path: String,
     old_name: String,
     new_name: String,
 ) -> Result<GitExecResult, String> {
-    run_remote_change(repo_path, move |path| {
+    run_remote_change(&state, repo_path, move |path| {
         GitCli::rename_remote(path, &old_name, &new_name)
     })
     .await
@@ -898,11 +942,12 @@ pub async fn git_submodule_remove(
 
 #[tauri::command]
 pub async fn git_remote_set_url(
+    state: State<'_, AppState>,
     repo_path: String,
     name: String,
     url: String,
 ) -> Result<GitExecResult, String> {
-    run_remote_change(repo_path, move |path| {
+    run_remote_change(&state, repo_path, move |path| {
         GitCli::set_remote_url(path, &name, &url)
     })
     .await
@@ -949,7 +994,12 @@ pub async fn git_push(
 }
 
 #[tauri::command]
-pub async fn git_stage_file(repo_path: String, file_path: String) -> Result<GitExecResult, String> {
+pub async fn git_stage_file(
+    state: State<'_, AppState>,
+    repo_path: String,
+    file_path: String,
+) -> Result<GitExecResult, String> {
+    ensure_registered_repo(&state, &repo_path)?;
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || GitCli::stage_file(&path, &file_path))
         .await
@@ -958,9 +1008,11 @@ pub async fn git_stage_file(repo_path: String, file_path: String) -> Result<GitE
 
 #[tauri::command]
 pub async fn git_unstage_file(
+    state: State<'_, AppState>,
     repo_path: String,
     file_path: String,
 ) -> Result<GitExecResult, String> {
+    ensure_registered_repo(&state, &repo_path)?;
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || GitCli::unstage_file(&path, &file_path))
         .await
@@ -969,9 +1021,11 @@ pub async fn git_unstage_file(
 
 #[tauri::command]
 pub async fn git_discard_file(
+    state: State<'_, AppState>,
     repo_path: String,
     file_path: String,
 ) -> Result<GitExecResult, String> {
+    ensure_registered_repo(&state, &repo_path)?;
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || GitCli::discard_file(&path, &file_path))
         .await
@@ -980,12 +1034,14 @@ pub async fn git_discard_file(
 
 #[tauri::command]
 pub async fn git_apply_hunk(
+    state: State<'_, AppState>,
     repo_path: String,
     file_path: String,
     hunk: DiffHunk,
     selected_line_indices: Option<Vec<usize>>,
     action: String,
 ) -> Result<GitExecResult, String> {
+    ensure_registered_repo(&state, &repo_path)?;
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || {
         GitCli::apply_hunk_patch(
@@ -1001,7 +1057,12 @@ pub async fn git_apply_hunk(
 }
 
 #[tauri::command]
-pub async fn add_to_gitignore(repo_path: String, pattern: String) -> Result<GitExecResult, String> {
+pub async fn add_to_gitignore(
+    state: State<'_, AppState>,
+    repo_path: String,
+    pattern: String,
+) -> Result<GitExecResult, String> {
+    ensure_registered_repo(&state, &repo_path)?;
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || GitCli::add_to_gitignore(&path, &pattern))
         .await
@@ -1740,6 +1801,7 @@ fn launch_with_editor(editor_pref: &str, target: &Path) -> Result<(), String> {
 
 #[tauri::command]
 pub async fn open_in_editor(state: State<'_, AppState>, path: String) -> Result<(), String> {
+    ensure_registered_repo(&state, &path)?;
     let target = Path::new(&path);
     if !target.exists() {
         return Err(format!("Path does not exist: {path}"));
@@ -1750,6 +1812,7 @@ pub async fn open_in_editor(state: State<'_, AppState>, path: String) -> Result<
 
 #[tauri::command]
 pub async fn open_in_terminal(state: State<'_, AppState>, path: String) -> Result<(), String> {
+    ensure_registered_repo(&state, &path)?;
     if !Path::new(&path).exists() {
         return Err(format!("Path does not exist: {path}"));
     }
@@ -1839,7 +1902,8 @@ pub async fn open_in_terminal(state: State<'_, AppState>, path: String) -> Resul
 }
 
 #[tauri::command]
-pub async fn open_in_finder(path: String) -> Result<(), String> {
+pub async fn open_in_finder(state: State<'_, AppState>, path: String) -> Result<(), String> {
+    ensure_registered_repo(&state, &path)?;
     if !Path::new(&path).exists() {
         return Err(format!("Path does not exist: {path}"));
     }
@@ -1919,9 +1983,11 @@ fn resolve_safe_repo_path(repo_path: &str, file_path: &str) -> Result<PathBuf, S
 
 #[tauri::command]
 pub async fn git_stop_tracking(
+    state: State<'_, AppState>,
     repo_path: String,
     file_path: String,
 ) -> Result<GitExecResult, String> {
+    ensure_registered_repo(&state, &repo_path)?;
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || GitCli::stop_tracking(&path, &file_path))
         .await
@@ -1944,9 +2010,11 @@ pub async fn git_resolve_conflict(
 
 #[tauri::command]
 pub async fn get_conflict_file(
+    state: State<'_, AppState>,
     repo_path: String,
     file_path: String,
 ) -> Result<crate::models::ConflictFile, String> {
+    ensure_registered_repo(&state, &repo_path)?;
     resolve_safe_repo_path(&repo_path, &file_path)?;
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || GitReader::get_conflict_file(&path, &file_path))
@@ -2037,11 +2105,13 @@ pub(crate) fn resolve_delete_conflict_sync(
 
 #[tauri::command]
 pub async fn save_conflict_resolution(
+    state: State<'_, AppState>,
     repo_path: String,
     file_path: String,
     content: String,
     stage: bool,
 ) -> Result<(), String> {
+    ensure_registered_repo(&state, &repo_path)?;
     resolve_safe_repo_path(&repo_path, &file_path)?;
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || {
@@ -2084,10 +2154,12 @@ pub async fn checkout_conflict_style(
 
 #[tauri::command]
 pub async fn resolve_delete_conflict(
+    state: State<'_, AppState>,
     repo_path: String,
     file_path: String,
     keep: bool,
 ) -> Result<(), String> {
+    ensure_registered_repo(&state, &repo_path)?;
     resolve_safe_repo_path(&repo_path, &file_path)?;
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || resolve_delete_conflict_sync(&path, &file_path, keep))
@@ -2123,7 +2195,12 @@ pub async fn get_file_blame(
 }
 
 #[tauri::command]
-pub async fn delete_repo_file(repo_path: String, file_path: String) -> Result<(), String> {
+pub async fn delete_repo_file(
+    state: State<'_, AppState>,
+    repo_path: String,
+    file_path: String,
+) -> Result<(), String> {
+    ensure_registered_repo(&state, &repo_path)?;
     let target = resolve_safe_repo_path(&repo_path, &file_path)?;
     if !target.exists() {
         return Err(format!("File does not exist: {file_path}"));
@@ -2143,6 +2220,7 @@ pub async fn open_repo_file(
     repo_path: String,
     file_path: String,
 ) -> Result<(), String> {
+    ensure_registered_repo(&state, &repo_path)?;
     let target = resolve_safe_repo_path(&repo_path, &file_path)?;
     if !target.exists() {
         return Err(format!("File does not exist: {file_path}"));
@@ -2152,7 +2230,12 @@ pub async fn open_repo_file(
 }
 
 #[tauri::command]
-pub async fn reveal_file_in_finder(repo_path: String, file_path: String) -> Result<(), String> {
+pub async fn reveal_file_in_finder(
+    state: State<'_, AppState>,
+    repo_path: String,
+    file_path: String,
+) -> Result<(), String> {
+    ensure_registered_repo(&state, &repo_path)?;
     let target = resolve_safe_repo_path(&repo_path, &file_path)?;
     let repo_root = PathBuf::from(&repo_path);
 
