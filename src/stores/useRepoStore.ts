@@ -28,7 +28,7 @@ export interface RepoSessionSnapshot {
 }
 
 const DEFAULT_SESSION: RepoSessionSnapshot = {
-  viewMode: 'status',
+  viewMode: 'history',
   selectedFilePath: null,
   selectedFileStaged: false,
   commitSummary: '',
@@ -579,16 +579,30 @@ export const useRepoStore = create<RepoState>((set, get) => ({
 
     set({ loadingFiles: true });
     try {
-      const [files, branches, tags, stashes, commits, graphNodes] = await Promise.all([
-        tauriApi.getStatusFiles(currentRepoPath),
-        tauriApi.getBranches(currentRepoPath),
-        tauriApi.getTags(currentRepoPath),
-        tauriApi.getStashes(currentRepoPath),
-        tauriApi.getCommits(currentRepoPath, graphLimit, 0),
-        tauriApi.getCommitGraph(currentRepoPath, graphLimit, 0),
-      ]);
+      const [filesRes, branchesRes, tagsRes, stashesRes, commitsRes, graphRes] =
+        await Promise.allSettled([
+          tauriApi.getStatusFiles(currentRepoPath),
+          tauriApi.getBranches(currentRepoPath),
+          tauriApi.getTags(currentRepoPath),
+          tauriApi.getStashes(currentRepoPath),
+          tauriApi.getCommits(currentRepoPath, graphLimit, 0),
+          tauriApi.getCommitGraph(currentRepoPath, graphLimit, 0),
+        ]);
 
       if (get().currentRepoPath !== currentRepoPath) return;
+
+      const files = filesRes.status === 'fulfilled' ? filesRes.value : [];
+      const branches = branchesRes.status === 'fulfilled' ? branchesRes.value : [];
+      const tags = tagsRes.status === 'fulfilled' ? tagsRes.value : [];
+      const stashes = stashesRes.status === 'fulfilled' ? stashesRes.value : [];
+      const commits = commitsRes.status === 'fulfilled' ? commitsRes.value : [];
+      const graphNodes = graphRes.status === 'fulfilled' ? graphRes.value : [];
+
+      if (graphRes.status === 'rejected') {
+        toast.error(`Failed to load commit graph: ${String(graphRes.reason)}`);
+      } else if (filesRes.status === 'rejected') {
+        toast.error(`Failed to load working tree status: ${String(filesRes.reason)}`);
+      }
 
       set({
         files,

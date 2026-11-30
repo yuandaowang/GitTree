@@ -2,7 +2,8 @@ import { useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useRepoStore } from '../../stores/useRepoStore';
 import { DiffViewer } from './DiffViewer';
-import { GitCommit, User, Calendar, Search, FileCode2, ChevronDown } from 'lucide-react';
+import type { BranchInfo, GraphNode, TagInfo } from '../../types';
+import { GitCommit, User, Calendar, Search, FileCode2, ChevronDown, RefreshCw } from 'lucide-react';
 
 const LANE_COLORS = [
   '#0d9488', // teal
@@ -20,6 +21,7 @@ const LANE_WIDTH = 14;
 export function CommitGraphView() {
   const {
     graphNodes,
+    loadingFiles,
     branches,
     tags,
     hasMoreGraph,
@@ -33,7 +35,6 @@ export function CommitGraphView() {
   } = useRepoStore();
 
   const [searchTerm, setSearchTerm] = useState('');
-  const scrollRef = useRef<HTMLDivElement>(null);
 
   const filteredNodes = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
@@ -54,12 +55,14 @@ export function CommitGraphView() {
     [graphNodes, filteredNodes, selectedCommitId]
   );
 
-  const rowVirtualizer = useVirtualizer({
-    count: filteredNodes.length,
-    getScrollElement: () => scrollRef.current,
-    estimateSize: () => ROW_HEIGHT,
-    overscan: 12,
-  });
+  if (loadingFiles && graphNodes.length === 0) {
+    return (
+      <div className="flex-1 flex items-center justify-center text-gray-400 gap-2 p-8">
+        <RefreshCw className="w-4 h-4 animate-spin text-teal-600" />
+        <span className="text-xs">Loading commit history...</span>
+      </div>
+    );
+  }
 
   if (graphNodes.length === 0) {
     return (
@@ -108,165 +111,19 @@ export function CommitGraphView() {
         <div className="text-right">Date</div>
       </div>
 
-      {/* Virtualized Commit Graph Rows */}
-      <div ref={scrollRef} className="flex-1 overflow-auto border-b border-gray-200 dark:border-gray-800">
-        <div
-          style={{
-            height: `${rowVirtualizer.getTotalSize()}px`,
-            width: '100%',
-            position: 'relative',
-          }}
-        >
-          {rowVirtualizer.getVirtualItems().map((vRow) => {
-            const node = filteredNodes[vRow.index];
-            if (!node) return null;
-            const { commit, lane, edges, passThroughLanes } = node;
-            const isSelected = selectedNode?.commit.id === commit.id;
-
-            const pointingBranches = branches.filter((b) => b.commitId === commit.id);
-            const pointingTags = tags.filter((t) => t.commitId === commit.id);
-
-            const color = LANE_COLORS[lane % LANE_COLORS.length];
-            const nodeX = lane * LANE_WIDTH + 10;
-            const nodeY = ROW_HEIGHT / 2;
-
-            return (
-              <div
-                key={commit.id}
-                onClick={() => void setSelectedCommitId(commit.id)}
-                style={{
-                  position: 'absolute',
-                  top: 0,
-                  left: 0,
-                  width: '100%',
-                  height: `${ROW_HEIGHT}px`,
-                  transform: `translateY(${vRow.start}px)`,
-                }}
-                className={`grid grid-cols-[120px_76px_1fr_130px_96px] items-center px-3 text-xs cursor-pointer border-b border-gray-100/70 dark:border-gray-800/40 transition-colors ${
-                  isSelected
-                    ? 'bg-teal-50 dark:bg-teal-950/60 text-teal-950 dark:text-teal-100 font-medium'
-                    : 'hover:bg-gray-50 dark:hover:bg-gray-800/50 text-gray-700 dark:text-gray-300'
-                }`}
-              >
-                {/* SVG Graph Column */}
-                <div className="relative h-full overflow-hidden">
-                  {!searchTerm && (
-                    <svg className="w-full h-full overflow-visible block">
-                      {/* Pass-through vertical lines for other active branches */}
-                      {passThroughLanes.map((pLane) => {
-                        const px = pLane * LANE_WIDTH + 10;
-                        return (
-                          <line
-                            key={`pt-${pLane}`}
-                            x1={px}
-                            y1={0}
-                            x2={px}
-                            y2={ROW_HEIGHT}
-                            stroke={LANE_COLORS[pLane % LANE_COLORS.length]}
-                            strokeWidth="1.75"
-                          />
-                        );
-                      })}
-
-                      {/* Incoming vertical line if not root top */}
-                      {vRow.index > 0 && (
-                        <line
-                          x1={nodeX}
-                          y1={0}
-                          x2={nodeX}
-                          y2={nodeY}
-                          stroke={color}
-                          strokeWidth="1.75"
-                        />
-                      )}
-
-                      {/* Outgoing connection edges to parent lanes */}
-                      {edges.map((e, idx) => {
-                        const targetX = e.toLane * LANE_WIDTH + 10;
-                        const targetY = ROW_HEIGHT;
-                        const edgeColor =
-                          e.toLane === lane
-                            ? color
-                            : LANE_COLORS[e.toLane % LANE_COLORS.length];
-                        return (
-                          <path
-                            key={idx}
-                            d={`M ${nodeX} ${nodeY} C ${nodeX} ${nodeY + 10}, ${targetX} ${
-                              targetY - 10
-                            }, ${targetX} ${targetY}`}
-                            fill="none"
-                            stroke={edgeColor}
-                            strokeWidth="1.75"
-                            strokeLinecap="round"
-                          />
-                        );
-                      })}
-
-                      {/* Commit Node Circle */}
-                      <circle
-                        cx={nodeX}
-                        cy={nodeY}
-                        r="4"
-                        fill={color}
-                        stroke="white"
-                        strokeWidth="1.5"
-                        className="dark:stroke-gray-900"
-                      />
-                    </svg>
-                  )}
-                </div>
-
-                {/* Short SHA */}
-                <div className="font-mono text-[11px] text-teal-600 dark:text-teal-400 font-bold truncate">
-                  {commit.shortId}
-                </div>
-
-                {/* Summary & Branch/Tag Badges */}
-                <div className="flex items-center gap-1.5 truncate pr-2">
-                  {pointingBranches.map((b) => (
-                    <span
-                      key={b.name}
-                      className={`px-1.5 py-0.2 rounded text-[10px] font-bold font-mono border shrink-0 ${
-                        b.isCurrent
-                          ? 'bg-teal-600 text-white border-teal-600'
-                          : 'bg-teal-50 dark:bg-teal-950 text-teal-700 dark:text-teal-300 border-teal-300 dark:border-teal-700'
-                      }`}
-                    >
-                      {b.name}
-                    </span>
-                  ))}
-
-                  {pointingTags.map((t) => (
-                    <span
-                      key={t.name}
-                      className="px-1.5 py-0.2 rounded text-[10px] font-bold font-mono bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-700 shrink-0"
-                    >
-                      🏷 {t.name}
-                    </span>
-                  ))}
-
-                  <span className="truncate text-xs">{commit.summary}</span>
-                </div>
-
-                {/* Author */}
-                <div className="text-gray-500 dark:text-gray-400 truncate text-[11px] pr-2">
-                  {commit.authorName}
-                </div>
-
-                {/* Date */}
-                <div className="text-right text-gray-400 font-mono text-[10px] whitespace-nowrap">
-                  {new Date(commit.timestamp * 1000).toLocaleDateString()}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
+      {/* Graph Rows */}
+      <CommitGraphRows
+        filteredNodes={filteredNodes}
+        branches={branches}
+        tags={tags}
+        selectedCommitId={selectedNode?.commit.id ?? null}
+        showSvg={!searchTerm}
+        onSelectCommit={(id) => void setSelectedCommitId(id)}
+      />
 
       {/* Bottom Detail Split Drawer: Commit Meta + Changed Files | File Diff */}
       {selectedNode && (
         <div className="h-64 border-t border-gray-200 dark:border-gray-800 flex overflow-hidden bg-gray-50/70 dark:bg-gray-950/60 shrink-0">
-          {/* Left Pane: Commit Summary & Changed Files */}
           <div className="w-96 border-r border-gray-200 dark:border-gray-800 flex flex-col overflow-hidden shrink-0">
             <div className="p-3 border-b border-gray-200 dark:border-gray-800 space-y-1.5 overflow-y-auto max-h-28">
               <div className="flex items-start justify-between gap-2">
@@ -323,7 +180,6 @@ export function CommitGraphView() {
             </div>
           </div>
 
-          {/* Right Pane: File Diff Preview */}
           <DiffViewer
             diffOverride={selectedCommitDiff}
             filePathOverride={selectedCommitFilePath}
@@ -337,6 +193,197 @@ export function CommitGraphView() {
           />
         </div>
       )}
+    </div>
+  );
+}
+
+function CommitGraphRows({
+  filteredNodes,
+  branches,
+  tags,
+  selectedCommitId,
+  showSvg,
+  onSelectCommit,
+}: {
+  filteredNodes: GraphNode[];
+  branches: BranchInfo[];
+  tags: TagInfo[];
+  selectedCommitId: string | null;
+  showSvg: boolean;
+  onSelectCommit: (id: string) => void;
+}) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const useVirtual = filteredNodes.length > 150;
+
+  const rowVirtualizer = useVirtualizer({
+    count: filteredNodes.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => ROW_HEIGHT,
+    initialRect: { width: 900, height: 480 },
+    overscan: 15,
+    enabled: useVirtual,
+  });
+
+  if (filteredNodes.length === 0) {
+    return (
+      <div className="flex-1 flex items-center justify-center text-xs text-gray-400 border-b border-gray-200 dark:border-gray-800">
+        No commits match your filter
+      </div>
+    );
+  }
+
+  const renderRow = (node: GraphNode, rowIndex: number, style?: React.CSSProperties) => {
+    const { commit, lane, edges, passThroughLanes } = node;
+    const isSelected = selectedCommitId === commit.id;
+    const pointingBranches = branches.filter((b) => b.commitId === commit.id);
+    const pointingTags = tags.filter((t) => t.commitId === commit.id);
+
+    const color = LANE_COLORS[lane % LANE_COLORS.length];
+    const nodeX = lane * LANE_WIDTH + 10;
+    const nodeY = ROW_HEIGHT / 2;
+
+    return (
+      <div
+        key={commit.id}
+        onClick={() => onSelectCommit(commit.id)}
+        style={{ height: `${ROW_HEIGHT}px`, ...style }}
+        className={`grid grid-cols-[120px_76px_1fr_130px_96px] items-center px-3 text-xs cursor-pointer border-b border-gray-100/70 dark:border-gray-800/40 transition-colors ${
+          isSelected
+            ? 'bg-teal-50 dark:bg-teal-950/60 text-teal-950 dark:text-teal-100 font-medium'
+            : 'hover:bg-gray-50 dark:hover:bg-gray-800/50 text-gray-700 dark:text-gray-300'
+        }`}
+      >
+        <div className="relative h-full overflow-hidden">
+          {showSvg && (
+            <svg className="w-full h-full overflow-visible block">
+              {passThroughLanes.map((pLane) => {
+                const px = pLane * LANE_WIDTH + 10;
+                return (
+                  <line
+                    key={`pt-${pLane}`}
+                    x1={px}
+                    y1={0}
+                    x2={px}
+                    y2={ROW_HEIGHT}
+                    stroke={LANE_COLORS[pLane % LANE_COLORS.length]}
+                    strokeWidth="1.75"
+                  />
+                );
+              })}
+
+              {rowIndex > 0 && (
+                <line
+                  x1={nodeX}
+                  y1={0}
+                  x2={nodeX}
+                  y2={nodeY}
+                  stroke={color}
+                  strokeWidth="1.75"
+                />
+              )}
+
+              {edges.map((e, idx) => {
+                const targetX = e.toLane * LANE_WIDTH + 10;
+                const targetY = ROW_HEIGHT;
+                const edgeColor =
+                  e.toLane === lane ? color : LANE_COLORS[e.toLane % LANE_COLORS.length];
+                return (
+                  <path
+                    key={idx}
+                    d={`M ${nodeX} ${nodeY} C ${nodeX} ${nodeY + 10}, ${targetX} ${
+                      targetY - 10
+                    }, ${targetX} ${targetY}`}
+                    fill="none"
+                    stroke={edgeColor}
+                    strokeWidth="1.75"
+                    strokeLinecap="round"
+                  />
+                );
+              })}
+
+              <circle
+                cx={nodeX}
+                cy={nodeY}
+                r="4"
+                fill={color}
+                stroke="white"
+                strokeWidth="1.5"
+                className="dark:stroke-gray-900"
+              />
+            </svg>
+          )}
+        </div>
+
+        <div className="font-mono text-[11px] text-teal-600 dark:text-teal-400 font-bold truncate">
+          {commit.shortId}
+        </div>
+
+        <div className="flex items-center gap-1.5 truncate pr-2">
+          {pointingBranches.map((b) => (
+            <span
+              key={b.name}
+              className={`px-1.5 py-0.2 rounded text-[10px] font-bold font-mono border shrink-0 ${
+                b.isCurrent
+                  ? 'bg-teal-600 text-white border-teal-600'
+                  : 'bg-teal-50 dark:bg-teal-950 text-teal-700 dark:text-teal-300 border-teal-300 dark:border-teal-700'
+              }`}
+            >
+              {b.name}
+            </span>
+          ))}
+
+          {pointingTags.map((t) => (
+            <span
+              key={t.name}
+              className="px-1.5 py-0.2 rounded text-[10px] font-bold font-mono bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-700 shrink-0"
+            >
+              🏷 {t.name}
+            </span>
+          ))}
+
+          <span className="truncate text-xs">{commit.summary}</span>
+        </div>
+
+        <div className="text-gray-500 dark:text-gray-400 truncate text-[11px] pr-2">
+          {commit.authorName}
+        </div>
+
+        <div className="text-right text-gray-400 font-mono text-[10px] whitespace-nowrap">
+          {new Date(commit.timestamp * 1000).toLocaleDateString()}
+        </div>
+      </div>
+    );
+  };
+
+  if (!useVirtual) {
+    return (
+      <div ref={scrollRef} className="flex-1 overflow-auto border-b border-gray-200 dark:border-gray-800">
+        {filteredNodes.map((node, idx) => renderRow(node, idx))}
+      </div>
+    );
+  }
+
+  return (
+    <div ref={scrollRef} className="flex-1 overflow-auto border-b border-gray-200 dark:border-gray-800">
+      <div
+        style={{
+          height: `${rowVirtualizer.getTotalSize()}px`,
+          width: '100%',
+          position: 'relative',
+        }}
+      >
+        {rowVirtualizer.getVirtualItems().map((vRow) => {
+          const node = filteredNodes[vRow.index];
+          if (!node) return null;
+          return renderRow(node, vRow.index, {
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            width: '100%',
+            transform: `translateY(${vRow.start}px)`,
+          });
+        })}
+      </div>
     </div>
   );
 }

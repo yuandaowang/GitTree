@@ -4,6 +4,7 @@ import { tauriApi } from '../../lib/tauri';
 import toast from 'react-hot-toast';
 import {
   GitCommit,
+  History,
   Download,
   Upload,
   RefreshCw,
@@ -21,6 +22,7 @@ interface RepoToolbarProps {
 
 export function RepoToolbar({ project }: RepoToolbarProps) {
   const {
+    files,
     doFetch,
     executingCmd,
     loadRepoData,
@@ -31,6 +33,7 @@ export function RepoToolbar({ project }: RepoToolbarProps) {
 
   const ahead = project.gitStatus?.unpushedCommits ?? 0;
   const behind = project.gitStatus?.behindCommits ?? 0;
+  const dirtyCount = files.length;
 
   const handleOpenTerminal = () => {
     tauriApi.openInTerminal(project.localPath).catch((err) => {
@@ -41,18 +44,40 @@ export function RepoToolbar({ project }: RepoToolbarProps) {
   return (
     <div className="h-12 border-b border-gray-200 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-950 px-4 flex items-center justify-between select-none">
       <div className="flex items-center gap-1">
-        {/* Commit Button */}
+        {/* History / Graph Button */}
+        <button
+          type="button"
+          onClick={() => setViewMode('history')}
+          className={`flex flex-col items-center justify-center px-3 py-1 rounded-md text-[11px] font-medium transition-colors ${
+            viewMode === 'history'
+              ? 'bg-white dark:bg-gray-800 text-teal-600 dark:text-teal-400 shadow-xs'
+              : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/50 dark:hover:bg-gray-800/50'
+          }`}
+          title="Commit History & Graph"
+        >
+          <History className="w-4 h-4 mb-0.5" />
+          <span>History</span>
+        </button>
+
+        {/* Commit / File Status Button */}
         <button
           type="button"
           onClick={() => setViewMode('status')}
-          className={`flex flex-col items-center justify-center px-3 py-1 rounded-md text-[11px] font-medium transition-colors ${
+          className={`relative flex flex-col items-center justify-center px-3 py-1 rounded-md text-[11px] font-medium transition-colors ${
             viewMode === 'status'
               ? 'bg-white dark:bg-gray-800 text-teal-600 dark:text-teal-400 shadow-xs'
               : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/50 dark:hover:bg-gray-800/50'
           }`}
           title="File Status & Commit Area"
         >
-          <GitCommit className="w-4 h-4 mb-0.5" />
+          <div className="relative">
+            <GitCommit className="w-4 h-4 mb-0.5" />
+            {dirtyCount > 0 && (
+              <span className="absolute -top-1 -right-2.5 px-1 text-[9px] font-mono bg-amber-500 text-white rounded-full font-bold leading-tight">
+                {dirtyCount}
+              </span>
+            )}
+          </div>
           <span>Commit</span>
         </button>
 

@@ -31,8 +31,14 @@ impl GitGraph {
         let mut revwalk = repo.revwalk().map_err(|e| e.to_string())?;
         let _ = revwalk.set_sorting(Sort::TOPOLOGICAL | Sort::TIME);
 
-        // Push all branches and tags so multi-branch topology is visible
-        let _ = revwalk.push_glob("refs/*");
+        // Push all local and remote branch tips plus HEAD (avoiding refs/stash or non-commit tags)
+        if let Ok(branches) = repo.branches(None) {
+            for item in branches.flatten() {
+                if let Some(oid) = item.0.get().target() {
+                    let _ = revwalk.push(oid);
+                }
+            }
+        }
         let _ = revwalk.push_head();
 
         let mut raw_commits = Vec::new();
