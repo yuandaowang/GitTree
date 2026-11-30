@@ -14,7 +14,7 @@ import {
   Globe,
   FolderOpen,
   GitBranch,
-  RefreshCw,
+  Loader2,
 } from 'lucide-react';
 import type { Project } from '../../types';
 
@@ -331,7 +331,11 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
                     disabled={isScanning}
                     className="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
                   >
-                    <Search className={`w-3.5 h-3.5 ${isScanning ? 'animate-spin' : ''}`} />
+                    {isScanning ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Search className="w-3.5 h-3.5" />
+                    )}
                     <span>{isScanning ? 'Scanning...' : 'Scan'}</span>
                   </button>
                 </div>
@@ -489,7 +493,11 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
                   disabled={isCloning || !cloneUrl.trim() || !cloneTargetDir.trim()}
                   className="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
                 >
-                  <Download className={`w-3.5 h-3.5 ${isCloning ? 'animate-bounce' : ''}`} />
+                  {isCloning ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Download className="w-3.5 h-3.5" />
+                  )}
                   <span>{isCloning ? 'Cloning...' : 'Clone & Add'}</span>
                 </button>
               </div>
@@ -512,7 +520,7 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
 
               {stLoading ? (
                 <div className="py-10 flex items-center justify-center gap-2 text-xs text-gray-400">
-                  <RefreshCw className="w-4 h-4 animate-spin text-teal-600" />
+                  <Loader2 className="w-4 h-4 animate-spin text-teal-600" />
                   <span>Reading SourceTree bookmarks...</span>
                 </div>
               ) : stError ? (
@@ -595,7 +603,11 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
                       disabled={isImportingSt || stSelectedPaths.size === 0}
                       className="px-5 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-semibold inline-flex items-center gap-2 shadow-xs transition-colors disabled:opacity-50"
                     >
-                      <Download className={`w-4 h-4 ${isImportingSt ? 'animate-spin' : ''}`} />
+                      {isImportingSt ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Download className="w-4 h-4" />
+                      )}
                       <span>
                         {isImportingSt
                           ? 'Importing...'
@@ -629,7 +641,11 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
                 disabled={isImporting}
                 className="px-5 py-2.5 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-semibold inline-flex items-center gap-2 shadow-xs transition-colors disabled:opacity-50"
               >
-                <Download className={`w-4 h-4 ${isImporting ? 'animate-spin' : ''}`} />
+                {isImporting ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Download className="w-4 h-4" />
+                )}
                 <span>{isImporting ? 'Importing...' : 'One-Click Import from BitGit'}</span>
               </button>
             </div>
