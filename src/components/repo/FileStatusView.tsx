@@ -2,12 +2,15 @@ import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRepoStore } from '../../stores/useRepoStore';
 import { DiffViewer } from './DiffViewer';
+import { FileContextMenu, type FileContextTarget } from './FileContextMenu';
+import { FileHistoryModal } from './dialogs/FileHistoryModal';
 import { Plus, Minus, RotateCcw, GitCommit, EyeOff, CheckSquare } from 'lucide-react';
 import type { FileChange } from '../../types';
 
 export function FileStatusView() {
   const { t } = useTranslation('repo');
   const {
+    currentRepoPath,
     files,
     selectedFilePath,
     selectedFileStaged,
@@ -32,6 +35,8 @@ export function FileStatusView() {
   } = useRepoStore();
 
   const [checkedPaths, setCheckedPaths] = useState<Set<string>>(new Set());
+  const [contextTarget, setContextTarget] = useState<FileContextTarget | null>(null);
+  const [historyFilePath, setHistoryFilePath] = useState<string | null>(null);
 
   const stagedFiles = files.filter((f) => f.isStaged);
   const unstagedFiles = files.filter((f) => !f.isStaged);
@@ -75,6 +80,30 @@ export function FileStatusView() {
     }
   };
 
+  const openFileContext = (e: React.MouseEvent, file: FileChange, staged: boolean) => {
+    e.preventDefault();
+    e.stopPropagation();
+    void selectFile(file.path, staged);
+    setContextTarget({
+      kind: 'file',
+      file,
+      staged,
+      x: e.clientX,
+      y: e.clientY,
+    });
+  };
+
+  const openPanelContext = (e: React.MouseEvent, staged: boolean) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setContextTarget({
+      kind: 'panel',
+      staged,
+      x: e.clientX,
+      y: e.clientY,
+    });
+  };
+
   return (
     <div className="flex-1 flex overflow-hidden">
       {/* Left Column: Staged and Unstaged file lists */}
@@ -99,7 +128,10 @@ export function FileStatusView() {
             )}
           </div>
 
-          <div className="flex-1 overflow-y-auto p-1.5 space-y-0.5">
+          <div
+            onContextMenu={(e) => openPanelContext(e, true)}
+            className="flex-1 overflow-y-auto p-1.5 space-y-0.5"
+          >
             {stagedFiles.length === 0 ? (
               <div className="py-6 text-center text-xs text-gray-400">
                 {t('fileStatus.noStaged')}
@@ -111,6 +143,7 @@ export function FileStatusView() {
                   file={file}
                   isSelected={selectedFilePath === file.path && selectedFileStaged}
                   onClick={() => void selectFile(file.path, true)}
+                  onContextMenu={(e) => openFileContext(e, file, true)}
                   onAction={() => void unstageFile(file.path)}
                   actionType="unstage"
                 />
@@ -151,7 +184,10 @@ export function FileStatusView() {
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-1.5 space-y-0.5">
+          <div
+            onContextMenu={(e) => openPanelContext(e, false)}
+            className="flex-1 overflow-y-auto p-1.5 space-y-0.5"
+          >
             {unstagedFiles.length === 0 ? (
               <div className="py-6 text-center text-xs text-gray-400">
                 {t('fileStatus.workingTreeClean')}
@@ -165,6 +201,7 @@ export function FileStatusView() {
                   checked={checkedPaths.has(file.path)}
                   onToggleCheck={() => toggleChecked(file.path)}
                   onClick={() => void selectFile(file.path, false)}
+                  onContextMenu={(e) => openFileContext(e, file, false)}
                   onAction={() => void stageFile(file.path)}
                   onDiscard={(e) => handleDiscard(e, file.path)}
                   onIgnore={(e) => handleIgnore(e, file.path)}
@@ -236,6 +273,28 @@ export function FileStatusView() {
 
       {/* Right Column: Diff Viewer */}
       <DiffViewer />
+
+      {/* Custom SourceTree-aligned Context Menu */}
+      {currentRepoPath && (
+        <FileContextMenu
+          target={contextTarget}
+          repoPath={currentRepoPath}
+          checkedPaths={checkedPaths}
+          unstagedFiles={unstagedFiles}
+          stagedCount={stagedFiles.length}
+          unstagedCount={unstagedFiles.length}
+          onClearChecked={() => setCheckedPaths(new Set())}
+          onOpenFileHistory={(path) => setHistoryFilePath(path)}
+          onClose={() => setContextTarget(null)}
+        />
+      )}
+
+      {/* Single-file Commit History Modal */}
+      <FileHistoryModal
+        repoPath={currentRepoPath}
+        filePath={historyFilePath}
+        onClose={() => setHistoryFilePath(null)}
+      />
     </div>
   );
 }
@@ -246,6 +305,7 @@ function FileRow({
   checked,
   onToggleCheck,
   onClick,
+  onContextMenu,
   onAction,
   onDiscard,
   onIgnore,
@@ -256,6 +316,7 @@ function FileRow({
   checked?: boolean;
   onToggleCheck?: () => void;
   onClick: () => void;
+  onContextMenu: (e: React.MouseEvent) => void;
   onAction: () => void;
   onDiscard?: (e: React.MouseEvent) => void;
   onIgnore?: (e: React.MouseEvent) => void;
@@ -290,6 +351,7 @@ function FileRow({
   return (
     <div
       onClick={onClick}
+      onContextMenu={onContextMenu}
       className={`group flex items-center justify-between px-2 py-1 rounded text-xs cursor-pointer transition-colors ${
         isSelected
           ? 'bg-teal-50 dark:bg-teal-950/60 text-teal-900 dark:text-teal-100 font-medium'

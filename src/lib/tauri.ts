@@ -95,8 +95,20 @@ export const tauriApi = {
     invoke<GitExecResult>('git_unstage_file', { repoPath, filePath }),
   gitDiscardFile: (repoPath: string, filePath: string) =>
     invoke<GitExecResult>('git_discard_file', { repoPath, filePath }),
+  gitStopTracking: (repoPath: string, filePath: string) =>
+    invoke<GitExecResult>('git_stop_tracking', { repoPath, filePath }),
+  gitResolveConflict: (repoPath: string, filePath: string, strategy: 'ours' | 'theirs') =>
+    invoke<GitExecResult>('git_resolve_conflict', { repoPath, filePath, strategy }),
+  getFileHistory: (repoPath: string, filePath: string, limit?: number) =>
+    invoke<CommitInfo[]>('get_file_history', { repoPath, filePath, limit: limit ?? 100 }),
   addToGitignore: (repoPath: string, pattern: string) =>
     invoke<GitExecResult>('add_to_gitignore', { repoPath, pattern }),
+  deleteRepoFile: (repoPath: string, filePath: string) =>
+    invoke<void>('delete_repo_file', { repoPath, filePath }),
+  openRepoFile: (repoPath: string, filePath: string) =>
+    invoke<void>('open_repo_file', { repoPath, filePath }),
+  revealFileInFinder: (repoPath: string, filePath: string) =>
+    invoke<void>('reveal_file_in_finder', { repoPath, filePath }),
   gitCommit: (repoPath: string, message: string, amend?: boolean) =>
     invoke<GitExecResult>('git_commit', { repoPath, message, amend: amend ?? false }),
   gitCheckout: (repoPath: string, target: string, isNew?: boolean) =>

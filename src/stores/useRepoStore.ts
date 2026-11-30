@@ -110,6 +110,10 @@ interface RepoState {
   stageFiles: (filePaths: string[]) => Promise<void>;
   unstageFile: (filePath: string) => Promise<void>;
   discardFile: (filePath: string) => Promise<void>;
+  discardFiles: (filePaths: string[]) => Promise<void>;
+  stopTrackingFile: (filePath: string) => Promise<void>;
+  deleteDiskFile: (filePath: string) => Promise<void>;
+  resolveConflict: (filePath: string, strategy: 'ours' | 'theirs') => Promise<void>;
   ignoreFile: (pattern: string) => Promise<void>;
   stageAll: () => Promise<void>;
   unstageAll: () => Promise<void>;
@@ -724,6 +728,74 @@ export const useRepoStore = create<RepoState>((set, get) => ({
       }
     } catch (e: unknown) {
       toast.error(i18n.t('repo:toast.discardFailed', { error: String(e) }));
+    }
+  },
+
+  discardFiles: async (filePaths: string[]) => {
+    const { currentRepoPath } = get();
+    if (!currentRepoPath || filePaths.length === 0) return;
+    try {
+      for (const fp of filePaths) {
+        const res = await tauriApi.gitDiscardFile(currentRepoPath, fp);
+        if (!res.success) {
+          toast.error(i18n.t('repo:toast.batchDiscardFailed', { error: res.stderr }));
+          await get().loadRepoData();
+          syncDashboardCard(currentRepoPath);
+          return;
+        }
+      }
+      await get().loadRepoData();
+      syncDashboardCard(currentRepoPath);
+      toast.success(i18n.t('repo:toast.discardedBatch', { count: filePaths.length }));
+    } catch (e: unknown) {
+      toast.error(i18n.t('repo:toast.batchDiscardFailed', { error: String(e) }));
+    }
+  },
+
+  stopTrackingFile: async (filePath: string) => {
+    const { currentRepoPath } = get();
+    if (!currentRepoPath) return;
+    try {
+      const res = await tauriApi.gitStopTracking(currentRepoPath, filePath);
+      if (res.success) {
+        toast.success(i18n.t('repo:toast.stoppedTracking', { path: filePath }));
+        await get().loadRepoData();
+        syncDashboardCard(currentRepoPath);
+      } else {
+        toast.error(i18n.t('repo:toast.stopTrackingFailed', { error: res.stderr }));
+      }
+    } catch (e: unknown) {
+      toast.error(i18n.t('repo:toast.stopTrackingFailed', { error: String(e) }));
+    }
+  },
+
+  deleteDiskFile: async (filePath: string) => {
+    const { currentRepoPath } = get();
+    if (!currentRepoPath) return;
+    try {
+      await tauriApi.deleteRepoFile(currentRepoPath, filePath);
+      toast.success(i18n.t('repo:toast.deletedDiskFile', { path: filePath }));
+      await get().loadRepoData();
+      syncDashboardCard(currentRepoPath);
+    } catch (e: unknown) {
+      toast.error(i18n.t('repo:toast.deleteDiskFileFailed', { error: String(e) }));
+    }
+  },
+
+  resolveConflict: async (filePath: string, strategy: 'ours' | 'theirs') => {
+    const { currentRepoPath } = get();
+    if (!currentRepoPath) return;
+    try {
+      const res = await tauriApi.gitResolveConflict(currentRepoPath, filePath, strategy);
+      if (res.success) {
+        toast.success(i18n.t('repo:toast.resolvedConflict', { path: filePath }));
+        await get().loadRepoData();
+        syncDashboardCard(currentRepoPath);
+      } else {
+        toast.error(i18n.t('repo:toast.resolveConflictFailed', { error: res.stderr }));
+      }
+    } catch (e: unknown) {
+      toast.error(i18n.t('repo:toast.resolveConflictFailed', { error: String(e) }));
     }
   },
 

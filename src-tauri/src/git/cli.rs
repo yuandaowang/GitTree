@@ -400,6 +400,107 @@ impl GitCli {
         let flag = if force { "-D" } else { "-d" };
         Self::run_git(repo_path, &["branch", flag, branch_name], Duration::from_secs(10))
     }
+
+    pub fn stop_tracking(repo_path: &Path, file_path: &str) -> GitExecResult {
+        Self::run_git(
+            repo_path,
+            &["rm", "--cached", "-f", "--", file_path],
+            Duration::from_secs(10),
+        )
+    }
+
+    pub fn resolve_conflict(repo_path: &Path, file_path: &str, strategy: &str) -> GitExecResult {
+        let checkout_flag = match strategy {
+            "ours" => "--ours",
+            "theirs" => "--theirs",
+            other => {
+                return GitExecResult {
+                    success: false,
+                    code: -1,
+                    stdout: String::new(),
+                    stderr: format!("Unsupported conflict resolution strategy: {other}"),
+                };
+            }
+        };
+
+        let checkout_res = Self::run_git(
+            repo_path,
+            &["checkout", checkout_flag, "--", file_path],
+            Duration::from_secs(10),
+        );
+        if !checkout_res.success {
+            return checkout_res;
+        }
+        Self::stage_file(repo_path, file_path)
+    }
+
+    pub fn get_file_history(
+        repo_path: &Path,
+        file_path: &str,
+        limit: usize,
+    ) -> Result<Vec<crate::models::CommitInfo>, String> {
+        let limit_str = limit.max(1).to_string();
+        // Use ASCII record/unit separators so multiline commit bodies parse cleanly.
+        let res = Self::run_git(
+            repo_path,
+            &[
+                "log",
+                "-n",
+                &limit_str,
+                "--follow",
+                "--format=%H%x1f%h%x1f%an%x1f%ae%x1f%ct%x1f%s%x1f%b%x1f%P%x1e",
+                "--",
+                file_path,
+            ],
+            Duration::from_secs(15),
+        );
+
+        if !res.success {
+            if res.stderr.contains("does not have any commits yet")
+                || res.stderr.contains("bad default revision 'HEAD'")
+            {
+                return Ok(Vec::new());
+            }
+            return Err(res.stderr);
+        }
+
+        let mut commits = Vec::new();
+        for record in res.stdout.split('\x1e') {
+            let trimmed = record.trim_matches(['\r', '\n']);
+            if trimmed.is_empty() {
+                continue;
+            }
+            let fields: Vec<&str> = trimmed.split('\x1f').collect();
+            if fields.len() < 8 {
+                continue;
+            }
+            let timestamp = fields[4].trim().parse::<i64>().unwrap_or(0);
+            let summary = fields[5].trim().to_string();
+            let body = fields[6].trim();
+            let message = if body.is_empty() {
+                summary.clone()
+            } else {
+                format!("{summary}\n\n{body}")
+            };
+            let parent_ids = fields[7]
+                .split_whitespace()
+                .map(|s| s.to_string())
+                .collect();
+
+            commits.push(crate::models::CommitInfo {
+                id: fields[0].trim().to_string(),
+                short_id: fields[1].trim().to_string(),
+                author_name: fields[2].trim().to_string(),
+                author_email: fields[3].trim().to_string(),
+                timestamp,
+                summary,
+                message,
+                parent_ids,
+            });
+        }
+
+        Ok(commits)
+    }
 }
 
 #[cfg(test)]
@@ -432,5 +533,27 @@ mod tests {
         assert!(ig.success);
         let content = std::fs::read_to_string(temp.path().join(".gitignore")).expect("read");
         assert!(content.contains("*.log"));
+    }
+
+    #[test]
+    fn test_stop_tracking_and_file_history() {
+        let temp = tempdir().expect("tempdir");
+        let repo = git2::Repository::init(temp.path()).expect("init");
+        let mut config = repo.config().expect("config");
+        config.set_str("user.name", "Tester").expect("name");
+        config.set_str("user.email", "tester@example.com").expect("email");
+
+        let file_path = temp.path().join("notes.txt");
+        std::fs::write(&file_path, b"hello\n").expect("write");
+        assert!(GitCli::stage_file(temp.path(), "notes.txt").success);
+        assert!(GitCli::commit(temp.path(), "Add notes file", false).success);
+
+        let history = GitCli::get_file_history(temp.path(), "notes.txt", 20).expect("history");
+        assert_eq!(history.len(), 1);
+        assert_eq!(history[0].summary, "Add notes file");
+
+        let stop = GitCli::stop_tracking(temp.path(), "notes.txt");
+        assert!(stop.success, "stop_tracking failed: {}", stop.stderr);
+        assert!(file_path.exists(), "stop_tracking should keep working tree file");
     }
 }

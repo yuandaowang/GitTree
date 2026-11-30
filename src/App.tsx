@@ -171,6 +171,31 @@ export default function App() {
     toggleTheme,
   ]);
 
+  // Prevent unlocalized native WKWebView context menu outside editable inputs / text selections
+  useEffect(() => {
+    const handleContextMenu = (e: MouseEvent) => {
+      if (e.defaultPrevented) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      const selectedText = window.getSelection()?.toString();
+      if (selectedText && selectedText.length > 0) {
+        return;
+      }
+      e.preventDefault();
+    };
+
+    document.addEventListener('contextmenu', handleContextMenu);
+    return () => document.removeEventListener('contextmenu', handleContextMenu);
+  }, []);
+
   const activeTab = tabs.find((t) => t.id === activeTabId);
   const activeProject = activeTab?.projectId
     ? projects.find((p) => p.id === activeTab.projectId)

@@ -7,7 +7,7 @@ use crate::models::{
 use crate::scanner::RepositoryScanner;
 use crate::store::ProjectStore;
 use crate::watcher::RepoWatcher;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
@@ -780,4 +780,183 @@ pub async fn open_external_url(url: String) -> Result<(), String> {
             .map_err(|e| e.to_string())?;
     }
     Ok(())
+}
+
+fn resolve_safe_repo_path(repo_path: &str, file_path: &str) -> Result<PathBuf, String> {
+    let repo = Path::new(repo_path);
+    if !repo.is_dir() {
+        return Err(format!("Repository directory does not exist: {repo_path}"));
+    }
+
+    let rel = Path::new(file_path.trim());
+    if rel.as_os_str().is_empty() || rel.is_absolute() {
+        return Err("Invalid relative file path".to_string());
+    }
+    for comp in rel.components() {
+        match comp {
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
+                return Err("Path traversal is not allowed".to_string());
+            }
+            _ => {}
+        }
+    }
+
+    Ok(repo.join(rel))
+}
+
+#[tauri::command]
+pub async fn git_stop_tracking(
+    repo_path: String,
+    file_path: String,
+) -> Result<GitExecResult, String> {
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || GitCli::stop_tracking(&path, &file_path))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn git_resolve_conflict(
+    repo_path: String,
+    file_path: String,
+    strategy: String,
+) -> Result<GitExecResult, String> {
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || GitCli::resolve_conflict(&path, &file_path, &strategy))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn get_file_history(
+    repo_path: String,
+    file_path: String,
+    limit: Option<usize>,
+) -> Result<Vec<CommitInfo>, String> {
+    let path = PathBuf::from(repo_path);
+    let max_count = limit.unwrap_or(100);
+    tokio::task::spawn_blocking(move || GitCli::get_file_history(&path, &file_path, max_count))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn delete_repo_file(repo_path: String, file_path: String) -> Result<(), String> {
+    let target = resolve_safe_repo_path(&repo_path, &file_path)?;
+    if !target.exists() {
+        return Err(format!("File does not exist: {file_path}"));
+    }
+    let meta = std::fs::symlink_metadata(&target).map_err(|e| e.to_string())?;
+    if meta.is_dir() && !meta.file_type().is_symlink() {
+        std::fs::remove_dir_all(&target).map_err(|e| e.to_string())?;
+    } else {
+        std::fs::remove_file(&target).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn open_repo_file(repo_path: String, file_path: String) -> Result<(), String> {
+    let target = resolve_safe_repo_path(&repo_path, &file_path)?;
+    if !target.exists() {
+        return Err(format!("File does not exist: {file_path}"));
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(&target)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("cmd")
+            .args(["/C", "start", "", &target.to_string_lossy()])
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(target_os = "linux")]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(&target)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn reveal_file_in_finder(repo_path: String, file_path: String) -> Result<(), String> {
+    let target = resolve_safe_repo_path(&repo_path, &file_path)?;
+    let repo_root = PathBuf::from(&repo_path);
+
+    let existing_ancestor = {
+        let mut cursor = target.as_path();
+        while !cursor.exists() {
+            match cursor.parent() {
+                Some(parent) => cursor = parent,
+                None => break,
+            }
+        }
+        if cursor.exists() {
+            cursor.to_path_buf()
+        } else {
+            repo_root
+        }
+    };
+
+    #[cfg(target_os = "macos")]
+    {
+        let mut cmd = std::process::Command::new("open");
+        if target.exists() {
+            cmd.arg("-R").arg(&target);
+        } else {
+            cmd.arg(&existing_ancestor);
+        }
+        cmd.spawn().map_err(|e| e.to_string())?;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let mut cmd = std::process::Command::new("explorer");
+        if target.exists() {
+            cmd.arg(format!("/select,{}", target.to_string_lossy()));
+        } else {
+            cmd.arg(&existing_ancestor);
+        }
+        cmd.spawn().map_err(|e| e.to_string())?;
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let dir = if target.is_dir() {
+            target
+        } else {
+            target
+                .parent()
+                .filter(|p| p.exists())
+                .map(|p| p.to_path_buf())
+                .unwrap_or(existing_ancestor)
+        };
+        std::process::Command::new("xdg-open")
+            .arg(&dir)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    #[test]
+    fn test_resolve_safe_repo_path_rejects_traversal() {
+        let dir = tempdir().expect("tempdir");
+        let root = dir.path().to_string_lossy().to_string();
+        assert!(resolve_safe_repo_path(&root, "../secret").is_err());
+        assert!(resolve_safe_repo_path(&root, "/etc/passwd").is_err());
+        assert!(resolve_safe_repo_path(&root, "").is_err());
+        let ok = resolve_safe_repo_path(&root, "src/main.rs").expect("valid relative path");
+        assert_eq!(ok, dir.path().join("src/main.rs"));
+    }
 }
