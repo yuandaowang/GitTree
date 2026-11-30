@@ -1,4 +1,52 @@
-import type { AppSettings, LanguagePreference } from '../types';
+import type { AccentColor, AppSettings, LanguagePreference } from '../types';
+
+const ACCENT_COLOR_KEY = 'gittree.accentColor';
+
+export const ACCENT_COLOR_PRESETS: readonly { id: AccentColor; swatchHex: string }[] = [
+  { id: 'teal', swatchHex: '#0d9488' },
+  { id: 'sky', swatchHex: '#0284c7' },
+  { id: 'blue', swatchHex: '#2563eb' },
+  { id: 'indigo', swatchHex: '#4f46e5' },
+  { id: 'violet', swatchHex: '#7c3aed' },
+  { id: 'emerald', swatchHex: '#059669' },
+  { id: 'rose', swatchHex: '#e11d48' },
+  { id: 'orange', swatchHex: '#ea580c' },
+];
+
+const VALID_ACCENT_COLORS = new Set<AccentColor>(ACCENT_COLOR_PRESETS.map((p) => p.id));
+
+export function isAccentColor(value: unknown): value is AccentColor {
+  return typeof value === 'string' && VALID_ACCENT_COLORS.has(value as AccentColor);
+}
+
+export function readStoredAccentColor(): AccentColor {
+  try {
+    const raw = localStorage.getItem(ACCENT_COLOR_KEY);
+    if (isAccentColor(raw)) return raw;
+  } catch {
+    // ignore storage errors
+  }
+  return 'teal';
+}
+
+export function applyAccentColor(color: AccentColor, persistCache = true): AccentColor {
+  const safeColor: AccentColor = isAccentColor(color) ? color : 'teal';
+  if (typeof document !== 'undefined') {
+    if (safeColor === 'teal') {
+      delete document.documentElement.dataset.accent;
+    } else {
+      document.documentElement.dataset.accent = safeColor;
+    }
+  }
+  if (persistCache) {
+    try {
+      localStorage.setItem(ACCENT_COLOR_KEY, safeColor);
+    } catch {
+      // ignore storage errors
+    }
+  }
+  return safeColor;
+}
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
   refreshInterval: 60,
@@ -6,6 +54,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   defaultTerminal: 'default',
   theme: 'system',
   language: 'system',
+  accentColor: 'teal',
   defaultEditor: 'vscode',
   defaultCloneDir: '',
   scanDepth: 3,
@@ -41,6 +90,10 @@ export function normalizeAppSettings(
       ? merged.theme
       : 'system';
 
+  const accentColor: AccentColor = isAccentColor(merged.accentColor)
+    ? merged.accentColor
+    : 'teal';
+
   let defaultTerminal = merged.defaultTerminal || 'default';
   let defaultEditor = merged.defaultEditor || 'vscode';
   if (defaultTerminal === 'vscode') {
@@ -54,6 +107,7 @@ export function normalizeAppSettings(
     ...merged,
     language: lang,
     theme,
+    accentColor,
     defaultTerminal,
     defaultEditor,
     defaultCloneDir: (merged.defaultCloneDir ?? '').trim(),

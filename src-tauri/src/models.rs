@@ -350,6 +350,10 @@ fn default_language() -> String {
     "system".to_string()
 }
 
+fn default_accent_color() -> String {
+    "teal".to_string()
+}
+
 fn default_editor() -> String {
     "vscode".to_string()
 }
@@ -391,6 +395,8 @@ pub struct AppSettings {
     pub theme: String,
     #[serde(default = "default_language")]
     pub language: String,
+    #[serde(default = "default_accent_color")]
+    pub accent_color: String,
     #[serde(default = "default_editor")]
     pub default_editor: String,
     #[serde(default)]
@@ -430,6 +436,12 @@ impl AppSettings {
         if self.default_diff_mode != "split" {
             self.default_diff_mode = default_diff_mode();
         }
+        if !matches!(
+            self.accent_color.as_str(),
+            "teal" | "sky" | "blue" | "indigo" | "violet" | "emerald" | "rose" | "orange"
+        ) {
+            self.accent_color = default_accent_color();
+        }
         // Migrate legacy terminal='vscode' preference when default_editor was not customized.
         if self.default_terminal == "vscode" {
             if self.default_editor.trim().is_empty() {
@@ -449,6 +461,7 @@ impl Default for AppSettings {
             default_terminal: "default".to_string(),
             theme: "system".to_string(),
             language: default_language(),
+            accent_color: default_accent_color(),
             default_editor: default_editor(),
             default_clone_dir: String::new(),
             scan_depth: default_scan_depth(),
@@ -506,6 +519,7 @@ mod tests {
         let parsed: AppSettings =
             serde_json::from_str(legacy_json).expect("Legacy settings should deserialize");
         assert_eq!(parsed.language, "system");
+        assert_eq!(parsed.accent_color, "teal");
         assert_eq!(parsed.default_editor, "vscode");
         assert_eq!(parsed.scan_depth, 3);
         assert!(!parsed.auto_scan_on_startup);

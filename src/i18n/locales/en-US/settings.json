@@ -8,6 +8,18 @@
   },
   "appearanceTheme": "Appearance Theme",
   "language": "Interface Language",
+  "accentColor": "Theme Accent Color",
+  "accentColorDesc": "Customize the primary color used across buttons, active states, and highlights (live preview)",
+  "accentColors": {
+    "teal": "Teal (Default)",
+    "sky": "Sky",
+    "blue": "Blue",
+    "indigo": "Indigo",
+    "violet": "Violet",
+    "emerald": "Emerald",
+    "rose": "Rose",
+    "orange": "Orange"
+  },
   "confirmBeforeDiscard": "Confirm before discarding changes",
   "confirmBeforeDiscardDesc": "Show a confirmation dialog before discarding unstaged file changes",
   "defaultTerminal": "Default Terminal",

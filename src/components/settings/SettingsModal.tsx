@@ -4,7 +4,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { confirmDialog } from '../../stores/useConfirmStore';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
-import { DEFAULT_APP_SETTINGS, normalizeAppSettings } from '../../lib/settings';
+import { DEFAULT_APP_SETTINGS, applyAccentColor, normalizeAppSettings } from '../../lib/settings';
 import { tauriApi } from '../../lib/tauri';
 import toast from 'react-hot-toast';
 import {
@@ -57,6 +57,15 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
       setNewDir('');
     }
   }, [isOpen, settings]);
+
+  // Live preview draft accent color while the modal is open, restoring saved color on cancel/close.
+  useEffect(() => {
+    if (!isOpen) return;
+    applyAccentColor(draft.accentColor, false);
+    return () => {
+      applyAccentColor(settings.accentColor, false);
+    };
+  }, [isOpen, draft.accentColor, settings.accentColor]);
 
   const isDirty = useMemo(() => {
     const normalizedSettings = normalizeAppSettings(settings);
@@ -163,11 +172,10 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                     key={item.id}
                     type="button"
                     onClick={() => setActiveTab(item.id)}
-                    className={`w-full flex items-center gap-2 px-3 py-2 rounded-lg text-left font-medium transition-colors ${
-                      active
-                        ? 'bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 border border-teal-200/80 dark:border-teal-800/80'
-                        : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800/70 hover:text-gray-900 dark:hover:text-gray-100 border border-transparent'
-                    }`}
+                    className={`w-full flex items-center gap-2 px-3 py-2 rounded-lg text-left font-medium transition-colors ${active
+                      ? 'bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 border border-teal-200/80 dark:border-teal-800/80'
+                      : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800/70 hover:text-gray-900 dark:hover:text-gray-100 border border-transparent'
+                      }`}
                   >
                     {item.icon}
                     <span className="truncate">{item.label}</span>

@@ -8,6 +8,18 @@
   },
   "appearanceTheme": "外观主题",
   "language": "界面语言",
+  "accentColor": "主题强调色",
+  "accentColorDesc": "自定义按钮、选中态、高亮边框与交互图标的全局主色调（点击即可实时预览）",
+  "accentColors": {
+    "teal": "青绿（默认）",
+    "sky": "天蓝",
+    "blue": "深海蓝",
+    "indigo": "靛蓝",
+    "violet": "紫罗兰",
+    "emerald": "翡翠绿",
+    "rose": "玫瑰红",
+    "orange": "活力橙"
+  },
   "confirmBeforeDiscard": "丢弃工作区改动前二次确认",
   "confirmBeforeDiscardDesc": "在丢弃单个文件修改前弹出确认框，防止误删未提交代码（建议开启）",
   "defaultTerminal": "默认终端",

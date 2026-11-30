@@ -166,6 +166,16 @@ export interface GitExecResult {
 
 export type LanguagePreference = 'system' | 'zh-CN' | 'en-US';
 
+export type AccentColor =
+  | 'teal'
+  | 'sky'
+  | 'blue'
+  | 'indigo'
+  | 'violet'
+  | 'emerald'
+  | 'rose'
+  | 'orange';
+
 export type DiffViewMode = 'unified' | 'split';
 
 export interface AppSettings {
@@ -174,6 +184,7 @@ export interface AppSettings {
   defaultTerminal: string;
   theme: 'light' | 'dark' | 'system';
   language?: LanguagePreference;
+  accentColor: AccentColor;
   defaultEditor: string;
   defaultCloneDir: string;
   scanDepth: number;

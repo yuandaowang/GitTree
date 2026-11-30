@@ -10,8 +10,10 @@ import {
   Download,
   Upload,
   Activity,
+  Check,
 } from 'lucide-react';
 import type { AppSettings, DiagnosticsInfo, DiffViewMode, LanguagePreference } from '../../types';
+import { ACCENT_COLOR_PRESETS } from '../../lib/settings';
 import { tauriApi } from '../../lib/tauri';
 
 interface TabProps {
@@ -105,6 +107,39 @@ export function GeneralTab({ draft, updateDraft }: TabProps) {
           </select>
         </SettingsField>
       </div>
+
+      <SettingsField
+        label={t('settings:accentColor')}
+        description={t('settings:accentColorDesc')}
+      >
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-0.5">
+          {ACCENT_COLOR_PRESETS.map((preset) => {
+            const active = draft.accentColor === preset.id;
+            const label = t(`settings:accentColors.${preset.id}`);
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => updateDraft('accentColor', preset.id)}
+                aria-pressed={active}
+                className={`flex items-center gap-2 px-2.5 py-2 rounded-lg border text-left transition-all ${
+                  active
+                    ? 'border-teal-500 bg-teal-50/70 dark:bg-teal-950/40 text-gray-900 dark:text-gray-100 ring-1 ring-teal-500/40 font-semibold'
+                    : 'border-gray-200 dark:border-gray-700/80 bg-white dark:bg-gray-800/50 text-gray-700 dark:text-gray-300 hover:border-gray-300 dark:hover:border-gray-600'
+                }`}
+              >
+                <span
+                  className="w-4 h-4 rounded-full shrink-0 flex items-center justify-center shadow-xs"
+                  style={{ backgroundColor: preset.swatchHex }}
+                >
+                  {active && <Check className="w-2.5 h-2.5 text-white stroke-[3]" />}
+                </span>
+                <span className="truncate text-[11px]">{label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </SettingsField>
 
       <SettingsToggle
         label={t('settings:confirmBeforeDiscard')}

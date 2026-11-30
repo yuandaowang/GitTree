@@ -1,7 +1,12 @@
 import { create } from 'zustand';
 import type { AppSettings, LanguagePreference, Project, ProjectStatus } from '../types';
 import { tauriApi } from '../lib/tauri';
-import { DEFAULT_APP_SETTINGS, normalizeAppSettings } from '../lib/settings';
+import {
+  DEFAULT_APP_SETTINGS,
+  applyAccentColor,
+  normalizeAppSettings,
+  readStoredAccentColor,
+} from '../lib/settings';
 import i18n, {
   applyLanguagePreference,
   readStoredLanguagePreference,
@@ -508,7 +513,10 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     void get().refreshAllProjects(true);
   },
 
-  settings: normalizeAppSettings(DEFAULT_APP_SETTINGS, readStoredLanguagePreference()),
+  settings: normalizeAppSettings(
+    { ...DEFAULT_APP_SETTINGS, accentColor: applyAccentColor(readStoredAccentColor(), false) },
+    readStoredLanguagePreference()
+  ),
   settingsLoaded: false,
 
   loadSettings: async () => {
@@ -517,6 +525,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       const normalized = normalizeAppSettings(loaded);
       const isDark = applyThemeMode(normalized.theme);
       applyLanguagePreference(normalized.language ?? 'system');
+      applyAccentColor(normalized.accentColor);
       set({ settings: normalized, settingsLoaded: true, isDark });
     } catch {
       set({ settingsLoaded: true });
@@ -529,6 +538,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       await tauriApi.saveSettings(normalized);
       const isDark = applyThemeMode(normalized.theme);
       applyLanguagePreference(normalized.language ?? 'system');
+      applyAccentColor(normalized.accentColor);
       set({ settings: normalized, isDark });
       toast.success(i18n.t('settings:toast.saved'));
     } catch (e: unknown) {
