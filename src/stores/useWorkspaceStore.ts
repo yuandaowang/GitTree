@@ -113,6 +113,7 @@ interface WorkspaceState {
 
   // Operations
   setProjectLabels: (projectId: string, labels: string[]) => Promise<void>;
+  setProjectDescription: (projectId: string, description: string | null) => Promise<void>;
   toggleFavorite: (projectId: string) => Promise<void>;
   toggleArchive: (projectId: string) => Promise<void>;
   deleteProject: (projectId: string) => Promise<void>;
@@ -391,6 +392,21 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       toast.success(i18n.t('dashboard:toast.labelsUpdated'));
     } catch (e: unknown) {
       toast.error(i18n.t('dashboard:toast.labelsFailed', { error: String(e) }));
+    }
+  },
+
+  setProjectDescription: async (projectId: string, description: string | null) => {
+    const trimmed = description?.trim() ? description.trim().slice(0, 240) : undefined;
+    try {
+      await tauriApi.setProjectDescription(projectId, trimmed ?? null);
+      set((state) => ({
+        projects: state.projects.map((p) =>
+          p.id === projectId ? { ...p, description: trimmed } : p
+        ),
+      }));
+      toast.success(i18n.t('dashboard:toast.descriptionUpdated'));
+    } catch (e: unknown) {
+      toast.error(i18n.t('dashboard:toast.descriptionFailed', { error: String(e) }));
     }
   },
 

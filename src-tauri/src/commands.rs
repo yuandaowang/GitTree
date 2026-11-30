@@ -97,6 +97,18 @@ pub async fn set_project_labels(
 }
 
 #[tauri::command]
+pub async fn set_project_description(
+    state: State<'_, AppState>,
+    project_id: String,
+    description: Option<String>,
+) -> Result<(), String> {
+    state
+        .store
+        .set_project_description(&project_id, description)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub async fn toggle_favorite(
     state: State<'_, AppState>,
     project_id: String,

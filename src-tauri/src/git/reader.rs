@@ -183,6 +183,48 @@ fn detect_local_identity_override(repo: &Repository) -> Option<String> {
     None
 }
 
+/// Detect repository technology stack from top-level manifest files (O(1) stat checks, no recursion).
+fn detect_tech_stack(repo_path: &Path) -> Vec<String> {
+    let mut stack = Vec::new();
+    let mut push_unique = |label: &str| {
+        if stack.len() < 3 && !stack.iter().any(|s| s == label) {
+            stack.push(label.to_string());
+        }
+    };
+
+    if repo_path.join("Cargo.toml").is_file() {
+        push_unique("Rust");
+    }
+    if repo_path.join("go.mod").is_file() {
+        push_unique("Go");
+    }
+    if repo_path.join("pom.xml").is_file()
+        || repo_path.join("build.gradle").is_file()
+        || repo_path.join("build.gradle.kts").is_file()
+    {
+        push_unique("Java");
+    }
+    if repo_path.join("pyproject.toml").is_file()
+        || repo_path.join("requirements.txt").is_file()
+        || repo_path.join("setup.py").is_file()
+    {
+        push_unique("Python");
+    }
+    if repo_path.join("Package.swift").is_file() {
+        push_unique("Swift");
+    }
+    if repo_path.join("tsconfig.json").is_file() {
+        push_unique("TypeScript");
+    } else if repo_path.join("package.json").is_file() {
+        push_unique("Node.js");
+    }
+    if repo_path.join("Dockerfile").is_file() {
+        push_unique("Docker");
+    }
+
+    stack
+}
+
 impl GitReader {
     pub fn get_repo_status(repo_path: &Path) -> Result<GitStatus, String> {
         let mut repo = Repository::open(repo_path).map_err(|e| e.to_string())?;
@@ -315,6 +357,7 @@ impl GitReader {
             .unwrap_or(0);
         let latest_tag = resolve_latest_tag(&repo);
         let local_identity_override = detect_local_identity_override(&repo);
+        let tech_stack = detect_tech_stack(repo_path);
 
         // Drop immutable borrows of `repo` before calling `stash_foreach(&mut self)`.
         drop(latest_commit);
@@ -350,6 +393,7 @@ impl GitReader {
             stash_count,
             latest_tag,
             local_identity_override,
+            tech_stack,
         })
     }
 
@@ -1236,20 +1280,23 @@ mod tests {
         repo.tag_lightweight("v0.1.0", &commit_obj, false)
             .expect("create lightweight tag");
 
+        std::fs::write(temp.path().join("Cargo.toml"), "[package]\nname = \"demo\"\n")
+            .expect("write Cargo.toml");
+
         let status = GitReader::get_repo_status(temp.path()).expect("get status");
         assert!(status.is_repo);
-        assert_eq!(status.uncommitted_files, 1);
-        assert_eq!(status.untracked_files, 1);
+        assert_eq!(status.uncommitted_files, 2);
+        assert_eq!(status.untracked_files, 2);
         assert_eq!(status.staged_files, 0);
         assert_eq!(status.conflicted_files, 0);
-        assert_eq!(
-            status.changed_preview_paths,
-            vec!["new_file.txt".to_string()]
-        );
+        assert!(status
+            .changed_preview_paths
+            .contains(&"new_file.txt".to_string()));
         assert!(status.repo_state.is_none());
         assert!(status.local_branch_count >= 1);
         assert_eq!(status.stash_count, 0);
         assert_eq!(status.latest_tag.as_deref(), Some("v0.1.0"));
+        assert_eq!(status.tech_stack, vec!["Rust".to_string()]);
         assert_eq!(status.last_commit_summary.as_deref(), Some("Initial commit"));
         assert_eq!(status.last_commit_author.as_deref(), Some("Test User"));
         assert_eq!(

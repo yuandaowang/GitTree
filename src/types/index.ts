@@ -21,6 +21,7 @@ export interface GitStatus {
   stashCount?: number;
   latestTag?: string | null;
   localIdentityOverride?: string | null;
+  techStack?: string[];
 }
 
 export type ProjectStatus =

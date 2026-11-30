@@ -36,6 +36,9 @@ import {
   GitBranch,
   Tag,
   UserCheck,
+  Download,
+  Upload,
+  Pencil,
   ChevronDown,
   ChevronRight,
 } from 'lucide-react';
@@ -48,6 +51,7 @@ export const ProjectCard = React.memo(function ProjectCard({ project }: ProjectC
   const { t } = useTranslation(['dashboard', 'common']);
   const {
     density,
+    defaultPullRebase,
     openRepoTab,
     openWorktreeTab,
     toggleSelectProject,
@@ -56,11 +60,13 @@ export const ProjectCard = React.memo(function ProjectCard({ project }: ProjectC
     deleteProject,
     refreshSingleProject,
     setProjectLabels,
+    setProjectDescription,
     setDragState,
     reorderProjectCards,
   } = useWorkspaceStore(
     useShallow((s) => ({
       density: s.density,
+      defaultPullRebase: s.settings.defaultPullRebase,
       openRepoTab: s.openRepoTab,
       openWorktreeTab: s.openWorktreeTab,
       toggleSelectProject: s.toggleSelectProject,
@@ -69,6 +75,7 @@ export const ProjectCard = React.memo(function ProjectCard({ project }: ProjectC
       deleteProject: s.deleteProject,
       refreshSingleProject: s.refreshSingleProject,
       setProjectLabels: s.setProjectLabels,
+      setProjectDescription: s.setProjectDescription,
       setDragState: s.setDragState,
       reorderProjectCards: s.reorderProjectCards,
     }))
@@ -84,6 +91,9 @@ export const ProjectCard = React.memo(function ProjectCard({ project }: ProjectC
   );
 
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [syncAction, setSyncAction] = useState<'pull' | 'push' | null>(null);
+  const [isEditingNote, setIsEditingNote] = useState(false);
+  const [noteDraft, setNoteDraft] = useState(project.description ?? '');
   const [isAddingLabel, setIsAddingLabel] = useState(false);
   const [newLabelInput, setNewLabelInput] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
@@ -168,6 +178,63 @@ export const ProjectCard = React.memo(function ProjectCard({ project }: ProjectC
     tauriApi.openInTerminal(project.localPath).catch((err) => {
       toast.error(t('dashboard:toast.terminalFailed', { error: String(err) }));
     });
+  };
+
+  const handleOpenEditorBtn = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    tauriApi.openInEditor(project.localPath).catch((err) => {
+      toast.error(t('dashboard:toast.editorFailed', { error: String(err) }));
+    });
+  };
+
+  const handleQuickPull = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (syncAction) return;
+    setSyncAction('pull');
+    try {
+      const res = await tauriApi.gitPull(
+        project.localPath,
+        'origin',
+        undefined,
+        defaultPullRebase
+      );
+      if (res.success) {
+        toast.success(t('dashboard:toast.quickPullDone', { name: project.name }));
+        await refreshSingleProject(project.id, true);
+      } else {
+        toast.error(t('dashboard:toast.quickPullFailed', { error: res.stderr || res.stdout }));
+      }
+    } catch (err: unknown) {
+      toast.error(t('dashboard:toast.quickPullFailed', { error: String(err) }));
+    } finally {
+      setSyncAction(null);
+    }
+  };
+
+  const handleQuickPush = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (syncAction) return;
+    setSyncAction('push');
+    try {
+      const res = await tauriApi.gitPush(project.localPath, 'origin');
+      if (res.success) {
+        toast.success(t('dashboard:toast.quickPushDone', { name: project.name }));
+        await refreshSingleProject(project.id, true);
+      } else {
+        toast.error(t('dashboard:toast.quickPushFailed', { error: res.stderr || res.stdout }));
+      }
+    } catch (err: unknown) {
+      toast.error(t('dashboard:toast.quickPushFailed', { error: String(err) }));
+    } finally {
+      setSyncAction(null);
+    }
+  };
+
+  const saveInlineNote = () => {
+    setIsEditingNote(false);
+    const trimmed = noteDraft.trim();
+    if (trimmed === (project.description ?? '').trim()) return;
+    void setProjectDescription(project.id, trimmed || null);
   };
 
   const openLocalFolder = () => {
@@ -360,12 +427,12 @@ export const ProjectCard = React.memo(function ProjectCard({ project }: ProjectC
   const borderHighlight = isDropTarget
     ? 'relative z-40 border-teal-500 ring-2 ring-teal-500 ring-offset-2 dark:ring-offset-gray-950 bg-teal-50/70 dark:bg-teal-950/60 scale-[1.01] shadow-lg'
     : isDragging
-    ? 'relative z-40 scale-[0.98] border-dashed border-2 border-teal-500 bg-teal-50/40 dark:bg-teal-950/40 shadow-md'
-    : isAnyDragging
-    ? `opacity-55 border-l-4 ${statusStyle.borderClass} ${neutralOuterBorder}`
-    : isSelected
-    ? `border-l-4 ${statusStyle.borderClass} border-t-teal-400 border-r-teal-400 border-b-teal-400 dark:border-t-teal-600 dark:border-r-teal-600 dark:border-b-teal-600 ring-2 ring-teal-500/35 bg-teal-50/20 dark:bg-teal-950/20`
-    : `border-l-4 ${statusStyle.borderClass} ${neutralOuterBorder} hover:border-t-teal-400 hover:border-r-teal-400 hover:border-b-teal-400 dark:hover:border-t-teal-600 dark:hover:border-r-teal-600 dark:hover:border-b-teal-600`;
+      ? 'relative z-40 scale-[0.98] border-dashed border-2 border-teal-500 bg-teal-50/40 dark:bg-teal-950/40 shadow-md'
+      : isAnyDragging
+        ? `opacity-55 border-l-4 ${statusStyle.borderClass} ${neutralOuterBorder}`
+        : isSelected
+          ? `border-l-4 ${statusStyle.borderClass} border-t-teal-400 border-r-teal-400 border-b-teal-400 dark:border-t-teal-600 dark:border-r-teal-600 dark:border-b-teal-600 ring-2 ring-teal-500/35 bg-teal-50/20 dark:bg-teal-950/20`
+          : `border-l-4 ${statusStyle.borderClass} ${neutralOuterBorder} hover:border-t-teal-400 hover:border-r-teal-400 hover:border-b-teal-400 dark:hover:border-t-teal-600 dark:hover:border-r-teal-600 dark:hover:border-b-teal-600`;
 
   return (
     <div
@@ -376,9 +443,8 @@ export const ProjectCard = React.memo(function ProjectCard({ project }: ProjectC
         dragCleanupRef.current?.();
         openRepoTab(project);
       }}
-      className={`relative bg-white dark:bg-gray-900 rounded-xl border p-3.5 shadow-2xs hover:shadow-sm transition-all select-none cursor-pointer flex flex-col justify-between gap-2.5 ${borderHighlight} ${
-        project.archived ? 'opacity-65' : ''
-      }`}
+      className={`relative bg-white dark:bg-gray-900 rounded-xl border p-3.5 shadow-2xs hover:shadow-sm transition-all select-none cursor-pointer flex flex-col justify-between gap-2.5 ${borderHighlight} ${project.archived ? 'opacity-65' : ''
+        }`}
     >
       {/* Visual overlay inside source or drop-target card while in drag mode */}
       {isDragging && (
@@ -634,10 +700,54 @@ export const ProjectCard = React.memo(function ProjectCard({ project }: ProjectC
 
       {/* Detail Density Extra Metadata */}
       {density === 'detail' && (
-        <div className="text-[11px] text-gray-500 dark:text-gray-400 space-y-1.5 bg-gray-50/70 dark:bg-gray-800/40 rounded-lg px-2.5 py-2 border border-gray-100 dark:border-gray-800/60">
-          {project.description && (
-            <p className="line-clamp-2 text-gray-700 dark:text-gray-300">{project.description}</p>
-          )}
+        <div
+          onClick={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
+          className="text-[11px] text-gray-500 dark:text-gray-400 space-y-1.5 bg-gray-50/70 dark:bg-gray-800/40 rounded-lg px-2.5 py-2 border border-gray-100 dark:border-gray-800/60"
+        >
+          {isEditingNote ? (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                saveInlineNote();
+              }}
+            >
+              <input
+                type="text"
+                autoFocus
+                maxLength={240}
+                value={noteDraft}
+                onChange={(e) => setNoteDraft(e.target.value)}
+                onBlur={saveInlineNote}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    e.stopPropagation();
+                    setNoteDraft(project.description ?? '');
+                    setIsEditingNote(false);
+                  }
+                }}
+                placeholder={t('dashboard:card.notePlaceholder')}
+                className="w-full h-6 px-2 text-[11px] rounded bg-white dark:bg-gray-900 border border-teal-500 text-gray-900 dark:text-gray-100 outline-none"
+              />
+            </form>
+          ) : project.description ? (
+            <div className="group/note flex items-start justify-between gap-1.5">
+              <p className="line-clamp-2 text-gray-700 dark:text-gray-300 flex-1">
+                {project.description}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setNoteDraft(project.description ?? '');
+                  setIsEditingNote(true);
+                }}
+                className="opacity-0 group-hover/note:opacity-100 p-0.5 rounded text-gray-400 hover:text-teal-600 transition-opacity shrink-0"
+                title={t('dashboard:card.editNoteTooltip')}
+              >
+                <Pencil className="w-3 h-3" />
+              </button>
+            </div>
+          ) : null}
           {(git?.lastCommitSummary || git?.lastCommitShortId) ? (
             <div
               className="flex items-center gap-1.5 min-w-0 text-[11px]"
@@ -778,8 +888,34 @@ export const ProjectCard = React.memo(function ProjectCard({ project }: ProjectC
                   → {git.upstream}
                 </span>
               )}
+              {!project.description && !isEditingNote && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNoteDraft('');
+                    setIsEditingNote(true);
+                  }}
+                  className="inline-flex items-center gap-0.5 text-gray-400 hover:text-teal-600 dark:hover:text-teal-400 transition-colors shrink-0"
+                  title={t('dashboard:card.addNoteTooltip')}
+                >
+                  <Pencil className="w-2.5 h-2.5" />
+                  <span>{t('dashboard:card.addNoteBtn')}</span>
+                </button>
+              )}
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0">
+              {git?.techStack && git.techStack.length > 0 && (
+                <div className="hidden sm:flex items-center gap-1">
+                  {git.techStack.slice(0, 2).map((tech) => (
+                    <span
+                      key={tech}
+                      className="px-1 py-0.2 rounded bg-gray-200/70 dark:bg-gray-700/60 text-gray-600 dark:text-gray-300 font-mono text-[9px]"
+                    >
+                      {tech}
+                    </span>
+                  ))}
+                </div>
+              )}
               <RepoSparkline buckets={sparkline} />
               <span className="uppercase font-mono">{project.remoteHost}</span>
             </div>
@@ -913,9 +1049,8 @@ export const ProjectCard = React.memo(function ProjectCard({ project }: ProjectC
             <div className="flex items-center gap-0.5 text-gray-500 dark:text-gray-400 text-[11px]">
               <Tooltip content={t('dashboard:card.aheadTooltip', { count: ahead })}>
                 <span
-                  className={`inline-flex items-center gap-0.5 font-mono px-1.5 py-0.5 rounded hover:bg-gray-100 dark:hover:bg-gray-800/70 transition-colors ${
-                    ahead > 0 ? 'text-amber-600 dark:text-amber-400 font-bold' : ''
-                  }`}
+                  className={`inline-flex items-center gap-0.5 font-mono px-1.5 py-0.5 rounded hover:bg-gray-100 dark:hover:bg-gray-800/70 transition-colors ${ahead > 0 ? 'text-amber-600 dark:text-amber-400 font-bold' : ''
+                    }`}
                 >
                   <ArrowUp className="w-3 h-3" />
                   <span>{ahead}</span>
@@ -924,9 +1059,8 @@ export const ProjectCard = React.memo(function ProjectCard({ project }: ProjectC
 
               <Tooltip content={t('dashboard:card.behindTooltip', { count: behind })}>
                 <span
-                  className={`inline-flex items-center gap-0.5 font-mono px-1.5 py-0.5 rounded hover:bg-gray-100 dark:hover:bg-gray-800/70 transition-colors ${
-                    behind > 0 ? 'text-amber-600 dark:text-amber-400 font-bold' : ''
-                  }`}
+                  className={`inline-flex items-center gap-0.5 font-mono px-1.5 py-0.5 rounded hover:bg-gray-100 dark:hover:bg-gray-800/70 transition-colors ${behind > 0 ? 'text-amber-600 dark:text-amber-400 font-bold' : ''
+                    }`}
                 >
                   <ArrowDown className="w-3 h-3" />
                   <span>{behind}</span>
@@ -941,11 +1075,10 @@ export const ProjectCard = React.memo(function ProjectCard({ project }: ProjectC
 
           <Tooltip content={t('dashboard:card.uncommittedTooltip', { count: uncommitted })}>
             <span
-              className={`inline-flex items-center gap-0.5 text-[11px] font-mono px-1.5 py-0.5 rounded hover:bg-gray-100 dark:hover:bg-gray-800/70 transition-colors ${
-                uncommitted > 0
-                  ? 'text-rose-600 dark:text-rose-400 font-bold'
-                  : 'text-gray-500 dark:text-gray-400'
-              }`}
+              className={`inline-flex items-center gap-0.5 text-[11px] font-mono px-1.5 py-0.5 rounded hover:bg-gray-100 dark:hover:bg-gray-800/70 transition-colors ${uncommitted > 0
+                ? 'text-rose-600 dark:text-rose-400 font-bold'
+                : 'text-gray-500 dark:text-gray-400'
+                }`}
             >
               <FileDiff className="w-3 h-3" />
               <span>{uncommitted}</span>
@@ -953,16 +1086,63 @@ export const ProjectCard = React.memo(function ProjectCard({ project }: ProjectC
           </Tooltip>
         </div>
 
-        <Tooltip content={t('dashboard:card.openTerminalTooltip')}>
-          <button
-            type="button"
-            onClick={handleOpenTerminal}
-            className="p-1 rounded text-gray-400 hover:text-teal-600 hover:bg-teal-50 dark:hover:bg-teal-950/40 transition-colors"
-            aria-label={t('dashboard:card.openTerminalTooltip')}
-          >
-            <Terminal className="w-3.5 h-3.5" />
-          </button>
-        </Tooltip>
+        <div className="flex items-center gap-0.5 shrink-0">
+          {density === 'detail' && hasRemote && behind > 0 && (
+            <Tooltip content={t('dashboard:card.quickPullTooltip')}>
+              <button
+                type="button"
+                disabled={syncAction !== null}
+                onClick={(e) => void handleQuickPull(e)}
+                onDoubleClick={(e) => e.stopPropagation()}
+                className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 hover:bg-amber-500/25 text-[10px] font-semibold disabled:opacity-50 transition-colors"
+              >
+                <Download className={`w-3 h-3 ${syncAction === 'pull' ? 'animate-pulse' : ''}`} />
+                <span>{t('dashboard:card.quickPullBtn')}</span>
+              </button>
+            </Tooltip>
+          )}
+
+          {density === 'detail' && hasRemote && behind === 0 && ahead > 0 && uncommitted === 0 && (
+            <Tooltip content={t('dashboard:card.quickPushTooltip')}>
+              <button
+                type="button"
+                disabled={syncAction !== null}
+                onClick={(e) => void handleQuickPush(e)}
+                onDoubleClick={(e) => e.stopPropagation()}
+                className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-teal-500/15 text-teal-700 dark:text-teal-300 hover:bg-teal-500/25 text-[10px] font-semibold disabled:opacity-50 transition-colors"
+              >
+                <Upload className={`w-3 h-3 ${syncAction === 'push' ? 'animate-pulse' : ''}`} />
+                <span>{t('dashboard:card.quickPushBtn')}</span>
+              </button>
+            </Tooltip>
+          )}
+
+          {density === 'detail' && (
+            <Tooltip content={t('dashboard:card.menu.openEditor')}>
+              <button
+                type="button"
+                onClick={handleOpenEditorBtn}
+                onDoubleClick={(e) => e.stopPropagation()}
+                className="p-1 rounded text-gray-400 hover:text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-950/40 transition-colors"
+                aria-label={t('dashboard:card.menu.openEditor')}
+              >
+                <Code2 className="w-3.5 h-3.5" />
+              </button>
+            </Tooltip>
+          )}
+
+          <Tooltip content={t('dashboard:card.openTerminalTooltip')}>
+            <button
+              type="button"
+              onClick={handleOpenTerminal}
+              onDoubleClick={(e) => e.stopPropagation()}
+              className="p-1 rounded text-gray-400 hover:text-teal-600 hover:bg-teal-50 dark:hover:bg-teal-950/40 transition-colors"
+              aria-label={t('dashboard:card.openTerminalTooltip')}
+            >
+              <Terminal className="w-3.5 h-3.5" />
+            </button>
+          </Tooltip>
+        </div>
       </div>
     </div>
   );

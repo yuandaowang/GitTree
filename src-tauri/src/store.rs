@@ -187,6 +187,17 @@ impl ProjectStore {
         self.save_projects(&projects)
     }
 
+    pub fn set_project_description(&self, project_id: &str, description: Option<String>) -> Result<()> {
+        let cleaned = description
+            .map(|s| s.trim().chars().take(240).collect::<String>())
+            .filter(|s| !s.is_empty());
+        let mut projects = self.load_projects();
+        if let Some(p) = projects.iter_mut().find(|p| p.id == project_id) {
+            p.description = cleaned;
+        }
+        self.save_projects(&projects)
+    }
+
     pub fn toggle_favorite(&self, project_id: &str) -> Result<bool> {
         let mut projects = self.load_projects();
         let mut new_val = false;
