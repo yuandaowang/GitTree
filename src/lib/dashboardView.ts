@@ -61,21 +61,73 @@ export function filterProjects(
   });
 }
 
+export type DashboardSubView = 'projects' | 'activity';
+
+const STATUS_FILTERS = new Set<ProjectStatus>([
+  'not_configured',
+  'local_only',
+  'ready',
+  'synced',
+  'dirty',
+  'needs_push',
+  'needs_pull',
+  'needs_sync',
+  'diverged',
+  'error',
+]);
+
 export interface DashboardViewPreference {
   density: BoardDensity;
   layout: BoardLayout;
   groupBy: BoardGroupBy;
   sortBy: BoardSortBy;
+  statusFilter: ProjectStatus | 'all';
+  selectedLabels: string[];
+  favoritesOnly: boolean;
+  showArchived: boolean;
+  searchQuery: string;
+  dashboardView: DashboardSubView;
 }
 
 const DASHBOARD_VIEW_KEY = 'gittree.dashboard.view';
+const WORKSPACE_SESSION_KEY = 'gittree.workspace.session';
 
 export const DEFAULT_VIEW_PREF: DashboardViewPreference = {
   density: 'simple',
   layout: 'grid',
   groupBy: 'none',
   sortBy: 'favorite',
+  statusFilter: 'all',
+  selectedLabels: [],
+  favoritesOnly: false,
+  showArchived: false,
+  searchQuery: '',
+  dashboardView: 'projects',
 };
+
+function readStatusFilter(value: unknown): ProjectStatus | 'all' {
+  if (value === 'all') return 'all';
+  if (typeof value === 'string' && STATUS_FILTERS.has(value as ProjectStatus)) {
+    return value as ProjectStatus;
+  }
+  return 'all';
+}
+
+function readLabelList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const labels: string[] = [];
+  for (const item of value) {
+    if (typeof item !== 'string') continue;
+    const label = item.trim();
+    const key = label.toLowerCase();
+    if (!label || seen.has(key)) continue;
+    seen.add(key);
+    labels.push(label);
+    if (labels.length >= 40) break;
+  }
+  return labels;
+}
 
 export function readDashboardView(): DashboardViewPreference {
   try {
@@ -91,6 +143,12 @@ export function readDashboardView(): DashboardViewPreference {
       sortBy: ['favorite', 'activity', 'name', 'dirty', 'custom'].includes(parsed.sortBy)
         ? parsed.sortBy
         : 'favorite',
+      statusFilter: readStatusFilter(parsed.statusFilter),
+      selectedLabels: readLabelList(parsed.selectedLabels),
+      favoritesOnly: parsed.favoritesOnly === true,
+      showArchived: parsed.showArchived === true,
+      searchQuery: typeof parsed.searchQuery === 'string' ? parsed.searchQuery.slice(0, 200) : '',
+      dashboardView: parsed.dashboardView === 'activity' ? 'activity' : 'projects',
     };
   } catch {
     return DEFAULT_VIEW_PREF;
@@ -99,6 +157,74 @@ export function readDashboardView(): DashboardViewPreference {
 
 export function writeDashboardView(pref: DashboardViewPreference) {
   localStorage.setItem(DASHBOARD_VIEW_KEY, JSON.stringify(pref));
+}
+
+export interface PersistedRepoTab {
+  id: string;
+  title: string;
+  repoPath: string;
+  projectId: string;
+}
+
+export interface PersistedWorkspaceSession {
+  activeTabId: string;
+  tabs: PersistedRepoTab[];
+}
+
+export function readWorkspaceSession(): PersistedWorkspaceSession | null {
+  try {
+    const raw = localStorage.getItem(WORKSPACE_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !Array.isArray(parsed.tabs)) return null;
+    const tabs: PersistedRepoTab[] = [];
+    for (const item of parsed.tabs) {
+      if (!item || typeof item.id !== 'string' || typeof item.projectId !== 'string') continue;
+      if (typeof item.repoPath !== 'string' || !item.repoPath.trim()) continue;
+      tabs.push({
+        id: item.id,
+        title: typeof item.title === 'string' ? item.title : '',
+        repoPath: item.repoPath,
+        projectId: item.projectId,
+      });
+      if (tabs.length >= 30) break;
+    }
+    return {
+      activeTabId: typeof parsed.activeTabId === 'string' ? parsed.activeTabId : 'home',
+      tabs,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function writeWorkspaceSession(session: PersistedWorkspaceSession) {
+  localStorage.setItem(WORKSPACE_SESSION_KEY, JSON.stringify(session));
+}
+
+/** Drop tabs whose project was removed, and refresh paths from the current project list. */
+export function reconcileRepoTabs(
+  saved: PersistedWorkspaceSession | null,
+  projects: Pick<Project, 'id' | 'name' | 'localPath'>[]
+): PersistedWorkspaceSession {
+  if (!saved) return { activeTabId: 'home', tabs: [] };
+  const byId = new Map(projects.map((project) => [project.id, project]));
+  const tabs: PersistedRepoTab[] = [];
+  const seen = new Set<string>();
+  for (const tab of saved.tabs) {
+    const project = byId.get(tab.projectId);
+    if (!project || seen.has(tab.id)) continue;
+    seen.add(tab.id);
+    const isWorktree = tab.id.startsWith('wt:');
+    tabs.push({
+      id: isWorktree ? tab.id : project.id,
+      title: isWorktree ? tab.title || project.name : project.name,
+      repoPath: isWorktree ? tab.repoPath : project.localPath,
+      projectId: project.id,
+    });
+  }
+  const activeTabId = tabs.some((tab) => tab.id === saved.activeTabId) ? saved.activeTabId : 'home';
+  return { activeTabId, tabs };
 }
 
 export function sortProjects(list: Project[], sortBy: BoardSortBy): Project[] {

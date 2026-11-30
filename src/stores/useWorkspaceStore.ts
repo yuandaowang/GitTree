@@ -21,11 +21,16 @@ import i18n, {
 import {
   readDashboardView,
   writeDashboardView,
+  readWorkspaceSession,
+  writeWorkspaceSession,
+  reconcileRepoTabs,
   sortProjects,
   type BoardDensity,
   type BoardGroupBy,
   type BoardLayout,
   type BoardSortBy,
+  type DashboardSubView,
+  type DashboardViewPreference,
 } from '../lib/dashboardView';
 import toast from 'react-hot-toast';
 
@@ -44,7 +49,7 @@ export interface BulkResultItem {
   message: string;
 }
 
-export type DashboardSubView = 'projects' | 'activity';
+export type { DashboardSubView };
 
 interface WorkspaceState {
   // Tabs
@@ -168,9 +173,56 @@ function applyThemeMode(mode: 'light' | 'dark' | 'system') {
 }
 
 const initialView = readDashboardView();
+const HOME_TAB: WorkspaceTab = { id: 'home', title: 'Projects', type: 'home' };
+let workspaceSessionHydrated = false;
+
+function tabsFromSession(session: { activeTabId: string; tabs: { id: string; title: string; repoPath: string; projectId: string }[] }): {
+  tabs: WorkspaceTab[];
+  activeTabId: string;
+} {
+  return {
+    activeTabId: session.activeTabId,
+    tabs: [
+      HOME_TAB,
+      ...session.tabs.map((tab) => ({
+        id: tab.id,
+        title: tab.title,
+        type: 'repo' as const,
+        repoPath: tab.repoPath,
+        projectId: tab.projectId,
+      })),
+    ],
+  };
+}
+
+function dashboardPreferenceFrom(state: {
+  density: BoardDensity;
+  layout: BoardLayout;
+  groupBy: BoardGroupBy;
+  sortBy: BoardSortBy;
+  statusFilter: WorkspaceState['statusFilter'];
+  selectedLabels: string[];
+  favoritesOnly: boolean;
+  showArchived: boolean;
+  searchQuery: string;
+  dashboardView: DashboardSubView;
+}): DashboardViewPreference {
+  return {
+    density: state.density,
+    layout: state.layout,
+    groupBy: state.groupBy,
+    sortBy: state.sortBy,
+    statusFilter: state.statusFilter,
+    selectedLabels: state.selectedLabels,
+    favoritesOnly: state.favoritesOnly,
+    showArchived: state.showArchived,
+    searchQuery: state.searchQuery,
+    dashboardView: state.dashboardView,
+  };
+}
 
 export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
-  tabs: [{ id: 'home', title: 'Projects', type: 'home' }],
+  tabs: [HOME_TAB],
   activeTabId: 'home',
 
   openRepoTab: (project: Project) => {
@@ -229,7 +281,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
   setActiveTab: (tabId: string) => set({ activeTabId: tabId }),
 
-  dashboardView: 'projects',
+  dashboardView: initialView.dashboardView,
   setDashboardView: (dashboardView) => set({ dashboardView }),
 
   projects: [],
@@ -243,7 +295,13 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     set({ loading: true });
     try {
       const list = await tauriApi.listProjects();
-      set({ projects: list, loading: false });
+      if (!workspaceSessionHydrated) {
+        const restored = tabsFromSession(reconcileRepoTabs(readWorkspaceSession(), list));
+        workspaceSessionHydrated = true;
+        set({ projects: list, loading: false, ...restored });
+      } else {
+        set({ projects: list, loading: false });
+      }
     } catch (e: unknown) {
       toast.error(i18n.t('dashboard:toast.loadFailed', { error: String(e) }));
       set({ loading: false });
@@ -338,36 +396,24 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     set({ selectedProjectIds: new Set() });
   },
 
-  searchQuery: '',
+  searchQuery: initialView.searchQuery,
   setSearchQuery: (searchQuery) => set({ searchQuery }),
-  statusFilter: 'all',
+  statusFilter: initialView.statusFilter,
   setStatusFilter: (statusFilter) => set({ statusFilter }),
-  selectedLabels: [],
+  selectedLabels: initialView.selectedLabels,
   setSelectedLabels: (selectedLabels) => set({ selectedLabels }),
-  favoritesOnly: false,
+  favoritesOnly: initialView.favoritesOnly,
   setFavoritesOnly: (favoritesOnly) => set({ favoritesOnly }),
-  showArchived: false,
+  showArchived: initialView.showArchived,
   setShowArchived: (showArchived) => set({ showArchived }),
   sortBy: initialView.sortBy,
-  setSortBy: (sortBy) => {
-    set({ sortBy });
-    writeDashboardView({ ...get(), sortBy });
-  },
+  setSortBy: (sortBy) => set({ sortBy }),
   density: initialView.density,
-  setDensity: (density) => {
-    set({ density });
-    writeDashboardView({ ...get(), density });
-  },
+  setDensity: (density) => set({ density }),
   layout: initialView.layout,
-  setLayout: (layout) => {
-    set({ layout });
-    writeDashboardView({ ...get(), layout });
-  },
+  setLayout: (layout) => set({ layout }),
   groupBy: initialView.groupBy,
-  setGroupBy: (groupBy) => {
-    set({ groupBy });
-    writeDashboardView({ ...get(), groupBy });
-  },
+  setGroupBy: (groupBy) => set({ groupBy }),
 
   draggingProjectId: null,
   dragCursor: null,
@@ -409,13 +455,11 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       return;
     }
 
-    writeDashboardView({ ...get(), sortBy: 'custom' });
     try {
       const saved = await tauriApi.reorderProjects(projects.map((p) => p.id));
       set({ projects: saved });
     } catch (e: unknown) {
       set({ projects: dragRollback.projects, sortBy: dragRollback.sortBy });
-      writeDashboardView({ ...get(), sortBy: dragRollback.sortBy });
       toast.error(i18n.t('dashboard:toast.reorderFailed', { error: String(e) }));
     }
   },
@@ -449,14 +493,12 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     const prevSortBy = sortBy;
 
     set({ projects: baseList, sortBy: 'custom' });
-    writeDashboardView({ ...get(), sortBy: 'custom' });
 
     try {
       const saved = await tauriApi.reorderProjects(baseList.map((p) => p.id));
       set({ projects: saved });
     } catch (e: unknown) {
       set({ projects: prevProjects, sortBy: prevSortBy });
-      writeDashboardView({ ...get(), sortBy: prevSortBy });
       toast.error(i18n.t('dashboard:toast.reorderFailed', { error: String(e) }));
     }
   },
@@ -741,3 +783,27 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     void tauriApi.saveSettings(nextSettings).catch(() => undefined);
   },
 }));
+
+useWorkspaceStore.subscribe((state, prev) => {
+  const nextPref = dashboardPreferenceFrom(state);
+  const prevPref = dashboardPreferenceFrom(prev);
+  if (JSON.stringify(nextPref) !== JSON.stringify(prevPref)) {
+    writeDashboardView(nextPref);
+  }
+  if (!workspaceSessionHydrated) return;
+  if (state.tabs === prev.tabs && state.activeTabId === prev.activeTabId) return;
+  writeWorkspaceSession({
+    activeTabId: state.activeTabId,
+    tabs: state.tabs.flatMap((tab) => {
+      if (tab.type !== 'repo' || !tab.projectId || !tab.repoPath) return [];
+      return [
+        {
+          id: tab.id,
+          title: tab.title,
+          repoPath: tab.repoPath,
+          projectId: tab.projectId,
+        },
+      ];
+    }),
+  });
+});
