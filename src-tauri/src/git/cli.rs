@@ -193,9 +193,39 @@ fn redact_secrets(input: &str) -> String {
     }
 }
 
-/// Remove URL userinfo and `http.extraHeader` values before anything is logged or exported.
+fn token_regex() -> Option<&'static Regex> {
+    static RE: OnceLock<Option<Regex>> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(
+            r"(?i)(?:ghp_|github_pat_|gho_|ghu_|ghs_|glpat-)[A-Za-z0-9_\-]+|Bearer\s+\S+|([?&](?:access_token|token|password)=)[^&\s]+",
+        )
+        .ok()
+    })
+    .as_ref()
+}
+
+fn redact_tokens(input: &str) -> String {
+    let Some(re) = token_regex() else {
+        return input.to_string();
+    };
+    re.replace_all(input, |caps: &regex::Captures| {
+        if let Some(prefix) = caps.get(1) {
+            format!("{}***", prefix.as_str())
+        } else if caps
+            .get(0)
+            .is_some_and(|matched| matched.as_str().to_ascii_lowercase().starts_with("bearer"))
+        {
+            "Bearer ***".to_string()
+        } else {
+            "***".to_string()
+        }
+    })
+    .into_owned()
+}
+
+/// Remove URL userinfo, header values, and known token shapes before anything is logged or exported.
 pub(crate) fn sanitize_recorded_text(input: &str) -> String {
-    redact_extra_headers(&redact_secrets(input))
+    redact_tokens(&redact_extra_headers(&redact_secrets(input)))
 }
 
 fn redact_extra_headers(input: &str) -> String {
@@ -448,8 +478,8 @@ impl GitCli {
         }
         let raw_stdout = stdout_handle.join().unwrap_or_default();
         let raw_stderr = stderr_handle.join().unwrap_or_default();
-        let stdout = redact_secrets(&String::from_utf8_lossy(&raw_stdout));
-        let mut stderr = redact_secrets(&String::from_utf8_lossy(&raw_stderr));
+        let stdout = sanitize_recorded_text(&String::from_utf8_lossy(&raw_stdout));
+        let mut stderr = sanitize_recorded_text(&String::from_utf8_lossy(&raw_stderr));
 
         if timed_out {
             let timeout_msg = format!("Git command timed out after {}s", timeout.as_secs());
@@ -3479,6 +3509,13 @@ mod tests {
         assert!(clean.contains("https://***@github.com/acme/app.git"));
         assert!(clean.contains("http.extraHeader=***"));
         assert_eq!(sanitize_recorded_text("status --short"), "status --short");
+        let leaked = sanitize_recorded_text(
+            "remote: ghp_abcDEF1234567890 token\nhttps://host/repo?access_token=sekret&x=1\nAuthorization: Bearer sekret\n",
+        );
+        assert!(!leaked.contains("ghp_abcDEF1234567890"), "{leaked}");
+        assert!(!leaked.contains("sekret"), "{leaked}");
+        assert!(leaked.contains("access_token=***"), "{leaked}");
+        assert!(leaked.contains("Bearer ***"), "{leaked}");
     }
 
     #[test]
