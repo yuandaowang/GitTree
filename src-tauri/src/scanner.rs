@@ -78,6 +78,10 @@ impl RepositoryScanner {
 
     fn inspect_git_dir(&self, dir: &Path) -> Option<Project> {
         let repo = git2::Repository::open(dir).ok()?;
+        // Skip linked worktrees so workspace directory scans don't duplicate the main repository card.
+        if repo.is_worktree() {
+            return None;
+        }
         let name = dir
             .file_name()
             .and_then(|n| n.to_str())
@@ -140,5 +144,42 @@ mod tests {
 
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].name, "my-project");
+    }
+
+    #[test]
+    fn test_scanner_skips_linked_worktrees() {
+        let temp = tempdir().expect("tempdir");
+        let main_dir = temp.path().join("main-repo");
+        let wt_dir = temp.path().join("main-repo-wt");
+        std::fs::create_dir_all(&main_dir).expect("create dir");
+
+        let repo = git2::Repository::init(&main_dir).expect("git init");
+        let sig = git2::Signature::now("Tester", "tester@example.com").expect("sig");
+        std::fs::write(main_dir.join("README.md"), b"hello\n").expect("write");
+        let mut index = repo.index().expect("index");
+        index.add_path(Path::new("README.md")).expect("add");
+        index.write().expect("write index");
+        let tree_id = index.write_tree().expect("tree");
+        let tree = repo.find_tree(tree_id).expect("find tree");
+        repo.commit(Some("HEAD"), &sig, &sig, "Init", &tree, &[])
+            .expect("commit");
+
+        let out = std::process::Command::new("git")
+            .current_dir(&main_dir)
+            .args([
+                "worktree",
+                "add",
+                "-b",
+                "feat-wt",
+                wt_dir.to_string_lossy().as_ref(),
+            ])
+            .output()
+            .expect("git worktree add");
+        assert!(out.status.success(), "worktree add failed");
+
+        let scanner = RepositoryScanner::default();
+        let found = scanner.scan_path(temp.path());
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].name, "main-repo");
     }
 }

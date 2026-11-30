@@ -13,6 +13,8 @@ import { PushModal } from './dialogs/PushModal';
 import { BranchModal } from './dialogs/BranchModal';
 import { TagModal } from './dialogs/TagModal';
 import { StashModal } from './dialogs/StashModal';
+import { WorktreeModal } from './dialogs/WorktreeModal';
+import { ReflogModal } from './dialogs/ReflogModal';
 import { Terminal, CheckCircle2, AlertCircle, X, ChevronUp, ChevronDown } from 'lucide-react';
 
 interface RepoWorkspaceProps {
@@ -131,6 +133,8 @@ export function RepoWorkspace({ project }: RepoWorkspaceProps) {
       <BranchModal />
       <TagModal />
       <StashModal />
+      <WorktreeModal />
+      <ReflogModal />
     </div>
   );
 }

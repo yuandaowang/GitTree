@@ -375,6 +375,33 @@ pub struct WorkspaceHygieneSummary {
     pub reports: Vec<RepoHygieneReport>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorktreeInfo {
+    pub name: String,
+    pub path: String,
+    pub branch: Option<String>,
+    pub head_short_id: Option<String>,
+    pub is_main: bool,
+    pub is_locked: bool,
+    pub is_prunable: bool,
+    pub dirty_files: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReflogEntry {
+    pub selector: String,
+    pub index: usize,
+    pub commit_id: String,
+    pub short_id: String,
+    pub action: String,
+    pub message: String,
+    pub author_name: String,
+    pub timestamp: i64,
+    pub is_dangerous: bool,
+}
+
 fn default_language() -> String {
     "system".to_string()
 }

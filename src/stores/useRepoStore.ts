@@ -10,6 +10,7 @@ import type {
   RemoteInfo,
   StashInfo,
   TagInfo,
+  WorktreeInfo,
 } from '../types';
 import { tauriApi } from '../lib/tauri';
 import { useWorkspaceStore } from './useWorkspaceStore';
@@ -36,6 +37,7 @@ export interface RepoSessionSnapshot {
   remotes: RemoteInfo[];
   tags: TagInfo[];
   stashes: StashInfo[];
+  worktrees: WorktreeInfo[];
   graphNodes: GraphNode[];
   graphLimit: number;
   hasMoreGraph: boolean;
@@ -61,6 +63,7 @@ const DEFAULT_SESSION: RepoSessionSnapshot = {
   remotes: [],
   tags: [],
   stashes: [],
+  worktrees: [],
   graphNodes: [],
   graphLimit: INITIAL_GRAPH_LIMIT,
   hasMoreGraph: false,
@@ -94,6 +97,7 @@ interface RepoState {
   remotes: RemoteInfo[];
   tags: TagInfo[];
   stashes: StashInfo[];
+  worktrees: WorktreeInfo[];
   graphNodes: GraphNode[];
   graphLimit: number;
   hasMoreGraph: boolean;
@@ -133,6 +137,14 @@ interface RepoState {
   applyStash: (index?: number) => Promise<boolean>;
   popStash: (index?: number) => Promise<boolean>;
   dropStash: (index: number) => Promise<boolean>;
+  addWorktree: (
+    targetPath: string,
+    branch: string,
+    createNewBranch: boolean,
+    baseRef?: string
+  ) => Promise<boolean>;
+  removeWorktree: (worktreePath: string, force?: boolean) => Promise<boolean>;
+  pruneWorktrees: () => Promise<boolean>;
 
   // Commit Form
   commitSummary: string;
@@ -168,8 +180,10 @@ interface RepoState {
   commitChanges: () => Promise<boolean>;
 
   // Remote Dialogs & Operation logs
-  activeModal: 'pull' | 'push' | 'branch' | 'tag' | 'stash' | null;
-  setActiveModal: (m: 'pull' | 'push' | 'branch' | 'tag' | 'stash' | null) => void;
+  activeModal: 'pull' | 'push' | 'branch' | 'tag' | 'stash' | 'worktree' | 'reflog' | null;
+  setActiveModal: (
+    m: 'pull' | 'push' | 'branch' | 'tag' | 'stash' | 'worktree' | 'reflog' | null
+  ) => void;
   pushPreset: { remote?: string; branch?: string } | null;
   openPushModal: (preset?: { remote?: string; branch?: string }) => void;
   stashPresetIndex: number | null;
@@ -202,6 +216,7 @@ function saveCurrentSession(state: RepoState): Record<string, RepoSessionSnapsho
       remotes: state.remotes,
       tags: state.tags,
       stashes: state.stashes,
+      worktrees: state.worktrees,
       graphNodes: state.graphNodes,
       graphLimit: state.graphLimit,
       hasMoreGraph: state.hasMoreGraph,
@@ -260,6 +275,7 @@ export const useRepoStore = create<RepoState>((set, get) => ({
       remotes: restored.remotes,
       tags: restored.tags,
       stashes: restored.stashes,
+      worktrees: restored.worktrees,
       graphNodes: restored.graphNodes,
       graphLimit: restored.graphLimit,
       hasMoreGraph: restored.hasMoreGraph,
@@ -357,6 +373,7 @@ export const useRepoStore = create<RepoState>((set, get) => ({
   remotes: [],
   tags: [],
   stashes: [],
+  worktrees: [],
   graphNodes: [],
   graphLimit: INITIAL_GRAPH_LIMIT,
   hasMoreGraph: false,
@@ -905,6 +922,85 @@ export const useRepoStore = create<RepoState>((set, get) => ({
     }
   },
 
+  addWorktree: async (
+    targetPath: string,
+    branch: string,
+    createNewBranch: boolean,
+    baseRef?: string
+  ) => {
+    const { currentRepoPath } = get();
+    if (!currentRepoPath) return false;
+    try {
+      const res = await tauriApi.gitAddWorktree(
+        currentRepoPath,
+        targetPath,
+        branch,
+        createNewBranch,
+        baseRef
+      );
+      set({
+        lastCmdResult: {
+          ...res,
+          commandLabel: `git worktree add ${branch}`,
+          timestamp: new Date().toLocaleTimeString(),
+        },
+      });
+      if (res.success) {
+        toast.success(i18n.t('repo:toast.worktreeAdded', { branch }));
+        await get().loadRepoData({ silent: true });
+        return true;
+      }
+      toast.error(i18n.t('repo:toast.worktreeAddFailed', { error: res.stderr || res.stdout }));
+      return false;
+    } catch (e: unknown) {
+      toast.error(i18n.t('repo:toast.worktreeAddFailed', { error: String(e) }));
+      return false;
+    }
+  },
+
+  removeWorktree: async (worktreePath: string, force = false) => {
+    const { currentRepoPath } = get();
+    if (!currentRepoPath) return false;
+    try {
+      const res = await tauriApi.gitRemoveWorktree(currentRepoPath, worktreePath, force);
+      set({
+        lastCmdResult: {
+          ...res,
+          commandLabel: `git worktree remove ${worktreePath}`,
+          timestamp: new Date().toLocaleTimeString(),
+        },
+      });
+      if (res.success) {
+        toast.success(i18n.t('repo:toast.worktreeRemoved'));
+        await get().loadRepoData({ silent: true });
+        return true;
+      }
+      toast.error(i18n.t('repo:toast.worktreeRemoveFailed', { error: res.stderr || res.stdout }));
+      return false;
+    } catch (e: unknown) {
+      toast.error(i18n.t('repo:toast.worktreeRemoveFailed', { error: String(e) }));
+      return false;
+    }
+  },
+
+  pruneWorktrees: async () => {
+    const { currentRepoPath } = get();
+    if (!currentRepoPath) return false;
+    try {
+      const res = await tauriApi.gitPruneWorktrees(currentRepoPath);
+      if (res.success) {
+        toast.success(i18n.t('repo:toast.worktreesPruned'));
+        await get().loadRepoData({ silent: true });
+        return true;
+      }
+      toast.error(i18n.t('repo:toast.worktreePruneFailed', { error: res.stderr || res.stdout }));
+      return false;
+    } catch (e: unknown) {
+      toast.error(i18n.t('repo:toast.worktreePruneFailed', { error: String(e) }));
+      return false;
+    }
+  },
+
   commitSummary: '',
   setCommitSummary: (commitSummary) => {
     set({ commitSummary });
@@ -966,10 +1062,12 @@ export const useRepoStore = create<RepoState>((set, get) => ({
         tauriApi.getRemotes(currentRepoPath),
         tauriApi.getTags(currentRepoPath),
         tauriApi.getStashes(currentRepoPath),
+        tauriApi.getWorktrees(currentRepoPath),
       ]);
       const graphPromise = tauriApi.getCommitGraph(currentRepoPath, graphLimit, 0);
 
-      const [filesRes, branchesRes, remotesRes, tagsRes, stashesRes] = await fastPromise;
+      const [filesRes, branchesRes, remotesRes, tagsRes, stashesRes, worktreesRes] =
+        await fastPromise;
       if (get().currentRepoPath !== currentRepoPath) return;
 
       const files =
@@ -982,6 +1080,8 @@ export const useRepoStore = create<RepoState>((set, get) => ({
         tagsRes.status === 'fulfilled' ? tagsRes.value : get().tags;
       const stashes =
         stashesRes.status === 'fulfilled' ? stashesRes.value : get().stashes;
+      const worktrees =
+        worktreesRes.status === 'fulfilled' ? worktreesRes.value : get().worktrees;
 
       if (filesRes.status === 'rejected' && !silent) {
         toast.error(i18n.t('repo:toast.loadStatusError', { error: String(filesRes.reason) }));
@@ -993,6 +1093,7 @@ export const useRepoStore = create<RepoState>((set, get) => ({
         remotes,
         tags,
         stashes,
+        worktrees,
       });
 
       const currentStateBeforeGraph = get();

@@ -1,4 +1,4 @@
-use crate::models::{DiffHunk, GitExecResult, GlobalGitIdentity};
+use crate::models::{DiffHunk, GitExecResult, GlobalGitIdentity, ReflogEntry, WorktreeInfo};
 use regex::Regex;
 use std::collections::HashSet;
 use std::io::{Read, Write};
@@ -992,6 +992,245 @@ impl GitCli {
         }
         "Not found".to_string()
     }
+
+    /// List main and linked worktrees for a repository, enriching each existing worktree with dirty file counts.
+    pub fn list_worktrees(repo_path: &Path) -> Result<Vec<WorktreeInfo>, String> {
+        let res = Self::run_git(
+            repo_path,
+            &["worktree", "list", "--porcelain"],
+            Duration::from_secs(10),
+        );
+        if !res.success {
+            return Err(if res.stderr.is_empty() {
+                "Failed to list worktrees".to_string()
+            } else {
+                res.stderr
+            });
+        }
+
+        let mut worktrees = Vec::new();
+        let mut current_path: Option<String> = None;
+        let mut current_head: Option<String> = None;
+        let mut current_branch: Option<String> = None;
+        let mut is_locked = false;
+        let mut is_prunable = false;
+
+        let flush_entry = |idx: usize,
+                           path_opt: &mut Option<String>,
+                           head_opt: &mut Option<String>,
+                           branch_opt: &mut Option<String>,
+                           locked: &mut bool,
+                           prunable: &mut bool,
+                           out: &mut Vec<WorktreeInfo>| {
+            let Some(path) = path_opt.take() else {
+                return;
+            };
+            let wt_path = Path::new(&path);
+            let name = wt_path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("worktree")
+                .to_string();
+            let dirty_files = if *prunable || !wt_path.exists() {
+                0
+            } else {
+                crate::git::GitReader::count_dirty_files(wt_path)
+            };
+            out.push(WorktreeInfo {
+                name,
+                path,
+                branch: branch_opt.take(),
+                head_short_id: head_opt.take(),
+                is_main: idx == 0,
+                is_locked: *locked,
+                is_prunable: *prunable,
+                dirty_files,
+            });
+            *locked = false;
+            *prunable = false;
+        };
+
+        for raw_line in res.stdout.lines() {
+            let line = raw_line.trim_end();
+            if line.is_empty() {
+                let idx = worktrees.len();
+                flush_entry(
+                    idx,
+                    &mut current_path,
+                    &mut current_head,
+                    &mut current_branch,
+                    &mut is_locked,
+                    &mut is_prunable,
+                    &mut worktrees,
+                );
+                continue;
+            }
+            if let Some(p) = line.strip_prefix("worktree ") {
+                if current_path.is_some() {
+                    let idx = worktrees.len();
+                    flush_entry(
+                        idx,
+                        &mut current_path,
+                        &mut current_head,
+                        &mut current_branch,
+                        &mut is_locked,
+                        &mut is_prunable,
+                        &mut worktrees,
+                    );
+                }
+                current_path = Some(p.to_string());
+            } else if let Some(sha) = line.strip_prefix("HEAD ") {
+                let short = if sha.len() > 7 { &sha[..7] } else { sha };
+                current_head = Some(short.to_string());
+            } else if let Some(branch_ref) = line.strip_prefix("branch ") {
+                let clean = branch_ref
+                    .strip_prefix("refs/heads/")
+                    .unwrap_or(branch_ref)
+                    .to_string();
+                current_branch = Some(clean);
+            } else if line == "detached" {
+                current_branch = Some("(detached HEAD)".to_string());
+            } else if line == "locked" || line.starts_with("locked ") {
+                is_locked = true;
+            } else if line == "prunable" || line.starts_with("prunable ") {
+                is_prunable = true;
+            }
+        }
+
+        if current_path.is_some() {
+            let idx = worktrees.len();
+            flush_entry(
+                idx,
+                &mut current_path,
+                &mut current_head,
+                &mut current_branch,
+                &mut is_locked,
+                &mut is_prunable,
+                &mut worktrees,
+            );
+        }
+
+        Ok(worktrees)
+    }
+
+    pub fn add_worktree(
+        repo_path: &Path,
+        target_path: &str,
+        branch: &str,
+        create_new_branch: bool,
+        base_ref: Option<&str>,
+    ) -> GitExecResult {
+        let clean_target = target_path.trim();
+        let clean_branch = branch.trim();
+        if clean_target.is_empty() || clean_branch.is_empty() {
+            return GitExecResult {
+                success: false,
+                code: -1,
+                stdout: String::new(),
+                stderr: "Worktree path and branch cannot be empty".to_string(),
+            };
+        }
+
+        let mut args: Vec<&str> = vec!["worktree", "add"];
+        if create_new_branch {
+            args.push("-b");
+            args.push(clean_branch);
+            args.push(clean_target);
+            if let Some(base) = base_ref.map(str::trim).filter(|s| !s.is_empty()) {
+                args.push(base);
+            }
+        } else {
+            args.push(clean_target);
+            args.push(clean_branch);
+        }
+        Self::run_git(repo_path, &args, Duration::from_secs(20))
+    }
+
+    pub fn remove_worktree(repo_path: &Path, worktree_path: &str, force: bool) -> GitExecResult {
+        let mut args = vec!["worktree", "remove"];
+        if force {
+            args.push("--force");
+        }
+        args.push(worktree_path);
+        Self::run_git(repo_path, &args, Duration::from_secs(15))
+    }
+
+    pub fn prune_worktrees(repo_path: &Path) -> GitExecResult {
+        Self::run_git(repo_path, &["worktree", "prune"], Duration::from_secs(10))
+    }
+
+    /// Read git reflog entries for `HEAD` in a structured NUL-delimited format.
+    pub fn get_reflog(repo_path: &Path, limit: usize) -> Result<Vec<ReflogEntry>, String> {
+        let limit_str = limit.clamp(1, 500).to_string();
+        let res = Self::run_git(
+            repo_path,
+            &[
+                "reflog",
+                "show",
+                "--format=%gd%x00%H%x00%h%x00%gs%x00%an%x00%ct",
+                "-n",
+                &limit_str,
+                "HEAD",
+            ],
+            Duration::from_secs(10),
+        );
+
+        if !res.success {
+            // Unborn repository (no commits yet) has no HEAD reflog; return empty cleanly.
+            let lower = res.stderr.to_lowercase();
+            if lower.contains("does not have any commits yet")
+                || lower.contains("unknown revision")
+                || lower.contains("bad default revision")
+            {
+                return Ok(Vec::new());
+            }
+            return Err(if res.stderr.is_empty() {
+                "Failed to load reflog".to_string()
+            } else {
+                res.stderr
+            });
+        }
+
+        let mut entries = Vec::new();
+        for (idx, line) in res.stdout.lines().enumerate() {
+            if line.trim().is_empty() {
+                continue;
+            }
+            let parts: Vec<&str> = line.split('\0').collect();
+            if parts.len() < 6 {
+                continue;
+            }
+            let selector = parts[0].to_string();
+            let commit_id = parts[1].to_string();
+            let short_id = parts[2].to_string();
+            let raw_subject = parts[3];
+            let author_name = parts[4].to_string();
+            let timestamp = parts[5].trim().parse::<i64>().unwrap_or(0);
+
+            let (action, message) = match raw_subject.split_once(": ") {
+                Some((act, msg)) => (act.trim().to_string(), msg.trim().to_string()),
+                None => ("reflog".to_string(), raw_subject.trim().to_string()),
+            };
+            let act_lower = action.to_lowercase();
+            let is_dangerous = act_lower.starts_with("reset")
+                || act_lower.starts_with("rebase")
+                || act_lower.contains("amend");
+
+            entries.push(ReflogEntry {
+                selector,
+                index: idx,
+                commit_id,
+                short_id,
+                action,
+                message,
+                author_name,
+                timestamp,
+                is_dangerous,
+            });
+        }
+
+        Ok(entries)
+    }
 }
 
 #[cfg(test)]
@@ -1218,5 +1457,54 @@ mod tests {
         assert!(discard_res.success, "partial discard failed: {}", discard_res.stderr);
         let final_content = std::fs::read_to_string(&file_path).expect("read final");
         assert_eq!(final_content, "line1\nline2_a\nline3\nline4_a\n");
+    }
+
+    #[test]
+    fn test_worktree_lifecycle_and_reflog() {
+        let temp = tempdir().expect("tempdir");
+        let main_dir = temp.path().join("repo");
+        let wt_dir = temp.path().join("repo-wt");
+        std::fs::create_dir_all(&main_dir).expect("mkdir");
+
+        let repo = git2::Repository::init(&main_dir).expect("init");
+        let mut config = repo.config().expect("config");
+        config.set_str("user.name", "Tester").expect("name");
+        config.set_str("user.email", "tester@example.com").expect("email");
+
+        std::fs::write(main_dir.join("app.txt"), "v1\n").expect("write v1");
+        assert!(GitCli::stage_file(&main_dir, "app.txt").success);
+        assert!(GitCli::commit(&main_dir, "First commit", false).success);
+
+        std::fs::write(main_dir.join("app.txt"), "v2\n").expect("write v2");
+        assert!(GitCli::stage_file(&main_dir, "app.txt").success);
+        assert!(GitCli::commit(&main_dir, "Second commit", false).success);
+
+        // Add linked worktree on a new branch
+        let add_res = GitCli::add_worktree(
+            &main_dir,
+            wt_dir.to_string_lossy().as_ref(),
+            "feat/wt-test",
+            true,
+            None,
+        );
+        assert!(add_res.success, "add_worktree failed: {}", add_res.stderr);
+
+        let list = GitCli::list_worktrees(&main_dir).expect("list_worktrees");
+        assert_eq!(list.len(), 2);
+        assert!(list[0].is_main);
+        assert!(!list[1].is_main);
+        assert_eq!(list[1].branch.as_deref(), Some("feat/wt-test"));
+
+        // Remove linked worktree cleanly
+        let rm_res = GitCli::remove_worktree(&main_dir, wt_dir.to_string_lossy().as_ref(), false);
+        assert!(rm_res.success, "remove_worktree failed: {}", rm_res.stderr);
+        let list_after = GitCli::list_worktrees(&main_dir).expect("list_after");
+        assert_eq!(list_after.len(), 1);
+
+        // Check reflog entries exist and contain commits
+        let reflog = GitCli::get_reflog(&main_dir, 50).expect("get_reflog");
+        assert!(reflog.len() >= 2);
+        assert_eq!(reflog[0].selector, "HEAD@{0}");
+        assert!(reflog[0].message.contains("Second commit"));
     }
 }

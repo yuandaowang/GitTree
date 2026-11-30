@@ -277,3 +277,26 @@ export interface WorkspaceHygieneSummary {
   staleBranchRepoCount: number;
   reports: RepoHygieneReport[];
 }
+
+export interface WorktreeInfo {
+  name: string;
+  path: string;
+  branch: string | null;
+  headShortId: string | null;
+  isMain: boolean;
+  isLocked: boolean;
+  isPrunable: boolean;
+  dirtyFiles: number;
+}
+
+export interface ReflogEntry {
+  selector: string;
+  index: number;
+  commitId: string;
+  shortId: string;
+  action: string;
+  message: string;
+  authorName: string;
+  timestamp: number;
+  isDangerous: boolean;
+}

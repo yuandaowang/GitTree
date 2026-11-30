@@ -861,6 +861,18 @@ impl GitReader {
         report.gone_upstream_branches.sort();
         report
     }
+
+    /// Count modified/untracked files inside a repository or worktree directory.
+    pub fn count_dirty_files(repo_path: &Path) -> usize {
+        let Ok(repo) = Repository::open(repo_path) else {
+            return 0;
+        };
+        let mut opts = StatusOptions::new();
+        opts.include_untracked(true)
+            .recurse_untracked_dirs(false)
+            .include_ignored(false);
+        repo.statuses(Some(&mut opts)).map(|s| s.len()).unwrap_or(0)
+    }
 }
 
 #[derive(Default)]

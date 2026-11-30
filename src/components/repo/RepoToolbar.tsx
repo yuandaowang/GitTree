@@ -11,12 +11,14 @@ import {
   Upload,
   RefreshCw,
   GitBranch,
+  GitFork,
   Archive,
   Tag,
   Terminal,
   Code2,
   ArrowUp,
   ArrowDown,
+  RotateCcw,
 } from 'lucide-react';
 
 interface RepoToolbarProps {
@@ -188,6 +190,28 @@ export function RepoToolbar({ project }: RepoToolbarProps) {
         >
           <Archive className="w-4 h-4 mb-0.5" />
           <span>{t('repo:toolbar.stash')}</span>
+        </button>
+
+        {/* Worktree */}
+        <button
+          type="button"
+          onClick={() => setActiveModal('worktree')}
+          className="flex flex-col items-center justify-center px-3 py-1 rounded-md text-[11px] font-medium text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/50 dark:hover:bg-gray-800/50 transition-colors"
+          title={t('repo:toolbar.worktreeTooltip')}
+        >
+          <GitFork className="w-4 h-4 mb-0.5" />
+          <span>{t('repo:toolbar.worktree')}</span>
+        </button>
+
+        {/* Reflog Time Machine */}
+        <button
+          type="button"
+          onClick={() => setActiveModal('reflog')}
+          className="flex flex-col items-center justify-center px-3 py-1 rounded-md text-[11px] font-medium text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/50 dark:hover:bg-gray-800/50 transition-colors"
+          title={t('repo:toolbar.reflogTooltip')}
+        >
+          <RotateCcw className="w-4 h-4 mb-0.5" />
+          <span>{t('repo:toolbar.reflog')}</span>
         </button>
       </div>
 

@@ -4,6 +4,8 @@ import { useShallow } from 'zustand/react/shallow';
 import {
   Search,
   GitBranch,
+  GitFork,
+  RotateCcw,
   FolderGit2,
   Activity,
   RefreshCw,
@@ -188,6 +190,22 @@ export function CommandPalette({
           keywords: 'stash pop apply',
           icon: <Archive className="w-4 h-4 text-orange-600" />,
           run: () => useRepoStore.getState().openStashModal(),
+        },
+        {
+          id: 'repo-worktree',
+          group: 'currentRepo',
+          title: t('commandPalette.items.repoWorktree'),
+          keywords: 'worktree parallel branch folder',
+          icon: <GitFork className="w-4 h-4 text-teal-600" />,
+          run: () => useRepoStore.getState().setActiveModal('worktree'),
+        },
+        {
+          id: 'repo-reflog',
+          group: 'currentRepo',
+          title: t('commandPalette.items.repoReflog'),
+          keywords: 'reflog time machine undo reset rescue',
+          icon: <RotateCcw className="w-4 h-4 text-amber-600" />,
+          run: () => useRepoStore.getState().setActiveModal('reflog'),
         },
         {
           id: 'repo-editor',

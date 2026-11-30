@@ -9,16 +9,21 @@ import {
   type SidebarItemContextTarget,
 } from './SidebarItemContextMenu';
 import type { BranchInfo } from '../../types';
+import { tauriApi } from '../../lib/tauri';
+import toast from 'react-hot-toast';
 import {
   FileText,
   History,
   GitBranch,
+  GitFork,
   Tag,
   Archive,
   ChevronDown,
   ChevronRight,
   Folder,
   FolderGit2,
+  Code2,
+  Terminal,
 } from 'lucide-react';
 
 interface BranchTreeNode {
@@ -57,6 +62,8 @@ export function RepoSidebar({ width = 240 }: RepoSidebarProps) {
     branches,
     tags,
     stashes,
+    worktrees,
+    currentRepoPath,
     viewMode,
     setViewMode,
     checkoutBranch,
@@ -69,6 +76,8 @@ export function RepoSidebar({ width = 240 }: RepoSidebarProps) {
       branches: s.branches,
       tags: s.tags,
       stashes: s.stashes,
+      worktrees: s.worktrees,
+      currentRepoPath: s.currentRepoPath,
       viewMode: s.viewMode,
       setViewMode: s.setViewMode,
       checkoutBranch: s.checkoutBranch,
@@ -80,6 +89,7 @@ export function RepoSidebar({ width = 240 }: RepoSidebarProps) {
 
   const [branchesExpanded, setBranchesExpanded] = useState(true);
   const [remotesExpanded, setRemotesExpanded] = useState(true);
+  const [worktreesExpanded, setWorktreesExpanded] = useState(false);
   const [tagsExpanded, setTagsExpanded] = useState(false);
   const [stashesExpanded, setStashesExpanded] = useState(false);
   const [branchContextTarget, setBranchContextTarget] = useState<BranchContextTarget | null>(null);
@@ -303,6 +313,101 @@ export function RepoSidebar({ width = 240 }: RepoSidebarProps) {
                 </div>
               ))
             )}
+          </div>
+        )}
+      </div>
+
+      {/* Worktrees Section */}
+      <div className="px-3 py-1 space-y-0.5">
+        <div className="flex items-center justify-between">
+          <button
+            type="button"
+            onClick={() => setWorktreesExpanded(!worktreesExpanded)}
+            className="flex-1 flex items-center justify-between px-2 py-1 text-[10px] font-bold text-gray-400 uppercase tracking-wider hover:text-gray-600 dark:hover:text-gray-200"
+          >
+            <span>{t('sidebar.worktrees', { count: worktrees.length })}</span>
+            {worktreesExpanded ? (
+              <ChevronDown className="w-3 h-3" />
+            ) : (
+              <ChevronRight className="w-3 h-3" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveModal('worktree')}
+            className="px-1.5 py-0.5 text-[10px] font-medium text-teal-600 dark:text-teal-400 hover:underline shrink-0"
+          >
+            {t('sidebar.manageWorktrees')}
+          </button>
+        </div>
+
+        {worktreesExpanded && (
+          <div className="space-y-0.5 pl-1">
+            {worktrees.length <= 1 && worktrees.every((w) => w.isMain) && (
+              <span className="px-2 py-1 text-[10px] text-gray-400 block">
+                {t('sidebar.noWorktrees')}
+              </span>
+            )}
+            {worktrees.map((wt) => {
+              const isCurrent = wt.path === currentRepoPath;
+              return (
+                <div
+                  key={wt.path}
+                  onClick={() => setActiveModal('worktree')}
+                  className={`group flex items-center justify-between gap-1 px-2 py-1 rounded-md text-[11px] cursor-pointer ${
+                    isCurrent
+                      ? 'bg-teal-100/50 dark:bg-teal-900/30 text-teal-800 dark:text-teal-200 font-medium'
+                      : 'text-gray-700 dark:text-gray-300 hover:bg-gray-200/50 dark:hover:bg-gray-800/50'
+                  }`}
+                  title={wt.path}
+                >
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <GitFork className="w-3 h-3 shrink-0 text-teal-600" />
+                    <span className="truncate">{wt.branch || wt.name}</span>
+                    {wt.dirtyFiles > 0 && (
+                      <span
+                        className="text-[9px] px-1 rounded bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 font-mono shrink-0"
+                        title={t('sidebar.worktreeDirtyTooltip', { count: wt.dirtyFiles })}
+                      >
+                        {wt.dirtyFiles}
+                      </span>
+                    )}
+                    {wt.isPrunable && (
+                      <span className="text-[9px] px-1 rounded bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 shrink-0">
+                        {t('sidebar.worktreePrunableBadge')}
+                      </span>
+                    )}
+                  </div>
+
+                  {!wt.isPrunable && (
+                    <div className="hidden group-hover:flex items-center gap-0.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void tauriApi.openInEditor(wt.path).catch((err) => toast.error(String(err)));
+                        }}
+                        className="p-0.5 rounded hover:bg-gray-300/60 dark:hover:bg-gray-700 text-gray-500"
+                        title={t('sidebar.worktreeOpenEditorTooltip')}
+                      >
+                        <Code2 className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void tauriApi.openInTerminal(wt.path).catch((err) => toast.error(String(err)));
+                        }}
+                        className="p-0.5 rounded hover:bg-gray-300/60 dark:hover:bg-gray-700 text-gray-500"
+                        title={t('sidebar.worktreeOpenTerminalTooltip')}
+                      >
+                        <Terminal className="w-3 h-3" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
       </div>

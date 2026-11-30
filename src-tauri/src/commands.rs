@@ -3,8 +3,8 @@ use crate::importer::SourceTreeImporter;
 use crate::models::{
     normalize_labels, AppSettings, BranchInfo, CommitFileChange, CommitInfo, DiagnosticsInfo,
     DiffFile, DiffHunk, FileChange, GitExecResult, GlobalGitIdentity, Project, ProjectStatus,
-    RemoteHost, RemoteInfo, StashInfo, TagInfo, WorkspaceActivitySummary, WorkspaceHygieneSummary,
-    WorkspaceImportResult,
+    ReflogEntry, RemoteHost, RemoteInfo, StashInfo, TagInfo, WorkspaceActivitySummary,
+    WorkspaceHygieneSummary, WorkspaceImportResult, WorktreeInfo,
 };
 use crate::scanner::RepositoryScanner;
 use crate::store::ProjectStore;
@@ -365,6 +365,65 @@ pub async fn get_tags(repo_path: String) -> Result<Vec<TagInfo>, String> {
 pub async fn get_stashes(repo_path: String) -> Result<Vec<StashInfo>, String> {
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || GitReader::get_stashes(&path))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn get_worktrees(repo_path: String) -> Result<Vec<WorktreeInfo>, String> {
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || GitCli::list_worktrees(&path))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn git_add_worktree(
+    repo_path: String,
+    target_path: String,
+    branch: String,
+    create_new_branch: bool,
+    base_ref: Option<String>,
+) -> Result<GitExecResult, String> {
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || {
+        GitCli::add_worktree(
+            &path,
+            &target_path,
+            &branch,
+            create_new_branch,
+            base_ref.as_deref(),
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn git_remove_worktree(
+    repo_path: String,
+    worktree_path: String,
+    force: bool,
+) -> Result<GitExecResult, String> {
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || GitCli::remove_worktree(&path, &worktree_path, force))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn git_prune_worktrees(repo_path: String) -> Result<GitExecResult, String> {
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || GitCli::prune_worktrees(&path))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn get_reflog(repo_path: String, limit: Option<usize>) -> Result<Vec<ReflogEntry>, String> {
+    let path = PathBuf::from(repo_path);
+    let max_entries = limit.unwrap_or(100);
+    tokio::task::spawn_blocking(move || GitCli::get_reflog(&path, max_entries))
         .await
         .map_err(|e| e.to_string())?
 }

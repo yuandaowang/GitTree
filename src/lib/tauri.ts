@@ -18,6 +18,8 @@ import type {
   AppSettings,
   WorkspaceActivitySummary,
   WorkspaceHygieneSummary,
+  WorktreeInfo,
+  ReflogEntry,
 } from '../types';
 
 export const tauriApi = {
@@ -57,6 +59,31 @@ export const tauriApi = {
   getRemotes: (repoPath: string) => invoke<RemoteInfo[]>('get_remotes', { repoPath }),
   getTags: (repoPath: string) => invoke<TagInfo[]>('get_tags', { repoPath }),
   getStashes: (repoPath: string) => invoke<StashInfo[]>('get_stashes', { repoPath }),
+  getWorktrees: (repoPath: string) => invoke<WorktreeInfo[]>('get_worktrees', { repoPath }),
+  gitAddWorktree: (
+    repoPath: string,
+    targetPath: string,
+    branch: string,
+    createNewBranch: boolean,
+    baseRef?: string
+  ) =>
+    invoke<GitExecResult>('git_add_worktree', {
+      repoPath,
+      targetPath,
+      branch,
+      createNewBranch,
+      baseRef,
+    }),
+  gitRemoveWorktree: (repoPath: string, worktreePath: string, force?: boolean) =>
+    invoke<GitExecResult>('git_remove_worktree', {
+      repoPath,
+      worktreePath,
+      force: force ?? false,
+    }),
+  gitPruneWorktrees: (repoPath: string) =>
+    invoke<GitExecResult>('git_prune_worktrees', { repoPath }),
+  getReflog: (repoPath: string, limit?: number) =>
+    invoke<ReflogEntry[]>('get_reflog', { repoPath, limit: limit ?? 100 }),
   getStashDiff: (repoPath: string, index: number, allowLarge?: boolean) =>
     invoke<DiffFile>('get_stash_diff', { repoPath, index, allowLarge: allowLarge ?? false }),
   getCommits: (repoPath: string, limit?: number, skip?: number) =>

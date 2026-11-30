@@ -65,6 +65,8 @@
       "repoBranch": "Manage Branches",
       "repoTag": "Create Tag",
       "repoStash": "Manage Stashes",
+      "repoWorktree": "Manage Worktrees",
+      "repoReflog": "Open Reflog Time Machine",
       "repoStageAll": "Stage All Changes",
       "repoUnstageAll": "Unstage All Changes",
       "repoOpenEditor": "Open Current Repo in Editor",
