@@ -49,11 +49,13 @@ import {
 interface ProjectCardProps {
   project: Project;
   isFloatingClone?: boolean;
+  isLastCard?: boolean;
 }
 
 export const ProjectCard = React.memo(function ProjectCard({
   project,
   isFloatingClone = false,
+  isLastCard = false,
 }: ProjectCardProps) {
   const { t } = useTranslation(['dashboard', 'common']);
   const {
@@ -316,6 +318,8 @@ export const ProjectCard = React.memo(function ProjectCard({
     let prevCursor = '';
     let prevUserSelect = '';
     const scrollEl = document.querySelector<HTMLElement>('[data-dashboard-scroll="true"]');
+    const groupScopeEl =
+      (cardEl.closest('[data-card-group="true"]') as HTMLElement | null) ?? scrollEl;
 
     const findCardUnderPoint = (x: number, y: number): string | null => {
       const elements = document.elementsFromPoint(x, y);
@@ -324,11 +328,28 @@ export const ProjectCard = React.memo(function ProjectCard({
           continue;
         }
         const card = (el as HTMLElement).closest?.('[data-project-id]') as HTMLElement | null;
-        if (card) {
+        if (card && (!groupScopeEl || groupScopeEl.contains(card))) {
           const id = card.getAttribute('data-project-id');
           if (id) return id;
         }
       }
+
+      // Fallback for trailing empty grid cells (e.g. incomplete last row) or below the last card:
+      // allow dragging straight into empty space after the true last card to move it to the end.
+      if (groupScopeEl) {
+        const lastCard = groupScopeEl.querySelector<HTMLElement>(
+          '[data-last-card="true"]:not([data-floating-clone="true"])'
+        );
+        if (lastCard) {
+          const lastRect = lastCard.getBoundingClientRect();
+          const isInTrailingCell = y >= lastRect.top - 10 && x > lastRect.right;
+          const isBelowLastRow = y > lastRect.bottom - 4;
+          if (isInTrailingCell || isBelowLastRow) {
+            return lastCard.getAttribute('data-project-id');
+          }
+        }
+      }
+
       return null;
     };
 
@@ -460,6 +481,7 @@ export const ProjectCard = React.memo(function ProjectCard({
   return (
     <div
       data-project-id={isFloatingClone ? undefined : project.id}
+      data-last-card={!isFloatingClone && isLastCard ? 'true' : undefined}
       onPointerDown={handleCardPointerDown}
       onDoubleClick={() => {
         if (isFloatingClone || suppressClickRef.current) return;

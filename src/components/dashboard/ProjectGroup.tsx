@@ -37,9 +37,9 @@ export function ProjectGroup({ title, projects, layout }: ProjectGroupProps) {
       </button>
 
       {isExpanded && (
-        <div className={containerClass}>
-          {projects.map((p) => (
-            <ProjectCard key={p.id} project={p} />
+        <div data-card-group="true" className={containerClass}>
+          {projects.map((p, idx) => (
+            <ProjectCard key={p.id} project={p} isLastCard={idx === projects.length - 1} />
           ))}
         </div>
       )}

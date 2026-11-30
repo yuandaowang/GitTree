@@ -319,8 +319,15 @@ export function Dashboard({
                       : 'pb-3'
                   }
                 >
-                  {rowProjects.map((p) => (
-                    <ProjectCard key={p.id} project={p} />
+                  {rowProjects.map((p, idx) => (
+                    <ProjectCard
+                      key={p.id}
+                      project={p}
+                      isLastCard={
+                        virtualRow.index === virtualRows.length - 1 &&
+                        idx === rowProjects.length - 1
+                      }
+                    />
                   ))}
                 </div>
               );
@@ -328,8 +335,8 @@ export function Dashboard({
           </div>
         ) : (
           <div className={containerClass}>
-            {sorted.map((p) => (
-              <ProjectCard key={p.id} project={p} />
+            {sorted.map((p, idx) => (
+              <ProjectCard key={p.id} project={p} isLastCard={idx === sorted.length - 1} />
             ))}
           </div>
         )}
