@@ -1,0 +1,143 @@
+<div align="center">
+
+# GitTree
+
+**基于 Tauri v2 + Rust + React 构建的高性能多仓库桌面 Git 客户端**
+
+[English](README.md) | 简体中文
+
+</div>
+
+---
+
+## 项目简介
+
+**GitTree** 将**多仓库聚合看板**与**多标签页单仓库工作区**融为一体，专为同时维护数十个本地及远程仓库（GitHub、GitLab、Gitee 及企业自建 Git 服务）的开发者打造，解决传统 Git 客户端在多仓库场景下的卡顿、窗口割裂与强制账号登录痛点。
+
+---
+
+## 相比 SourceTree 的核心优势
+
+SourceTree 擅长单仓库基础图形化操作，但在高频切换多个项目、全局状态追踪和现代桌面端体验上存在明显短板。GitTree 针对这些痛点做了深度重构与增强：
+
+| 对比维度 | GitTree | SourceTree |
+| :--- | :--- | :--- |
+| **多仓库全局视图** | **首页项目聚合看板**：10 种左侧状态色条标识、全局搜索（`⌘F`）、状态筛选、彩色标签分类、按标签/目录/平台分组、卡片网格与列表切换、拖拽排序 | 仅提供扁平书签列表，跨仓库查看未提交/待推送/待拉取状态效率低 |
+| **多仓库批量同步** | 底部 **Bulk Dock 批量操作坞**：支持多选仓库一键 **批量 Fetch**、**批量 Pull（仅 Fast-Forward）**、**批量 Push** 并逐仓反馈结果 | 只能逐个打开仓库操作 |
+| **全局活跃度统计** | 内置 **Activity 仪表盘**：53 周 GitHub 风格提交热力图、连续提交天数、时段/星期分布、活跃仓库与提交者排行，支持点击提交直接跳转图谱定位 | 无此能力 |
+| **多仓库读取性能** | **进程内直读 `git2` (libgit2)** + Tokio 并发线程池 + **FSEvents (`notify`)** 局部变更监听，50+ 仓库避免子进程风暴 | 频繁拉起外部 `git` 子进程，仓库一多容易卡顿 |
+| **零账号绑定** | **无需任何平台账号登录**。开箱即用，天然继承本机 SSH Agent、`.gitconfig`、GPG 签名与系统 Credential Helper | 安装/使用流程强绑定 Atlassian / Bitbucket 账号体系 |
+| **迁移与备份** | 支持 **一键导入 SourceTree 书签与分组**（直接解析 macOS `NSKeyedArchiver` plist）、导入 BitGit 配置，以及 **JSON 备份导出/导入** | 换机或迁移需手动重新添加 |
+| **个性化与现代体验** | 浅色 / 深色 / 跟随系统主题、**8 套支持实时预览的主题强调色**、`简体中文` / `English` 双语切换、独立终端与代码编辑器配置 | 界面陈旧，主题与交互定制能力有限 |
+| **架构与资源占用** | **Tauri v2 + Rust** 原生系统 WebView，轻量低内存占用 | 体积与运行时包袱较重 |
+
+---
+
+## 核心功能一览
+
+### 1. 首页多仓库聚合看板
+- **10 种状态颜色条与状态点**：直观区分 `已同步`、`有未提交改动`、`待推送`、`待拉取`、`需同步`、`已分叉`、`异常`、`已配置无上游`、`仅本地`、`未配置`。
+- **灵活筛选与分组**：支持关键词搜索、状态过滤、多选自定义标签、星标收藏与归档切换；支持按 **标签**、**父目录** 或 **托管平台**（`GitHub` / `Gitee` / `GitLab` / `Custom` / `Local`）分组展示。
+- **高效扫描与克隆**：递归目录扫描（自动剪枝 `node_modules`、`target`、`dist` 及嵌套 `.git`），支持配置启动自动扫描新增仓库，支持输入远端地址一键 `Clone`。
+- **底部批量操作坞**：选中多个项目后滑出批量工具栏，支持批量 `Fetch`、`Pull (FF-Only)` 与 `Push`（自动跳过存在未提交改动的仓库）。
+
+### 2. 多标签页单仓库工作区
+- **浏览器式多标签页**：首页看板固定在首个 Tab，双击卡片或点击操作进入仓库后开启独立 Tab（`⌘1~9` 切换、`⌘W` 关闭），各自隔离保存视图模式、选中提交与未提交草稿。
+- **工作区变更与 Diff 查看**：
+  - 分离展示 **Staged** 与 **Unstaged（含 Untracked）** 文件，支持单选/批量 Stage、Unstage、Discard、添加 `.gitignore`、冲突解决（`ours` / `theirs`）及删除文件。
+  - **Unified / Split 双栏 Diff**，支持自定义代码字号与大文件 Diff 截断保护（可按需点击加载完整内容）。
+  - 提交区支持 Summary + Description、`Amend` 修正提交以及 `Commit & Push`（`⌘Enter` 快捷提交）。
+- **提交历史与分支拓扑图（Commit Graph）**：
+  - 基于 `@tanstack/react-virtual` 虚拟滚动 + **SVG 分支轨道拓扑连线**，支持按提交信息、SHA、作者搜索，点击提交联动查看变更文件与 Diff。
+  - 完整历史操作：`Checkout`、新建分支/Tag、`Merge`（可选 `--no-ff`）、`Rebase`、`Cherry-pick`、`Revert`、`Reset`（`soft` / `mixed` / `hard`）。
+- **分支、标签与贮藏管理**：按 `/` 层级树展示本地与远程分支、设置/取消上游追踪、轻量/附注 Tag 创建与推拉删除、Stash 保存/Diff 预览/Apply/Pop/Drop。
+
+### 3. 工作区提交活跃度分析
+- **53 周全局贡献点阵热力图**与连续提交统计。
+- **提交时段（24 小时）/ 星期分布**、活跃仓库排行与活跃贡献者排行。
+- **跨仓库全局提交时间线**，点击任意提交可直达对应仓库的拓扑图谱定位该记录。
+
+### 4. 丰富的设置中心
+- **常规**：界面语言（`跟随系统` / `简体中文` / `English`）、外观主题（`系统` / `浅色` / `深色`）、**8 种主题强调色**（点击实时预览）、丢弃改动二次确认开关。
+- **Git 与同步**：全局 Git 身份（`~/.gitconfig` 的 `user.name` 与 `user.email`）可视化编辑、本地状态刷新频率、独立后台自动 `Fetch` 频率、`Fetch --prune` 开关、Pull 默认模式（Merge vs Rebase）及 Git 网络命令超时时间。
+- **工具与目录**：分离配置 **默认终端**（Terminal / iTerm2 / Warp / Ghostty）与 **默认代码编辑器**（VS Code / Cursor / Zed / IntelliJ IDEA / 系统默认）、默认克隆目录、目录扫描深度（1~5 级）及启动自动扫描。
+- **工作区与数据**：Diff 默认视图模式/字号/截断行数、Commit Graph 每页加载条数、**JSON 备份导出/导入**（保留收藏与标签）、以及 **运行环境诊断**（Git 版本、SSH Agent 状态、数据目录一键打开）。
+
+---
+
+## 技术栈与工程结构
+
+- **桌面容器**：[Tauri v2](https://v2.tauri.app/)（原生系统 WebView + 最小化权限白名单）
+- **Rust 后端**：`tokio` + `git2`（进程内直读 `.git`）+ `notify`（FSEvents 文件监听）+ 受控 `git` CLI 子进程（写操作与网络同步，含超时控制与凭证脱敏）
+- **前端栈**：React 18、TypeScript、Tailwind CSS v4、Zustand、`@tanstack/react-virtual`、`i18next`、`lucide-react`
+
+```text
+GitTree/
+├── src/                        # React + TypeScript + Tailwind CSS v4 前端
+│   ├── components/
+│   │   ├── dashboard/          # 看板、筛选栏、项目卡片、批量坞、活跃度统计
+│   │   ├── repo/               # 单仓库工作区、文件状态、提交图谱、Diff 查看器与弹窗
+│   │   ├── settings/           # 左侧分栏设置弹窗与各设置页签
+│   │   └── layout/             # 顶部多仓库 Tab 栏
+│   ├── stores/                 # Zustand 全局工作区与单仓库状态管理
+│   └── i18n/                   # 强类型 zh-CN / en-US 国际化资源
+└── src-tauri/                  # Tauri v2 Rust 后端
+    └── src/
+        ├── git/                # reader.rs (git2)、graph.rs (拓扑通道)、cli.rs、pool.rs
+        ├── scanner.rs          # 自动剪枝目录扫描器
+        ├── importer.rs         # SourceTree 与 BitGit 配置导入器
+        ├── watcher.rs          # 防抖 FSEvents 文件监听器
+        ├── store.rs            # 带 .bak 自动恢复的原子 JSON 存储
+        └── commands.rs         # Tauri IPC 命令入口
+```
+
+---
+
+## 常用快捷键
+
+| 快捷键（macOS / Win·Linux） | 功能说明 |
+| :--- | :--- |
+| `⌘R` / `Ctrl+R` | 刷新全部仓库状态 |
+| `⌘N` / `Ctrl+N` | 添加 / 扫描 / 克隆仓库 |
+| `⌘F` / `Ctrl+F` | 聚焦首页搜索框 |
+| `⌘D` / `Ctrl+D` | 切换浅色 / 深色主题 |
+| `⌘,` / `Ctrl+,` | 打开设置中心 |
+| `⌘1` ~ `⌘9` | 按顺序切换顶部工作区标签页 |
+| `⌘W` / `Ctrl+W` | 关闭当前仓库标签页 |
+| `⌘A` / `Ctrl+A` | 看板视图下全选项目 |
+| `⌘Enter` / `Ctrl+Enter` | 在提交框聚焦时快速提交 |
+| `Esc` | 关闭当前弹窗或清空选择 |
+
+---
+
+## 本地开发与构建
+
+### 环境要求
+- **Node.js** 18+ 与 **npm**
+- **Rust** 工具链（`rustup`、`cargo`）
+- 本机已安装 **Git** 并加入 `PATH`
+- 满足 [Tauri v2 系统依赖](https://v2.tauri.app/start/prerequisites/)（macOS 需安装 Xcode Command Line Tools）
+
+### 启动开发环境
+
+```bash
+# 安装前端依赖
+npm install
+
+# 启动 Tauri 桌面端开发模式
+npm run tauri dev
+```
+
+### 测试与打包发布
+
+```bash
+# 运行 Rust 静态检查与全部单元测试（含 50 仓库并发读取基准测试）
+cargo clippy --manifest-path src-tauri/Cargo.toml -- -D warnings
+cargo test --manifest-path src-tauri/Cargo.toml
+
+# 前端类型检查与生产构建
+npm run build
+
+# 打包桌面端安装包（.app / .dmg 等）
+npm run tauri build
+```
