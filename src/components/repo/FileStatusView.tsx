@@ -46,7 +46,11 @@ export function FileStatusView() {
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
-    const update = () => setContainerWidth(el.clientWidth);
+    const update = () => {
+      if (el.clientWidth > 0) {
+        setContainerWidth(el.clientWidth);
+      }
+    };
     update();
     const ro = new ResizeObserver(update);
     ro.observe(el);

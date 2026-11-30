@@ -2,7 +2,6 @@ import { create } from 'zustand';
 import type {
   BranchInfo,
   CommitFileChange,
-  CommitInfo,
   DiffFile,
   FileChange,
   GitExecResult,
@@ -17,6 +16,9 @@ import toast from 'react-hot-toast';
 
 export type RepoViewMode = 'status' | 'history';
 
+const INITIAL_GRAPH_LIMIT = 150;
+const SESSION_STALE_MS = 15_000;
+
 export interface RepoSessionSnapshot {
   viewMode: RepoViewMode;
   selectedFilePath: string | null;
@@ -26,6 +28,19 @@ export interface RepoSessionSnapshot {
   amend: boolean;
   pushAfterCommit: boolean;
   selectedCommitId: string | null;
+  files: FileChange[];
+  activeDiff: DiffFile | null;
+  branches: BranchInfo[];
+  tags: TagInfo[];
+  stashes: StashInfo[];
+  graphNodes: GraphNode[];
+  graphLimit: number;
+  hasMoreGraph: boolean;
+  selectedCommitFiles: CommitFileChange[];
+  selectedCommitFilePath: string | null;
+  selectedCommitDiff: DiffFile | null;
+  loaded: boolean;
+  lastFetchedAt: number;
 }
 
 const DEFAULT_SESSION: RepoSessionSnapshot = {
@@ -37,12 +52,26 @@ const DEFAULT_SESSION: RepoSessionSnapshot = {
   amend: false,
   pushAfterCommit: false,
   selectedCommitId: null,
+  files: [],
+  activeDiff: null,
+  branches: [],
+  tags: [],
+  stashes: [],
+  graphNodes: [],
+  graphLimit: INITIAL_GRAPH_LIMIT,
+  hasMoreGraph: false,
+  selectedCommitFiles: [],
+  selectedCommitFilePath: null,
+  selectedCommitDiff: null,
+  loaded: false,
+  lastFetchedAt: 0,
 };
 
 interface RepoState {
   currentRepoPath: string | null;
   sessions: Record<string, RepoSessionSnapshot>;
   setRepoPath: (path: string) => void;
+  pruneSessions: (openRepoPaths: string[]) => void;
   focusProjectCommit: (repoPath: string, commitId: string) => void;
 
   viewMode: RepoViewMode;
@@ -60,7 +89,6 @@ interface RepoState {
   branches: BranchInfo[];
   tags: TagInfo[];
   stashes: StashInfo[];
-  commits: CommitInfo[];
   graphNodes: GraphNode[];
   graphLimit: number;
   hasMoreGraph: boolean;
@@ -68,6 +96,8 @@ interface RepoState {
   selectedCommitFiles: CommitFileChange[];
   selectedCommitFilePath: string | null;
   selectedCommitDiff: DiffFile | null;
+  loaded: boolean;
+  lastFetchedAt: number;
   setSelectedCommitId: (id: string | null) => Promise<void>;
   selectCommitFile: (filePath: string, allowLarge?: boolean) => Promise<void>;
   loadMoreGraph: () => Promise<void>;
@@ -105,7 +135,7 @@ interface RepoState {
   isCommitting: boolean;
 
   // Actions
-  loadRepoData: () => Promise<void>;
+  loadRepoData: (opts?: { silent?: boolean }) => Promise<void>;
   selectFile: (path: string, staged: boolean, allowLarge?: boolean) => Promise<void>;
   stageFile: (filePath: string) => Promise<void>;
   stageFiles: (filePaths: string[]) => Promise<void>;
@@ -145,6 +175,19 @@ function saveCurrentSession(state: RepoState): Record<string, RepoSessionSnapsho
       amend: state.amend,
       pushAfterCommit: state.pushAfterCommit,
       selectedCommitId: state.selectedCommitId,
+      files: state.files,
+      activeDiff: state.activeDiff,
+      branches: state.branches,
+      tags: state.tags,
+      stashes: state.stashes,
+      graphNodes: state.graphNodes,
+      graphLimit: state.graphLimit,
+      hasMoreGraph: state.hasMoreGraph,
+      selectedCommitFiles: state.selectedCommitFiles,
+      selectedCommitFilePath: state.selectedCommitFilePath,
+      selectedCommitDiff: state.selectedCommitDiff,
+      loaded: state.loaded,
+      lastFetchedAt: state.lastFetchedAt,
     },
   };
 }
@@ -175,13 +218,44 @@ export const useRepoStore = create<RepoState>((set, get) => ({
       amend: restored.amend,
       pushAfterCommit: restored.pushAfterCommit,
       selectedCommitId: restored.selectedCommitId,
-      activeDiff: null,
-      selectedCommitFiles: [],
-      selectedCommitFilePath: null,
-      selectedCommitDiff: null,
-      graphLimit: 300,
+      files: restored.files,
+      activeDiff: restored.activeDiff,
+      branches: restored.branches,
+      tags: restored.tags,
+      stashes: restored.stashes,
+      graphNodes: restored.graphNodes,
+      graphLimit: restored.graphLimit,
+      hasMoreGraph: restored.hasMoreGraph,
+      selectedCommitFiles: restored.selectedCommitFiles,
+      selectedCommitFilePath: restored.selectedCommitFilePath,
+      selectedCommitDiff: restored.selectedCommitDiff,
+      loaded: restored.loaded,
+      lastFetchedAt: restored.lastFetchedAt,
+      loadingFiles: false,
+      loadingDiff: false,
     });
-    void get().loadRepoData();
+
+    if (!restored.loaded) {
+      void get().loadRepoData();
+    } else if (Date.now() - restored.lastFetchedAt > SESSION_STALE_MS) {
+      void get().loadRepoData({ silent: true });
+    }
+  },
+
+  pruneSessions: (openRepoPaths) => {
+    const keep = new Set(openRepoPaths);
+    set((state) => {
+      let changed = false;
+      const next: Record<string, RepoSessionSnapshot> = {};
+      for (const [path, snap] of Object.entries(state.sessions)) {
+        if (keep.has(path) || path === state.currentRepoPath) {
+          next[path] = snap;
+        } else {
+          changed = true;
+        }
+      }
+      return changed ? { sessions: next } : state;
+    });
   },
 
   focusProjectCommit: (repoPath, commitId) => {
@@ -192,6 +266,9 @@ export const useRepoStore = create<RepoState>((set, get) => ({
       ...base,
       viewMode: 'history',
       selectedCommitId: commitId,
+      selectedCommitFiles: [],
+      selectedCommitFilePath: null,
+      selectedCommitDiff: null,
     };
 
     if (state.currentRepoPath === repoPath) {
@@ -212,6 +289,24 @@ export const useRepoStore = create<RepoState>((set, get) => ({
   setViewMode: (viewMode) => {
     set({ viewMode });
     set((s) => ({ sessions: saveCurrentSession(s) }));
+
+    const state = get();
+    if (viewMode === 'status') {
+      if (state.files.length > 0 && !state.activeDiff) {
+        const target =
+          state.files.find(
+            (f) => f.path === state.selectedFilePath && f.isStaged === state.selectedFileStaged
+          ) ?? state.files[0];
+        if (target) {
+          void get().selectFile(target.path, target.isStaged);
+        }
+      }
+    } else if (viewMode === 'history') {
+      const targetCommit = state.selectedCommitId ?? state.graphNodes[0]?.commit.id ?? null;
+      if (targetCommit && state.selectedCommitFiles.length === 0) {
+        void get().setSelectedCommitId(targetCommit);
+      }
+    }
   },
 
   files: [],
@@ -224,14 +319,15 @@ export const useRepoStore = create<RepoState>((set, get) => ({
   branches: [],
   tags: [],
   stashes: [],
-  commits: [],
   graphNodes: [],
-  graphLimit: 300,
+  graphLimit: INITIAL_GRAPH_LIMIT,
   hasMoreGraph: false,
   selectedCommitId: null,
   selectedCommitFiles: [],
   selectedCommitFilePath: null,
   selectedCommitDiff: null,
+  loaded: false,
+  lastFetchedAt: 0,
 
   setSelectedCommitId: async (id) => {
     const { currentRepoPath } = get();
@@ -607,34 +703,37 @@ export const useRepoStore = create<RepoState>((set, get) => ({
   lastCmdResult: null,
   clearCmdResult: () => set({ lastCmdResult: null }),
 
-  loadRepoData: async () => {
-    const { currentRepoPath, graphLimit } = get();
+  loadRepoData: async (opts) => {
+    const { currentRepoPath, graphLimit, loaded } = get();
     if (!currentRepoPath) return;
 
-    set({ loadingFiles: true });
-    try {
-      const [filesRes, branchesRes, tagsRes, stashesRes, commitsRes, graphRes] =
-        await Promise.allSettled([
-          tauriApi.getStatusFiles(currentRepoPath),
-          tauriApi.getBranches(currentRepoPath),
-          tauriApi.getTags(currentRepoPath),
-          tauriApi.getStashes(currentRepoPath),
-          tauriApi.getCommits(currentRepoPath, graphLimit, 0),
-          tauriApi.getCommitGraph(currentRepoPath, graphLimit, 0),
-        ]);
+    const silent = Boolean(opts?.silent) || loaded;
+    if (!silent) {
+      set({ loadingFiles: true });
+    }
 
+    try {
+      const fastPromise = Promise.allSettled([
+        tauriApi.getStatusFiles(currentRepoPath),
+        tauriApi.getBranches(currentRepoPath),
+        tauriApi.getTags(currentRepoPath),
+        tauriApi.getStashes(currentRepoPath),
+      ]);
+      const graphPromise = tauriApi.getCommitGraph(currentRepoPath, graphLimit, 0);
+
+      const [filesRes, branchesRes, tagsRes, stashesRes] = await fastPromise;
       if (get().currentRepoPath !== currentRepoPath) return;
 
-      const files = filesRes.status === 'fulfilled' ? filesRes.value : [];
-      const branches = branchesRes.status === 'fulfilled' ? branchesRes.value : [];
-      const tags = tagsRes.status === 'fulfilled' ? tagsRes.value : [];
-      const stashes = stashesRes.status === 'fulfilled' ? stashesRes.value : [];
-      const commits = commitsRes.status === 'fulfilled' ? commitsRes.value : [];
-      const graphNodes = graphRes.status === 'fulfilled' ? graphRes.value : [];
+      const files =
+        filesRes.status === 'fulfilled' ? filesRes.value : get().files;
+      const branches =
+        branchesRes.status === 'fulfilled' ? branchesRes.value : get().branches;
+      const tags =
+        tagsRes.status === 'fulfilled' ? tagsRes.value : get().tags;
+      const stashes =
+        stashesRes.status === 'fulfilled' ? stashesRes.value : get().stashes;
 
-      if (graphRes.status === 'rejected') {
-        toast.error(i18n.t('repo:toast.loadGraphError', { error: String(graphRes.reason) }));
-      } else if (filesRes.status === 'rejected') {
+      if (filesRes.status === 'rejected' && !silent) {
         toast.error(i18n.t('repo:toast.loadStatusError', { error: String(filesRes.reason) }));
       }
 
@@ -643,28 +742,49 @@ export const useRepoStore = create<RepoState>((set, get) => ({
         branches,
         tags,
         stashes,
-        commits,
+      });
+
+      const currentStateBeforeGraph = get();
+      if (currentStateBeforeGraph.viewMode === 'status') {
+        const { selectedFilePath, selectedFileStaged } = currentStateBeforeGraph;
+        const matchingCurrent = files.find(
+          (f) => f.path === selectedFilePath && f.isStaged === selectedFileStaged
+        );
+        if (matchingCurrent) {
+          void get().selectFile(matchingCurrent.path, matchingCurrent.isStaged);
+        } else if (files.length > 0) {
+          void get().selectFile(files[0].path, files[0].isStaged);
+        } else {
+          set({ selectedFilePath: null, activeDiff: null });
+        }
+      }
+
+      let graphNodes = get().graphNodes;
+      try {
+        graphNodes = await graphPromise;
+      } catch (graphErr: unknown) {
+        if (get().currentRepoPath !== currentRepoPath) return;
+        toast.error(i18n.t('repo:toast.loadGraphError', { error: String(graphErr) }));
+      }
+
+      if (get().currentRepoPath !== currentRepoPath) return;
+
+      set({
         graphNodes,
         hasMoreGraph: graphNodes.length >= graphLimit,
         loadingFiles: false,
+        loaded: true,
+        lastFetchedAt: Date.now(),
       });
+      set((s) => ({ sessions: saveCurrentSession(s) }));
 
-      const { selectedFilePath, selectedFileStaged, selectedCommitId } = get();
-      const matchingCurrent = files.find(
-        (f) => f.path === selectedFilePath && f.isStaged === selectedFileStaged
-      );
-      if (matchingCurrent) {
-        void get().selectFile(matchingCurrent.path, matchingCurrent.isStaged);
-      } else if (files.length > 0) {
-        void get().selectFile(files[0].path, files[0].isStaged);
-      } else {
-        set({ selectedFilePath: null, activeDiff: null });
-      }
-
-      if (selectedCommitId) {
-        void get().setSelectedCommitId(selectedCommitId);
-      } else if (graphNodes.length > 0) {
-        void get().setSelectedCommitId(graphNodes[0].commit.id);
+      const { viewMode, selectedCommitId } = get();
+      if (viewMode === 'history') {
+        if (selectedCommitId) {
+          void get().setSelectedCommitId(selectedCommitId);
+        } else if (graphNodes.length > 0) {
+          void get().setSelectedCommitId(graphNodes[0].commit.id);
+        }
       }
     } catch (e: unknown) {
       toast.error(i18n.t('repo:toast.loadRepoFailed', { error: String(e) }));

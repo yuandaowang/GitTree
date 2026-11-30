@@ -45,7 +45,11 @@ export function CommitGraphView() {
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
-    const update = () => setBounds({ width: el.clientWidth, height: el.clientHeight });
+    const update = () => {
+      if (el.clientWidth > 0 && el.clientHeight > 0) {
+        setBounds({ width: el.clientWidth, height: el.clientHeight });
+      }
+    };
     update();
     const ro = new ResizeObserver(update);
     ro.observe(el);
@@ -277,14 +281,34 @@ function CommitGraphRows({
 }) {
   const { t } = useTranslation('repo');
   const scrollRef = useRef<HTMLDivElement>(null);
-  const useVirtual = filteredNodes.length > 150;
+  const useVirtual = filteredNodes.length > 30;
+
+  const branchesByCommit = useMemo(() => {
+    const map = new Map<string, BranchInfo[]>();
+    for (const b of branches) {
+      const list = map.get(b.commitId);
+      if (list) list.push(b);
+      else map.set(b.commitId, [b]);
+    }
+    return map;
+  }, [branches]);
+
+  const tagsByCommit = useMemo(() => {
+    const map = new Map<string, TagInfo[]>();
+    for (const tag of tags) {
+      const list = map.get(tag.commitId);
+      if (list) list.push(tag);
+      else map.set(tag.commitId, [tag]);
+    }
+    return map;
+  }, [tags]);
 
   const rowVirtualizer = useVirtualizer({
     count: filteredNodes.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => ROW_HEIGHT,
     initialRect: { width: 900, height: 480 },
-    overscan: 15,
+    overscan: 12,
     enabled: useVirtual,
   });
 
@@ -299,8 +323,8 @@ function CommitGraphRows({
   const renderRow = (node: GraphNode, rowIndex: number, style?: React.CSSProperties) => {
     const { commit, lane, edges, passThroughLanes } = node;
     const isSelected = selectedCommitId === commit.id;
-    const pointingBranches = branches.filter((b) => b.commitId === commit.id);
-    const pointingTags = tags.filter((t) => t.commitId === commit.id);
+    const pointingBranches = branchesByCommit.get(commit.id) ?? [];
+    const pointingTags = tagsByCommit.get(commit.id) ?? [];
 
     const color = LANE_COLORS[lane % LANE_COLORS.length];
     const nodeX = lane * LANE_WIDTH + 10;

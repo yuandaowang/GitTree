@@ -52,7 +52,14 @@ export default function App() {
       void refreshSingleProjectByPath(changedPath);
       const repoState = useRepoStore.getState();
       if (repoState.currentRepoPath === changedPath) {
-        void repoState.loadRepoData();
+        void repoState.loadRepoData({ silent: true });
+      } else if (repoState.sessions[changedPath]) {
+        useRepoStore.setState((s) => ({
+          sessions: {
+            ...s.sessions,
+            [changedPath]: { ...s.sessions[changedPath], lastFetchedAt: 0 },
+          },
+        }));
       }
     }).then((fn) => {
       unlisten = fn;
@@ -92,6 +99,7 @@ export default function App() {
       // ⌘N: Add/Scan/Clone Project
       if (mod && e.key === 'n') {
         e.preventDefault();
+        setActiveTab('home');
         setIsAddModalOpen(true);
         return;
       }
@@ -205,10 +213,19 @@ export default function App() {
     return () => document.removeEventListener('contextmenu', handleContextMenu);
   }, []);
 
+  // Prune cached repo session snapshots when tabs are closed
+  useEffect(() => {
+    const openPaths = tabs
+      .filter((t): t is typeof t & { repoPath: string } => Boolean(t.repoPath))
+      .map((t) => t.repoPath);
+    useRepoStore.getState().pruneSessions(openPaths);
+  }, [tabs]);
+
   const activeTab = tabs.find((t) => t.id === activeTabId);
   const activeProject = activeTab?.projectId
     ? projects.find((p) => p.id === activeTab.projectId)
     : null;
+  const isHomeActive = activeTabId === 'home' || !activeProject;
 
   return (
     <div className="h-screen w-screen flex flex-col overflow-hidden bg-gray-50 dark:bg-gray-950 text-gray-900 dark:text-gray-100 font-sans">
@@ -235,19 +252,22 @@ export default function App() {
 
       {/* Top Multi-Tab Bar */}
       <TabBar
-        onAddProject={() => setIsAddModalOpen(true)}
+        onAddProject={() => {
+          setActiveTab('home');
+          setIsAddModalOpen(true);
+        }}
         onOpenSettings={() => setIsSettingsOpen(true)}
       />
 
-      {/* Tab Views */}
-      {activeTabId === 'home' || !activeProject ? (
+      {/* Keep Dashboard mounted across tab switches to eliminate 40+ card / heatmap teardown */}
+      <div className={isHomeActive ? 'flex-1 flex flex-col min-h-0' : 'hidden'}>
         <Dashboard
           isAddModalOpen={isAddModalOpen}
           setIsAddModalOpen={setIsAddModalOpen}
         />
-      ) : (
-        <RepoWorkspace project={activeProject} />
-      )}
+      </div>
+
+      {!isHomeActive && activeProject && <RepoWorkspace project={activeProject} />}
 
       {/* Global Settings Modal */}
       <SettingsModal isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} />

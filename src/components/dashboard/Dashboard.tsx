@@ -52,7 +52,11 @@ export function Dashboard({ isAddModalOpen, setIsAddModalOpen }: DashboardProps)
   useEffect(() => {
     const el = scrollContainerRef.current;
     if (!el) return;
-    const updateWidth = () => setContainerWidth(el.clientWidth);
+    const updateWidth = () => {
+      if (el.clientWidth > 0) {
+        setContainerWidth(el.clientWidth);
+      }
+    };
     updateWidth();
     const observer = new ResizeObserver(updateWidth);
     observer.observe(el);

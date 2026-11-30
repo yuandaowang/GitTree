@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Project } from '../../types';
 import { useRepoStore } from '../../stores/useRepoStore';
@@ -33,7 +33,7 @@ export function RepoWorkspace({ project }: RepoWorkspaceProps) {
     maxSize: 420,
   });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (currentRepoPath !== project.localPath) {
       setRepoPath(project.localPath);
     }
