@@ -163,6 +163,20 @@ impl GitReader {
             has_remote = true;
         }
 
+        let latest_commit = head.as_ref().and_then(|h| h.peel_to_commit().ok());
+        let last_commit_short_id = latest_commit.as_ref().map(|c| {
+            let s = c.id().to_string();
+            s[..7.min(s.len())].to_string()
+        });
+        let last_commit_summary = latest_commit
+            .as_ref()
+            .and_then(|c| c.summary().map(|s| s.trim().to_string()))
+            .filter(|s| !s.is_empty());
+        let last_commit_author = latest_commit
+            .as_ref()
+            .and_then(|c| c.author().name().map(|s| s.trim().to_string()))
+            .filter(|s| !s.is_empty());
+
         Ok(GitStatus {
             is_repo: true,
             current_branch,
@@ -173,6 +187,9 @@ impl GitReader {
             upstream: upstream_name,
             remote_url,
             last_checked: chrono::Utc::now().to_rfc3339(),
+            last_commit_short_id,
+            last_commit_summary,
+            last_commit_author,
         })
     }
 
@@ -1058,6 +1075,12 @@ mod tests {
         let status = GitReader::get_repo_status(temp.path()).expect("get status");
         assert!(status.is_repo);
         assert_eq!(status.uncommitted_files, 1);
+        assert_eq!(status.last_commit_summary.as_deref(), Some("Initial commit"));
+        assert_eq!(status.last_commit_author.as_deref(), Some("Test User"));
+        assert_eq!(
+            status.last_commit_short_id.as_deref(),
+            Some(&commit_oid.to_string()[..7])
+        );
 
         let branches = GitReader::get_branches(temp.path()).expect("get branches");
         assert!(!branches.is_empty());

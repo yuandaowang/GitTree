@@ -15,7 +15,7 @@ pub enum ProjectStatus {
     Error,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GitStatus {
     pub is_repo: bool,
@@ -27,6 +27,12 @@ pub struct GitStatus {
     pub upstream: Option<String>,
     pub remote_url: Option<String>,
     pub last_checked: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_commit_short_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_commit_summary: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_commit_author: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

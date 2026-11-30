@@ -8,6 +8,9 @@ export interface GitStatus {
   upstream: string | null;
   remoteUrl: string | null;
   lastChecked: string;
+  lastCommitShortId?: string | null;
+  lastCommitSummary?: string | null;
+  lastCommitAuthor?: string | null;
 }
 
 export type ProjectStatus =

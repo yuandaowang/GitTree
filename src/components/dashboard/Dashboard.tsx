@@ -193,7 +193,7 @@ export function Dashboard({
   const rowVirtualizer = useVirtualizer({
     count: virtualRows.length,
     getScrollElement: () => scrollContainerRef.current,
-    estimateSize: () => (density === 'detail' ? 236 : 186),
+    estimateSize: () => (density === 'detail' ? 268 : 186),
     overscan: 4,
     enabled: useVirtual,
   });

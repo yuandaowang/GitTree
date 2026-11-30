@@ -32,6 +32,7 @@ import {
   Move,
   Code2,
   GitFork,
+  GitCommit,
   ChevronDown,
   ChevronRight,
 } from 'lucide-react';
@@ -630,15 +631,55 @@ export const ProjectCard = React.memo(function ProjectCard({ project }: ProjectC
 
       {/* Detail Density Extra Metadata */}
       {density === 'detail' && (
-        <div className="text-[11px] text-gray-500 dark:text-gray-400 space-y-1 bg-gray-50/70 dark:bg-gray-800/40 rounded-lg px-2.5 py-1.5">
+        <div className="text-[11px] text-gray-500 dark:text-gray-400 space-y-1.5 bg-gray-50/70 dark:bg-gray-800/40 rounded-lg px-2.5 py-2 border border-gray-100 dark:border-gray-800/60">
           {project.description && (
             <p className="line-clamp-2 text-gray-700 dark:text-gray-300">{project.description}</p>
           )}
+          {(git?.lastCommitSummary || git?.lastCommitShortId) ? (
+            <div
+              className="flex items-center gap-1.5 min-w-0 text-[11px]"
+              title={t('dashboard:card.latestCommitTooltip', {
+                sha: git.lastCommitShortId || '',
+                summary: git.lastCommitSummary || '',
+                author: git.lastCommitAuthor || '—',
+              })}
+            >
+              <GitCommit className="w-3 h-3 text-teal-600 dark:text-teal-400 shrink-0" />
+              {git.lastCommitShortId && (
+                <span className="font-mono text-[10px] px-1 py-0.2 rounded bg-gray-200/80 dark:bg-gray-700/70 text-gray-700 dark:text-gray-200 shrink-0">
+                  {git.lastCommitShortId}
+                </span>
+              )}
+              <span className="truncate text-gray-700 dark:text-gray-200 font-medium flex-1">
+                {git.lastCommitSummary}
+              </span>
+              {git.lastCommitAuthor && (
+                <span className="text-[10px] text-gray-400 dark:text-gray-500 shrink-0 max-w-[84px] truncate">
+                  {git.lastCommitAuthor}
+                </span>
+              )}
+            </div>
+          ) : git?.isRepo ? (
+            <div className="flex items-center gap-1.5 text-[10px] text-gray-400 italic">
+              <GitCommit className="w-3 h-3 shrink-0" />
+              <span>{t('dashboard:card.noCommitsYet')}</span>
+            </div>
+          ) : null}
           <div className="flex items-center justify-between gap-2 text-[10px] text-gray-400">
-            <span className="inline-flex items-center gap-1 min-w-0 truncate">
-              <Clock className="w-3 h-3 shrink-0" />
-              <span className="truncate">{formatRelativeTime(project.lastActivity)}</span>
-            </span>
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="inline-flex items-center gap-1 shrink-0">
+                <Clock className="w-3 h-3 shrink-0" />
+                <span>{formatRelativeTime(project.lastActivity)}</span>
+              </span>
+              {git?.upstream && (
+                <span
+                  className="font-mono truncate text-gray-500 dark:text-gray-400"
+                  title={t('dashboard:card.upstreamTooltip', { upstream: git.upstream })}
+                >
+                  → {git.upstream}
+                </span>
+              )}
+            </div>
             <div className="flex items-center gap-2 shrink-0">
               <RepoSparkline buckets={sparkline} />
               <span className="uppercase font-mono">{project.remoteHost}</span>
