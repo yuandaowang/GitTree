@@ -1000,6 +1000,7 @@ pub async fn git_stage_file(
     file_path: String,
 ) -> Result<GitExecResult, String> {
     ensure_registered_repo(&state, &repo_path)?;
+    resolve_safe_repo_path(&repo_path, &file_path)?;
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || GitCli::stage_file(&path, &file_path))
         .await
@@ -1013,6 +1014,7 @@ pub async fn git_unstage_file(
     file_path: String,
 ) -> Result<GitExecResult, String> {
     ensure_registered_repo(&state, &repo_path)?;
+    resolve_safe_repo_path(&repo_path, &file_path)?;
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || GitCli::unstage_file(&path, &file_path))
         .await
@@ -1026,6 +1028,7 @@ pub async fn git_discard_file(
     file_path: String,
 ) -> Result<GitExecResult, String> {
     ensure_registered_repo(&state, &repo_path)?;
+    resolve_safe_repo_path(&repo_path, &file_path)?;
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || GitCli::discard_file(&path, &file_path))
         .await
@@ -1042,6 +1045,7 @@ pub async fn git_apply_hunk(
     action: String,
 ) -> Result<GitExecResult, String> {
     ensure_registered_repo(&state, &repo_path)?;
+    resolve_safe_repo_path(&repo_path, &file_path)?;
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || {
         GitCli::apply_hunk_patch(
@@ -1964,21 +1968,47 @@ fn resolve_safe_repo_path(repo_path: &str, file_path: &str) -> Result<PathBuf, S
     if !repo.is_dir() {
         return Err(format!("Repository directory does not exist: {repo_path}"));
     }
+    let repo_root = repo
+        .canonicalize()
+        .map_err(|err| format!("Cannot resolve repository path: {err}"))?;
 
     let rel = Path::new(file_path.trim());
     if rel.as_os_str().is_empty() || rel.is_absolute() {
         return Err("Invalid relative file path".to_string());
     }
+
+    let mut current = repo_root.clone();
     for comp in rel.components() {
         match comp {
+            Component::CurDir => {}
+            Component::Normal(part) => {
+                let name = part.to_string_lossy();
+                if name == ".git" || name.contains('\0') {
+                    return Err("Refusing to use a .git path".to_string());
+                }
+                current.push(part);
+                match std::fs::symlink_metadata(&current) {
+                    Ok(meta) if meta.file_type().is_symlink() => {
+                        return Err("Symlinks are not allowed in repository file paths".to_string());
+                    }
+                    Ok(_) | Err(_) => {}
+                }
+            }
             Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
                 return Err("Path traversal is not allowed".to_string());
             }
-            _ => {}
         }
     }
 
-    Ok(repo.join(rel))
+    if current.exists() {
+        let canonical = current
+            .canonicalize()
+            .map_err(|err| format!("Cannot resolve file path: {err}"))?;
+        if canonical != repo_root && !canonical.starts_with(&repo_root) {
+            return Err("Path escapes the repository".to_string());
+        }
+    }
+    Ok(current)
 }
 
 #[tauri::command]
@@ -2206,11 +2236,10 @@ pub async fn delete_repo_file(
         return Err(format!("File does not exist: {file_path}"));
     }
     let meta = std::fs::symlink_metadata(&target).map_err(|e| e.to_string())?;
-    if meta.is_dir() && !meta.file_type().is_symlink() {
-        std::fs::remove_dir_all(&target).map_err(|e| e.to_string())?;
-    } else {
-        std::fs::remove_file(&target).map_err(|e| e.to_string())?;
+    if meta.is_dir() {
+        return Err("Refusing to delete a directory".to_string());
     }
+    std::fs::remove_file(&target).map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -2346,8 +2375,17 @@ mod tests {
         assert!(resolve_safe_repo_path(&root, "../secret").is_err());
         assert!(resolve_safe_repo_path(&root, "/etc/passwd").is_err());
         assert!(resolve_safe_repo_path(&root, "").is_err());
+        assert!(resolve_safe_repo_path(&root, ".git/config").is_err());
         let ok = resolve_safe_repo_path(&root, "src/main.rs").expect("valid relative path");
-        assert_eq!(ok, dir.path().join("src/main.rs"));
+        let root_canon = dir.path().canonicalize().expect("canonical root");
+        assert_eq!(ok, root_canon.join("src/main.rs"));
+
+        let link = dir.path().join("escape");
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink("/tmp", &link).expect("symlink");
+            assert!(resolve_safe_repo_path(&root, "escape/secret").is_err());
+        }
     }
 
     #[test]
