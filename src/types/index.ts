@@ -155,6 +155,15 @@ export interface DiffFile {
   deletedLines: number;
 }
 
+export interface ConflictFile {
+  filePath: string;
+  working: string;
+  isReplay: boolean;
+  currentOnTop: boolean;
+  conflictKind: 'content' | 'both_added' | 'deleted_by_us' | 'deleted_by_them' | 'binary' | string;
+  isBinary: boolean;
+}
+
 export interface GlobalGitIdentity {
   name: string;
   email: string;

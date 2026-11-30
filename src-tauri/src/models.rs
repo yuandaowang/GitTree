@@ -274,6 +274,20 @@ pub struct DiffFile {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ConflictFile {
+    pub file_path: String,
+    pub working: String,
+    pub is_replay: bool,
+    /// The user's changes are the top half of the conflict marker.
+    /// False during rebase, cherry-pick, and revert.
+    pub current_on_top: bool,
+    /// `content`, `both_added`, `deleted_by_us`, `deleted_by_them`, or `binary`.
+    pub conflict_kind: String,
+    pub is_binary: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct BlameLineInfo {
     pub line_no: usize,
     pub commit_id: String,

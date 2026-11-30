@@ -1639,6 +1639,147 @@ pub async fn git_resolve_conflict(
 }
 
 #[tauri::command]
+pub async fn get_conflict_file(
+    repo_path: String,
+    file_path: String,
+) -> Result<crate::models::ConflictFile, String> {
+    resolve_safe_repo_path(&repo_path, &file_path)?;
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || GitReader::get_conflict_file(&path, &file_path))
+        .await
+        .map_err(|err| err.to_string())?
+}
+
+fn content_has_conflict_markers(content: &str) -> bool {
+    content.lines().any(|line| {
+        let trimmed = line.trim_start();
+        trimmed.starts_with("<<<<<<<") || trimmed.starts_with(">>>>>>>")
+    })
+}
+
+pub(crate) fn save_conflict_resolution_sync(
+    repo_path: &Path,
+    file_path: &str,
+    content: &str,
+    stage: bool,
+) -> Result<(), String> {
+    if stage && content_has_conflict_markers(content) {
+        return Err("Unresolved conflict markers remain".to_string());
+    }
+    let target = repo_path.join(file_path);
+    GitReader::write_file_atomic(&target, content.as_bytes())?;
+    if stage {
+        let result = GitCli::stage_file(repo_path, file_path);
+        if !result.success {
+            return Err(if result.stderr.is_empty() {
+                "Failed to stage the resolved file".to_string()
+            } else {
+                result.stderr
+            });
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn resolve_delete_conflict_sync(
+    repo_path: &Path,
+    file_path: &str,
+    keep: bool,
+) -> Result<(), String> {
+    let info = GitReader::get_conflict_file(repo_path, file_path)?;
+    if info.conflict_kind != "deleted_by_us" && info.conflict_kind != "deleted_by_them" {
+        return Err("This file is not a delete conflict".to_string());
+    }
+    if keep {
+        let bytes = GitReader::conflict_survivor_bytes(repo_path, file_path)?;
+        GitReader::write_file_atomic(&repo_path.join(file_path), &bytes)?;
+        let result = GitCli::stage_file(repo_path, file_path);
+        if !result.success {
+            return Err(if result.stderr.is_empty() {
+                "Failed to stage the kept file".to_string()
+            } else {
+                result.stderr
+            });
+        }
+        return Ok(());
+    }
+    let result = GitCli::run_git(
+        repo_path,
+        &["rm", "-f", "--", file_path],
+        Duration::from_secs(15),
+    );
+    if result.success {
+        Ok(())
+    } else {
+        Err(if result.stderr.is_empty() {
+            "Failed to delete the conflicted file".to_string()
+        } else {
+            result.stderr
+        })
+    }
+}
+
+#[tauri::command]
+pub async fn save_conflict_resolution(
+    repo_path: String,
+    file_path: String,
+    content: String,
+    stage: bool,
+) -> Result<(), String> {
+    resolve_safe_repo_path(&repo_path, &file_path)?;
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || {
+        save_conflict_resolution_sync(&path, &file_path, &content, stage)
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn checkout_conflict_style(
+    repo_path: String,
+    file_path: String,
+    style: String,
+) -> Result<(), String> {
+    if style != "diff3" {
+        return Err("Only the diff3 conflict style can be regenerated".to_string());
+    }
+    resolve_safe_repo_path(&repo_path, &file_path)?;
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || {
+        let result = GitCli::run_git(
+            &path,
+            &["checkout", "--conflict=diff3", "--", &file_path],
+            Duration::from_secs(15),
+        );
+        if result.success {
+            Ok(())
+        } else {
+            Err(if result.stderr.is_empty() {
+                "Failed to regenerate conflict markers".to_string()
+            } else {
+                result.stderr
+            })
+        }
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn resolve_delete_conflict(
+    repo_path: String,
+    file_path: String,
+    keep: bool,
+) -> Result<(), String> {
+    resolve_safe_repo_path(&repo_path, &file_path)?;
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || resolve_delete_conflict_sync(&path, &file_path, keep))
+        .await
+        .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
 pub async fn get_file_history(
     repo_path: String,
     file_path: String,

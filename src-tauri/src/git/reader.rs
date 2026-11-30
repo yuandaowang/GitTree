@@ -1,5 +1,5 @@
 use crate::models::{
-    BranchInfo, CommitFileChange, CommitInfo, DiffFile, DiffHunk, DiffLine, FileChange,
+    BranchInfo, CommitFileChange, CommitInfo, ConflictFile, DiffFile, DiffHunk, DiffLine, FileChange,
     FileStatusKind, GitStatus, Project, ProjectCommitEvent, RemoteInfo, RepoHygieneReport,
     StashInfo, TagInfo, WorktreeInfo,
 };
@@ -1306,6 +1306,147 @@ impl GitReader {
         list.sort_by(|a, b| a.name.cmp(&b.name));
         list
     }
+
+    /// Read one unmerged index entry and the working-tree text that contains its conflict markers.
+    pub fn get_conflict_file(repo_path: &Path, file_path: &str) -> Result<ConflictFile, String> {
+        let repo = Repository::open(repo_path).map_err(|err| err.to_string())?;
+        let index = repo.index().map_err(|err| err.to_string())?;
+        let conflicts = index.conflicts().map_err(|err| err.to_string())?;
+        let mut matched = None;
+        for item in conflicts {
+            let item = item.map_err(|err| err.to_string())?;
+            let path = item
+                .our
+                .as_ref()
+                .or(item.their.as_ref())
+                .or(item.ancestor.as_ref())
+                .map(|entry| String::from_utf8_lossy(&entry.path).replace('\\', "/"))
+                .unwrap_or_default();
+            if path == file_path {
+                matched = Some((
+                    item.ancestor.is_some(),
+                    item.our.as_ref().map(|entry| entry.id),
+                    item.their.as_ref().map(|entry| entry.id),
+                ));
+                break;
+            }
+        }
+        let (has_ancestor, our_id, their_id) =
+            matched.ok_or_else(|| format!("No conflict found for {file_path}"))?;
+
+        let is_replay = matches!(
+            repo.state(),
+            RepositoryState::Rebase
+                | RepositoryState::RebaseInteractive
+                | RepositoryState::RebaseMerge
+                | RepositoryState::CherryPick
+                | RepositoryState::CherryPickSequence
+                | RepositoryState::Revert
+                | RepositoryState::RevertSequence
+        );
+
+        let our_bytes = blob_bytes(&repo, our_id)?;
+        let their_bytes = blob_bytes(&repo, their_id)?;
+        let disk_path = repo_path.join(file_path);
+        let working_bytes = if disk_path.is_file() {
+            let bytes = std::fs::read(&disk_path).map_err(|err| err.to_string())?;
+            if bytes.len() > MAX_CONFLICT_BYTES {
+                return Err("Conflict file is too large to edit here".to_string());
+            }
+            Some(bytes)
+        } else {
+            None
+        };
+        let is_binary = our_bytes.as_deref().is_some_and(bytes_look_binary)
+            || their_bytes.as_deref().is_some_and(bytes_look_binary)
+            || working_bytes.as_deref().is_some_and(bytes_look_binary);
+
+        let conflict_kind = if is_binary {
+            "binary"
+        } else if our_id.is_some() && their_id.is_none() {
+            "deleted_by_them"
+        } else if our_id.is_none() && their_id.is_some() {
+            "deleted_by_us"
+        } else if our_id.is_some() && their_id.is_some() && !has_ancestor {
+            "both_added"
+        } else {
+            "content"
+        };
+
+        let working = if is_binary {
+            String::new()
+        } else {
+            working_bytes
+                .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+                .unwrap_or_default()
+        };
+
+        Ok(ConflictFile {
+            file_path: file_path.to_string(),
+            working,
+            is_replay,
+            current_on_top: !is_replay,
+            conflict_kind: conflict_kind.to_string(),
+            is_binary,
+        })
+    }
+
+    /// Bytes of the only side that still has a blob, used to keep a delete/modify conflict.
+    pub fn conflict_survivor_bytes(repo_path: &Path, file_path: &str) -> Result<Vec<u8>, String> {
+        let repo = Repository::open(repo_path).map_err(|err| err.to_string())?;
+        let index = repo.index().map_err(|err| err.to_string())?;
+        let conflicts = index.conflicts().map_err(|err| err.to_string())?;
+        for item in conflicts {
+            let item = item.map_err(|err| err.to_string())?;
+            let path = item
+                .our
+                .as_ref()
+                .or(item.their.as_ref())
+                .or(item.ancestor.as_ref())
+                .map(|entry| String::from_utf8_lossy(&entry.path).replace('\\', "/"))
+                .unwrap_or_default();
+            if path != file_path {
+                continue;
+            }
+            let entry_id = match (&item.our, &item.their) {
+                (Some(entry), None) | (None, Some(entry)) => entry.id,
+                _ => return Err("Both sides still have content".to_string()),
+            };
+            let blob = repo.find_blob(entry_id).map_err(|err| err.to_string())?;
+            return Ok(blob.content().to_vec());
+        }
+        Err(format!("No conflict found for {file_path}"))
+    }
+
+    pub(crate) fn write_file_atomic(target: &Path, bytes: &[u8]) -> Result<(), String> {
+        let parent = target
+            .parent()
+            .ok_or_else(|| "File has no parent directory".to_string())?;
+        let file_name = target
+            .file_name()
+            .ok_or_else(|| "File has no name".to_string())?;
+        let tmp = parent.join(format!(".{}.gittree-tmp", file_name.to_string_lossy()));
+        std::fs::write(&tmp, bytes).map_err(|err| err.to_string())?;
+        if let Err(err) = std::fs::rename(&tmp, target) {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(err.to_string());
+        }
+        Ok(())
+    }
+}
+
+const MAX_CONFLICT_BYTES: usize = 2_000_000;
+
+fn bytes_look_binary(bytes: &[u8]) -> bool {
+    bytes.iter().take(8000).any(|byte| *byte == 0)
+}
+
+fn blob_bytes(repo: &Repository, id: Option<Oid>) -> Result<Option<Vec<u8>>, String> {
+    let Some(id) = id else {
+        return Ok(None);
+    };
+    let blob = repo.find_blob(id).map_err(|err| err.to_string())?;
+    Ok(Some(blob.content().to_vec()))
 }
 
 #[derive(Default)]
@@ -1549,5 +1690,120 @@ mod tests {
         assert_eq!(diff.total_lines, 100);
         assert!(stored <= diff.total_lines);
         assert!(!diff.hunks.is_empty());
+    }
+
+    fn init_identity(repo: &Repository) {
+        let mut config = repo.config().expect("config");
+        config.set_str("user.name", "Tester").expect("name");
+        config.set_str("user.email", "tester@example.com").expect("email");
+    }
+
+    fn head_branch(path: &Path) -> String {
+        crate::git::GitCli::run_git(path, &["rev-parse", "--abbrev-ref", "HEAD"], std::time::Duration::from_secs(5))
+            .stdout
+            .trim()
+            .to_string()
+    }
+
+    #[test]
+    fn test_merge_conflict_kind_and_resolution_rejects_markers() {
+        let temp = tempdir().expect("tempdir");
+        let repo = Repository::init(temp.path()).expect("init");
+        init_identity(&repo);
+        std::fs::write(temp.path().join("notes.txt"), "base\n").expect("write");
+        assert!(crate::git::GitCli::stage_file(temp.path(), "notes.txt").success);
+        assert!(crate::git::GitCli::commit(temp.path(), "base", false).success);
+        let main = head_branch(temp.path());
+
+        assert!(crate::git::GitCli::checkout(temp.path(), "feature", true).success);
+        std::fs::write(temp.path().join("notes.txt"), "feature\n").expect("write");
+        assert!(crate::git::GitCli::stage_file(temp.path(), "notes.txt").success);
+        assert!(crate::git::GitCli::commit(temp.path(), "feature", false).success);
+        assert!(crate::git::GitCli::checkout(temp.path(), &main, false).success);
+        std::fs::write(temp.path().join("notes.txt"), "main\n").expect("write");
+        assert!(crate::git::GitCli::stage_file(temp.path(), "notes.txt").success);
+        assert!(crate::git::GitCli::commit(temp.path(), "main", false).success);
+
+        let merged = crate::git::GitCli::merge_branch(temp.path(), "feature", false);
+        assert!(!merged.success, "expected a merge conflict");
+
+        let conflict = GitReader::get_conflict_file(temp.path(), "notes.txt").expect("conflict");
+        assert_eq!(conflict.conflict_kind, "content");
+        assert!(conflict.current_on_top);
+        assert!(!conflict.is_replay);
+        assert!(conflict.working.contains("<<<<<<<"));
+        assert!(conflict.working.contains("main"));
+        assert!(conflict.working.contains("feature"));
+
+        let rejected = crate::commands::save_conflict_resolution_sync(
+            temp.path(),
+            "notes.txt",
+            &conflict.working,
+            true,
+        );
+        assert!(rejected.is_err());
+
+        crate::commands::save_conflict_resolution_sync(temp.path(), "notes.txt", "resolved\n", true)
+            .expect("save");
+        let files = GitReader::get_status_files(temp.path()).expect("status");
+        assert!(files.iter().all(|file| file.status != FileStatusKind::Conflicted));
+    }
+
+    #[test]
+    fn test_rebase_conflict_puts_replayed_changes_on_the_bottom() {
+        let temp = tempdir().expect("tempdir");
+        let repo = Repository::init(temp.path()).expect("init");
+        init_identity(&repo);
+        std::fs::write(temp.path().join("conflict.txt"), "base\n").expect("write");
+        assert!(crate::git::GitCli::stage_file(temp.path(), "conflict.txt").success);
+        assert!(crate::git::GitCli::commit(temp.path(), "base", false).success);
+        let main = head_branch(temp.path());
+        assert!(crate::git::GitCli::checkout(temp.path(), "feature", true).success);
+        std::fs::write(temp.path().join("conflict.txt"), "mine\n").expect("write");
+        assert!(crate::git::GitCli::stage_file(temp.path(), "conflict.txt").success);
+        assert!(crate::git::GitCli::commit(temp.path(), "mine", false).success);
+        assert!(crate::git::GitCli::checkout(temp.path(), &main, false).success);
+        std::fs::write(temp.path().join("conflict.txt"), "upstream\n").expect("write");
+        assert!(crate::git::GitCli::stage_file(temp.path(), "conflict.txt").success);
+        assert!(crate::git::GitCli::commit(temp.path(), "upstream", false).success);
+        assert!(crate::git::GitCli::checkout(temp.path(), "feature", false).success);
+        let rebase = crate::git::GitCli::run_git(
+            temp.path(),
+            &["rebase", &main],
+            std::time::Duration::from_secs(10),
+        );
+        assert!(!rebase.success);
+        let conflict = GitReader::get_conflict_file(temp.path(), "conflict.txt").expect("conflict");
+        assert!(conflict.is_replay);
+        assert!(!conflict.current_on_top);
+        assert_eq!(conflict.conflict_kind, "content");
+    }
+
+    #[test]
+    fn test_delete_conflict_keep_restores_the_surviving_side() {
+        let temp = tempdir().expect("tempdir");
+        let repo = Repository::init(temp.path()).expect("init");
+        init_identity(&repo);
+        std::fs::write(temp.path().join("keep.txt"), "base\n").expect("write");
+        assert!(crate::git::GitCli::stage_file(temp.path(), "keep.txt").success);
+        assert!(crate::git::GitCli::commit(temp.path(), "base", false).success);
+        let main = head_branch(temp.path());
+        assert!(crate::git::GitCli::checkout(temp.path(), "feature", true).success);
+        std::fs::remove_file(temp.path().join("keep.txt")).expect("remove");
+        assert!(crate::git::GitCli::stage_file(temp.path(), "keep.txt").success);
+        assert!(crate::git::GitCli::commit(temp.path(), "delete", false).success);
+        assert!(crate::git::GitCli::checkout(temp.path(), &main, false).success);
+        std::fs::write(temp.path().join("keep.txt"), "main edit\n").expect("write");
+        assert!(crate::git::GitCli::stage_file(temp.path(), "keep.txt").success);
+        assert!(crate::git::GitCli::commit(temp.path(), "edit", false).success);
+        let merged = crate::git::GitCli::merge_branch(temp.path(), "feature", false);
+        assert!(!merged.success);
+        let conflict = GitReader::get_conflict_file(temp.path(), "keep.txt").expect("conflict");
+        assert_eq!(conflict.conflict_kind, "deleted_by_them");
+        crate::commands::resolve_delete_conflict_sync(temp.path(), "keep.txt", true).expect("keep");
+        assert_eq!(
+            std::fs::read_to_string(temp.path().join("keep.txt")).expect("read"),
+            "main edit\n"
+        );
     }
 }

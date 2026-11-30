@@ -176,6 +176,39 @@
       "refreshStatus": "Refresh Status"
     }
   },
+  "conflictEditor": {
+    "loading": "Loading conflict...",
+    "remaining": "{{count}} conflicts left",
+    "resolved": "All conflicts handled",
+    "keepCurrent": "Keep current",
+    "takeIncoming": "Take incoming",
+    "useForAllCurrent": "Current for all",
+    "useForAllIncoming": "Incoming for all",
+    "prev": "Previous conflict",
+    "next": "Next conflict",
+    "markResolved": "Mark as resolved",
+    "diff3": "Show common ancestor",
+    "diff3ConfirmTitle": "Regenerate conflict markers",
+    "diff3Confirm": "This replaces the file with conflict markers that include the common ancestor. Manual edits in this file will be lost.",
+    "current": "Current",
+    "incoming": "Incoming",
+    "base": "Common ancestor",
+    "emptySide": "(empty)",
+    "parseFailed": "These conflict markers could not be parsed. Choose one side for the whole file.",
+    "keepFile": "Keep file",
+    "deleteFile": "Delete file",
+    "deletedByUs": "You deleted this file. The other side changed it.",
+    "deletedByThem": "The other side deleted this file. You changed it.",
+    "binary": "This conflict is in a binary file. Choose one side for the whole file.",
+    "replayHint": "During rebase, cherry-pick, or revert, current means the changes being replayed.",
+    "choice": {
+      "current": "Keep current",
+      "incoming": "Take incoming",
+      "both-current": "Both, current first",
+      "both-incoming": "Both, incoming first",
+      "manual": "Edit"
+    }
+  },
   "diff": {
     "computing": "Computing diff...",
     "emptyPrompt": "Select a file to preview diff",

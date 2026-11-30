@@ -176,6 +176,39 @@
       "refreshStatus": "刷新状态"
     }
   },
+  "conflictEditor": {
+    "loading": "正在加载冲突...",
+    "remaining": "还剩 {{count}} 处冲突",
+    "resolved": "冲突都已处理",
+    "keepCurrent": "保留当前",
+    "takeIncoming": "采用传入",
+    "useForAllCurrent": "全部保留当前",
+    "useForAllIncoming": "全部采用传入",
+    "prev": "上一处冲突",
+    "next": "下一处冲突",
+    "markResolved": "标记为已解决",
+    "diff3": "显示共同祖先",
+    "diff3ConfirmTitle": "重新生成冲突标记",
+    "diff3Confirm": "这会用带共同祖先的冲突标记覆盖该文件。文件里已有的手动修改会丢失。",
+    "current": "当前",
+    "incoming": "传入",
+    "base": "共同祖先",
+    "emptySide": "（空）",
+    "parseFailed": "无法识别这些冲突标记。可以整文件选择一边。",
+    "keepFile": "保留文件",
+    "deleteFile": "删除文件",
+    "deletedByUs": "你删除了这个文件，另一边修改了它。",
+    "deletedByThem": "另一边删除了这个文件，你修改了它。",
+    "binary": "这是二进制文件冲突。请整文件选择一边。",
+    "replayHint": "变基、拣选或还原时，「当前」指正在重放的改动。",
+    "choice": {
+      "current": "保留当前",
+      "incoming": "采用传入",
+      "both-current": "两者都要，当前在前",
+      "both-incoming": "两者都要，传入在前",
+      "manual": "手动编辑"
+    }
+  },
   "diff": {
     "computing": "正在计算差异...",
     "emptyPrompt": "从左侧选择文件以预览变更对比",

@@ -5,6 +5,7 @@ import { useRepoStore } from '../../stores/useRepoStore';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { confirmDialog } from '../../stores/useConfirmStore';
 import { FileBlameModal } from './dialogs/FileBlameModal';
+import { ConflictEditor } from './ConflictEditor';
 import type { DiffFile, DiffHunk, DiffLine } from '../../types';
 import {
   FileDiff,
@@ -182,6 +183,15 @@ export function DiffViewer({
         <span className="text-xs">{t('diff.computing')}</span>
       </div>
     );
+  }
+
+  if (
+    activeFileStatus === 'conflicted' &&
+    diffOverride === undefined &&
+    currentRepoPath &&
+    effectivePath
+  ) {
+    return <ConflictEditor repoPath={currentRepoPath} filePath={effectivePath} />;
   }
 
   if (!effectivePath || !effectiveDiff) {

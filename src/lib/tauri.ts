@@ -11,6 +11,7 @@ import type {
   FileChange,
   DiffFile,
   DiffHunk,
+  ConflictFile,
   GitExecResult,
   GlobalGitIdentity,
   DiagnosticsInfo,
@@ -196,6 +197,14 @@ export const tauriApi = {
     invoke<GitExecResult>('git_stop_tracking', { repoPath, filePath }),
   gitResolveConflict: (repoPath: string, filePath: string, strategy: 'ours' | 'theirs') =>
     invoke<GitExecResult>('git_resolve_conflict', { repoPath, filePath, strategy }),
+  getConflictFile: (repoPath: string, filePath: string) =>
+    invoke<ConflictFile>('get_conflict_file', { repoPath, filePath }),
+  saveConflictResolution: (repoPath: string, filePath: string, content: string, stage: boolean) =>
+    invoke<void>('save_conflict_resolution', { repoPath, filePath, content, stage }),
+  checkoutConflictStyle: (repoPath: string, filePath: string, style: 'diff3') =>
+    invoke<void>('checkout_conflict_style', { repoPath, filePath, style }),
+  resolveDeleteConflict: (repoPath: string, filePath: string, keep: boolean) =>
+    invoke<void>('resolve_delete_conflict', { repoPath, filePath, keep }),
   getFileHistory: (repoPath: string, filePath: string, limit?: number) =>
     invoke<CommitInfo[]>('get_file_history', { repoPath, filePath, limit: limit ?? 100 }),
   getFileBlame: (repoPath: string, filePath: string, revision?: string) =>
