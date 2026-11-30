@@ -23,7 +23,9 @@ import {
 } from 'lucide-react';
 import type { BranchInfo } from '../../types';
 import { useRepoStore } from '../../stores/useRepoStore';
+import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { confirmDialog } from '../../stores/useConfirmStore';
+import { isProtectedBranch } from '../../lib/protectedBranch';
 
 export interface BranchContextTarget {
   branch: BranchInfo;
@@ -151,13 +153,20 @@ export function BranchContextMenu({ target, onClose }: BranchContextMenuProps) {
 
     const res = await deleteBranch(branchName, false);
     if (!res.ok && res.unmerged) {
+      const protectedName = isProtectedBranch(
+        branchName,
+        useWorkspaceStore.getState().settings.protectedBranches
+      )
+        ? branchName
+        : undefined;
       const forceOk = await confirmDialog({
         title: t('repo:dialogs.branch.deleteTooltip'),
         message: t('repo:dialogs.branch.confirmForceDelete', { name: branchName }),
         danger: true,
+        requireText: protectedName,
       });
       if (forceOk) {
-        await deleteBranch(branchName, true);
+        await deleteBranch(branchName, true, protectedName);
       }
     }
   };
@@ -430,8 +439,24 @@ export function BranchContextMenu({ target, onClose }: BranchContextMenuProps) {
                     current: currentBranchName,
                     target: branch.name,
                   }),
+                  requireText: isProtectedBranch(
+                    currentBranchName,
+                    useWorkspaceStore.getState().settings.protectedBranches
+                  )
+                    ? currentBranchName
+                    : undefined,
                 }).then((ok) => {
-                  if (ok) void rebaseOnto(branch.name);
+                  if (ok) {
+                    void rebaseOnto(
+                      branch.name,
+                      isProtectedBranch(
+                        currentBranchName,
+                        useWorkspaceStore.getState().settings.protectedBranches
+                      )
+                        ? currentBranchName
+                        : undefined
+                    );
+                  }
                 });
               }}
             />

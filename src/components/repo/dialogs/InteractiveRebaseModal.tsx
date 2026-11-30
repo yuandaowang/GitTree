@@ -15,6 +15,9 @@ import {
   Layers,
 } from 'lucide-react';
 import { useRepoStore } from '../../../stores/useRepoStore';
+import { useWorkspaceStore } from '../../../stores/useWorkspaceStore';
+import { confirmDialog } from '../../../stores/useConfirmStore';
+import { isProtectedBranch } from '../../../lib/protectedBranch';
 import { useEscapeKey } from '../../../hooks/useEscapeKey';
 import { tauriApi } from '../../../lib/tauri';
 import type { CommitInfo, RebaseStateInfo, RebaseTodoAction } from '../../../types';
@@ -160,6 +163,24 @@ export function InteractiveRebaseModal() {
     if (!currentRepoPath || rows.length === 0 || previewStats.firstKeptInvalid || running) return;
     setRunning(true);
     try {
+      const currentBranch = useRepoStore.getState().branches.find((branch) => branch.isCurrent && !branch.isRemote)?.name;
+      const confirmBranch =
+        currentBranch &&
+        isProtectedBranch(currentBranch, useWorkspaceStore.getState().settings.protectedBranches)
+          ? currentBranch
+          : undefined;
+      if (confirmBranch) {
+        const ok = await confirmDialog({
+          title: t('dialogs.interactiveRebase.title'),
+          message: confirmBranch,
+          danger: true,
+          requireText: confirmBranch,
+        });
+        if (!ok) {
+          setRunning(false);
+          return;
+        }
+      }
       const res = await tauriApi.gitInteractiveRebase(
         currentRepoPath,
         loadedBase,
@@ -167,7 +188,8 @@ export function InteractiveRebaseModal() {
           commitId: r.commit.id,
           action: r.action,
           newMessage: r.action === 'reword' ? r.newMessage : null,
-        }))
+        })),
+        confirmBranch
       );
       await loadRepoData({ silent: true });
 

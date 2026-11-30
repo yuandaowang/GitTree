@@ -140,13 +140,21 @@ interface RepoState {
     checkout?: boolean,
     startPoint?: string
   ) => Promise<boolean>;
-  deleteBranch: (branchName: string, force?: boolean) => Promise<{ ok: boolean; unmerged?: boolean }>;
+  deleteBranch: (
+    branchName: string,
+    force?: boolean,
+    confirmBranch?: string
+  ) => Promise<{ ok: boolean; unmerged?: boolean }>;
   deleteRemoteBranch: (remote: string, branchName: string) => Promise<boolean>;
   mergeBranch: (branchName: string, noFf?: boolean) => Promise<boolean>;
   cherryPickCommit: (commitId: string) => Promise<boolean>;
   revertCommit: (commitId: string, mainline?: number) => Promise<boolean>;
-  resetToCommit: (commitId: string, mode: 'soft' | 'mixed' | 'hard') => Promise<boolean>;
-  rebaseOnto: (upstream: string) => Promise<boolean>;
+  resetToCommit: (
+    commitId: string,
+    mode: 'soft' | 'mixed' | 'hard',
+    confirmBranch?: string
+  ) => Promise<boolean>;
+  rebaseOnto: (upstream: string, confirmBranch?: string) => Promise<boolean>;
   renameBranch: (oldName: string, newName: string) => Promise<boolean>;
   setBranchUpstream: (branchName: string, upstream?: string) => Promise<boolean>;
   createTag: (
@@ -662,11 +670,11 @@ export const useRepoStore = create<RepoState>((set, get) => ({
     }
   },
 
-  deleteBranch: async (branchName: string, force = false) => {
+  deleteBranch: async (branchName: string, force = false, confirmBranch?: string) => {
     const { currentRepoPath } = get();
     if (!currentRepoPath) return { ok: false };
     try {
-      const res = await tauriApi.gitDeleteBranch(currentRepoPath, branchName, force);
+      const res = await tauriApi.gitDeleteBranch(currentRepoPath, branchName, force, confirmBranch);
       set({
         lastCmdResult: {
           ...res,
@@ -798,12 +806,16 @@ export const useRepoStore = create<RepoState>((set, get) => ({
     }
   },
 
-  resetToCommit: async (commitId: string, mode: 'soft' | 'mixed' | 'hard') => {
+  resetToCommit: async (
+    commitId: string,
+    mode: 'soft' | 'mixed' | 'hard',
+    confirmBranch?: string
+  ) => {
     const { currentRepoPath } = get();
     if (!currentRepoPath) return false;
     const sha = commitId.slice(0, 7);
     try {
-      const res = await tauriApi.gitResetToCommit(currentRepoPath, commitId, mode);
+      const res = await tauriApi.gitResetToCommit(currentRepoPath, commitId, mode, confirmBranch);
       set({
         lastCmdResult: {
           ...res,
@@ -825,12 +837,12 @@ export const useRepoStore = create<RepoState>((set, get) => ({
     }
   },
 
-  rebaseOnto: async (upstream: string) => {
+  rebaseOnto: async (upstream: string, confirmBranch?: string) => {
     const { currentRepoPath } = get();
     if (!currentRepoPath) return false;
     const sha = upstream.slice(0, 7);
     try {
-      const res = await tauriApi.gitRebase(currentRepoPath, upstream);
+      const res = await tauriApi.gitRebase(currentRepoPath, upstream, confirmBranch);
       set({
         lastCmdResult: {
           ...res,

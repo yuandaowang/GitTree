@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useRepoStore } from '../../../stores/useRepoStore';
+import { useWorkspaceStore } from '../../../stores/useWorkspaceStore';
 import { confirmDialog } from '../../../stores/useConfirmStore';
+import { isProtectedBranch } from '../../../lib/protectedBranch';
 import { useEscapeKey } from '../../../hooks/useEscapeKey';
 import { GitBranch, X, Plus, Trash2, GitMerge, Edit2, Check } from 'lucide-react';
 
@@ -71,13 +73,20 @@ export function BranchModal() {
 
     const res = await deleteBranch(name, false);
     if (!res.ok && res.unmerged) {
+      const protectedName = isProtectedBranch(
+        name,
+        useWorkspaceStore.getState().settings.protectedBranches
+      )
+        ? name
+        : undefined;
       const forceConfirmed = await confirmDialog({
         title: t('dialogs.branch.deleteTooltip'),
         message: t('dialogs.branch.confirmForceDelete', { name }),
         danger: true,
+        requireText: protectedName,
       });
       if (forceConfirmed) {
-        await deleteBranch(name, true);
+        await deleteBranch(name, true, protectedName);
       }
     }
   };

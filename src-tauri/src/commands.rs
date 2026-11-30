@@ -75,6 +75,34 @@ fn ensure_registered_repo(state: &AppState, repo_path: &str) -> Result<(), Strin
     }
 }
 
+fn current_branch_name(repo_path: &Path) -> Option<String> {
+    let repo = git2::Repository::open(repo_path).ok()?;
+    let head = repo.head().ok()?;
+    if !head.is_branch() {
+        return None;
+    }
+    head.shorthand().map(str::to_string)
+}
+
+fn confirm_protected_branch(
+    state: &AppState,
+    repo_path: &str,
+    confirm_branch: Option<&str>,
+) -> Result<(), String> {
+    let Some(branch) = current_branch_name(Path::new(repo_path)) else {
+        return Ok(());
+    };
+    let settings = state.store.load_settings();
+    if crate::models::is_protected_branch(&branch, &settings.protected_branches)
+        && confirm_branch != Some(branch.as_str())
+    {
+        return Err(format!(
+            "Type the branch name to confirm this change to {branch}"
+        ));
+    }
+    Ok(())
+}
+
 fn ensure_trusted(state: &AppState, repo_path: &str) -> Result<(), String> {
     let trusted_paths = state
         .store
@@ -1148,7 +1176,11 @@ pub async fn git_reset_to_commit(
     repo_path: String,
     commit_id: String,
     mode: String,
+    confirm_branch: Option<String>,
 ) -> Result<GitExecResult, String> {
+    if mode == "hard" {
+        confirm_protected_branch(&state, &repo_path, confirm_branch.as_deref())?;
+    }
     let path = PathBuf::from(&repo_path);
     run_trusted_git(&state, &repo_path, move || {
         GitCli::reset_to_commit(&path, &commit_id, &mode)
@@ -1161,7 +1193,9 @@ pub async fn git_rebase(
     state: State<'_, AppState>,
     repo_path: String,
     upstream: String,
+    confirm_branch: Option<String>,
 ) -> Result<GitExecResult, String> {
+    confirm_protected_branch(&state, &repo_path, confirm_branch.as_deref())?;
     let path = PathBuf::from(&repo_path);
     run_trusted_git(&state, &repo_path, move || GitCli::rebase(&path, &upstream)).await
 }
@@ -1191,7 +1225,9 @@ pub async fn git_interactive_rebase(
     repo_path: String,
     base_commit_id: String,
     items: Vec<RebaseTodoItem>,
+    confirm_branch: Option<String>,
 ) -> Result<GitExecResult, String> {
+    confirm_protected_branch(&state, &repo_path, confirm_branch.as_deref())?;
     let path = PathBuf::from(&repo_path);
     run_trusted_git(&state, &repo_path, move || {
         GitCli::run_interactive_rebase(&path, &base_commit_id, &items)
@@ -1428,10 +1464,23 @@ pub async fn git_create_branch(
 
 #[tauri::command]
 pub async fn git_delete_branch(
+    state: State<'_, AppState>,
     repo_path: String,
     branch_name: String,
     force: bool,
+    confirm_branch: Option<String>,
 ) -> Result<GitExecResult, String> {
+    ensure_registered_repo(&state, &repo_path)?;
+    if force {
+        let settings = state.store.load_settings();
+        if crate::models::is_protected_branch(&branch_name, &settings.protected_branches)
+            && confirm_branch.as_deref() != Some(branch_name.as_str())
+        {
+            return Err(format!(
+                "Type the branch name to confirm deleting {branch_name}"
+            ));
+        }
+    }
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || GitCli::delete_branch(&path, &branch_name, force))
         .await

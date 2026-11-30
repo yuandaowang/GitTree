@@ -7,9 +7,11 @@ export function ConfirmDialog() {
   const { t } = useTranslation('common');
   const { pending, closeConfirm } = useConfirmStore();
   const [checked, setChecked] = useState(false);
+  const [typed, setTyped] = useState('');
 
   useEffect(() => {
     setChecked(false);
+    setTyped('');
   }, [pending]);
 
   useEffect(() => {
@@ -68,6 +70,19 @@ export function ConfirmDialog() {
 
         <div className="px-5 py-4 text-xs text-gray-700 dark:text-gray-300 leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] select-text">
           {pending.message}
+          {pending.requireText && (
+            <label className="mt-3 block">
+              <span className="mb-1 block font-medium text-gray-900 dark:text-gray-100">
+                {pending.requireText}
+              </span>
+              <input
+                value={typed}
+                onChange={(e) => setTyped(e.target.value)}
+                className="w-full rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-gray-900 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100"
+                autoFocus
+              />
+            </label>
+          )}
           {pending.checkboxLabel && (
             <label className="mt-3 flex items-start gap-2 cursor-pointer select-none">
               <input
@@ -101,7 +116,8 @@ export function ConfirmDialog() {
           <button
             type="button"
             onClick={() => closeConfirm(true, checked)}
-            className={`px-4 py-1.5 rounded-lg text-white font-semibold transition-colors ${
+            disabled={Boolean(pending.requireText) && typed !== pending.requireText}
+            className={`px-4 py-1.5 rounded-lg text-white font-semibold transition-colors disabled:opacity-40 ${
               isDanger
                 ? 'bg-rose-600 hover:bg-rose-700'
                 : 'bg-teal-600 hover:bg-teal-700'

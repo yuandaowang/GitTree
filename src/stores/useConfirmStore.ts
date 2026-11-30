@@ -6,6 +6,8 @@ export interface ConfirmOptions {
   confirmText?: string;
   cancelText?: string;
   danger?: boolean;
+  /** When set, confirm stays disabled until the user types this exact text. */
+  requireText?: string;
   checkboxLabel?: string;
   checkboxHint?: string;
 }

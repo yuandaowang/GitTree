@@ -27,6 +27,8 @@ import type { BranchInfo, CommitInfo } from '../../types';
 import { isUncommittedNodeId } from '../../lib/commitGraph';
 import { useRepoStore } from '../../stores/useRepoStore';
 import { confirmDialog } from '../../stores/useConfirmStore';
+import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
+import { isProtectedBranch } from '../../lib/protectedBranch';
 
 export interface CommitContextTarget {
   commit: CommitInfo;
@@ -399,8 +401,24 @@ export function CommitContextMenu({ target, onClose }: CommitContextMenuProps) {
                 sha: commit.shortId,
                 branch: currentBranchName,
               }),
+              requireText: isProtectedBranch(
+                currentBranchName,
+                useWorkspaceStore.getState().settings.protectedBranches
+              )
+                ? currentBranchName
+                : undefined,
             }).then((ok) => {
-              if (ok) void rebaseOnto(commit.id);
+              if (ok) {
+                void rebaseOnto(
+                  commit.id,
+                  isProtectedBranch(
+                    currentBranchName,
+                    useWorkspaceStore.getState().settings.protectedBranches
+                  )
+                    ? currentBranchName
+                    : undefined
+                );
+              }
             });
           }}
         />
@@ -496,6 +514,12 @@ export function CommitContextMenu({ target, onClose }: CommitContextMenuProps) {
                 danger
                 onClick={() => {
                   onClose();
+                  const protectedBranch = isProtectedBranch(
+                    currentBranchName,
+                    useWorkspaceStore.getState().settings.protectedBranches
+                  )
+                    ? currentBranchName
+                    : undefined;
                   void confirmDialog({
                     title: t('repo:graph.contextMenu.resetSubmenu'),
                     message: t('repo:graph.contextMenu.confirmResetHard', {
@@ -503,8 +527,9 @@ export function CommitContextMenu({ target, onClose }: CommitContextMenuProps) {
                       sha: commit.shortId,
                     }),
                     danger: true,
+                    requireText: protectedBranch,
                   }).then((ok) => {
-                    if (ok) void resetToCommit(commit.id, 'hard');
+                    if (ok) void resetToCommit(commit.id, 'hard', protectedBranch);
                   });
                 }}
               />

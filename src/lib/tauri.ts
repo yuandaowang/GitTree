@@ -261,11 +261,17 @@ export const tauriApi = {
       checkout: checkout ?? true,
       startPoint,
     }),
-  gitDeleteBranch: (repoPath: string, branchName: string, force?: boolean) =>
+  gitDeleteBranch: (
+    repoPath: string,
+    branchName: string,
+    force?: boolean,
+    confirmBranch?: string
+  ) =>
     invoke<GitExecResult>('git_delete_branch', {
       repoPath,
       branchName,
       force: force ?? false,
+      confirmBranch,
     }),
   gitDeleteRemoteBranch: (repoPath: string, remote: string, branchName: string) =>
     invoke<GitExecResult>('git_delete_remote_branch', {
@@ -285,16 +291,30 @@ export const tauriApi = {
     invoke<GitExecResult>('git_cherry_pick', { repoPath, commitId }),
   gitRevertCommit: (repoPath: string, commitId: string, mainline?: number) =>
     invoke<GitExecResult>('git_revert_commit', { repoPath, commitId, mainline }),
-  gitResetToCommit: (repoPath: string, commitId: string, mode: 'soft' | 'mixed' | 'hard') =>
-    invoke<GitExecResult>('git_reset_to_commit', { repoPath, commitId, mode }),
-  gitRebase: (repoPath: string, upstream: string) =>
-    invoke<GitExecResult>('git_rebase', { repoPath, upstream }),
+  gitResetToCommit: (
+    repoPath: string,
+    commitId: string,
+    mode: 'soft' | 'mixed' | 'hard',
+    confirmBranch?: string
+  ) => invoke<GitExecResult>('git_reset_to_commit', { repoPath, commitId, mode, confirmBranch }),
+  gitRebase: (repoPath: string, upstream: string, confirmBranch?: string) =>
+    invoke<GitExecResult>('git_rebase', { repoPath, upstream, confirmBranch }),
   getRebaseState: (repoPath: string) =>
     invoke<RebaseStateInfo>('get_rebase_state', { repoPath }),
   getRebaseCommits: (repoPath: string, baseCommitId: string) =>
     invoke<CommitInfo[]>('get_rebase_commits', { repoPath, baseCommitId }),
-  gitInteractiveRebase: (repoPath: string, baseCommitId: string, items: RebaseTodoItem[]) =>
-    invoke<GitExecResult>('git_interactive_rebase', { repoPath, baseCommitId, items }),
+  gitInteractiveRebase: (
+    repoPath: string,
+    baseCommitId: string,
+    items: RebaseTodoItem[],
+    confirmBranch?: string
+  ) =>
+    invoke<GitExecResult>('git_interactive_rebase', {
+      repoPath,
+      baseCommitId,
+      items,
+      confirmBranch,
+    }),
   gitRebaseAction: (repoPath: string, action: 'continue' | 'skip' | 'abort') =>
     invoke<GitExecResult>('git_rebase_action', { repoPath, action }),
   getBisectState: (repoPath: string) =>
