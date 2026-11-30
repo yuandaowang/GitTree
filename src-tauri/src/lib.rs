@@ -40,6 +40,7 @@ pub fn run() {
             commands::list_projects,
             commands::upsert_project,
             commands::delete_project,
+            commands::reorder_projects,
             commands::set_project_labels,
             commands::toggle_favorite,
             commands::toggle_archive,

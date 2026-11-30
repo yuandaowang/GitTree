@@ -22,6 +22,7 @@ import {
   Archive,
   Copy,
   Clock,
+  GripVertical,
 } from 'lucide-react';
 
 interface ProjectCardProps {
@@ -49,6 +50,10 @@ export function ProjectCard({ project }: ProjectCardProps) {
     deleteProject,
     refreshSingleProject,
     setProjectLabels,
+    draggingProjectId,
+    dragOverProjectId,
+    setDragState,
+    reorderProjectCards,
   } = useWorkspaceStore();
 
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -159,7 +164,71 @@ export function ProjectCard({ project }: ProjectCardProps) {
     commitNewLabel(newLabelInput);
   };
 
-  const borderHighlight = isError
+  const handleDragPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    let currentOverId: string | null = null;
+    const scrollEl = document.querySelector<HTMLElement>('[data-dashboard-scroll="true"]');
+
+    setDragState(project.id, null, { x: e.clientX, y: e.clientY, title: project.name });
+
+    const findCardUnderPoint = (x: number, y: number): string | null => {
+      const elements = document.elementsFromPoint(x, y);
+      for (const el of elements) {
+        const card = (el as HTMLElement).closest?.('[data-project-id]') as HTMLElement | null;
+        if (card) {
+          const id = card.getAttribute('data-project-id');
+          if (id) return id;
+        }
+      }
+      return null;
+    };
+
+    const handleMove = (ev: PointerEvent) => {
+      // Auto-scroll near edges
+      if (scrollEl) {
+        const rect = scrollEl.getBoundingClientRect();
+        if (ev.clientY < rect.top + 64) {
+          scrollEl.scrollTop -= 12;
+        } else if (ev.clientY > rect.bottom - 64) {
+          scrollEl.scrollTop += 12;
+        }
+      }
+      const overId = findCardUnderPoint(ev.clientX, ev.clientY);
+      currentOverId = overId && overId !== project.id ? overId : null;
+      setDragState(project.id, currentOverId, {
+        x: ev.clientX,
+        y: ev.clientY,
+        title: project.name,
+      });
+    };
+
+    const handleUp = () => {
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('pointerup', handleUp);
+      window.removeEventListener('pointercancel', handleUp);
+      const dropTarget = currentOverId;
+      setDragState(null, null, null);
+      if (dropTarget && dropTarget !== project.id) {
+        void reorderProjectCards(project.id, dropTarget);
+      }
+    };
+
+    window.addEventListener('pointermove', handleMove);
+    window.addEventListener('pointerup', handleUp);
+    window.addEventListener('pointercancel', handleUp);
+  };
+
+  const isDragging = draggingProjectId === project.id;
+  const isDropTarget = dragOverProjectId === project.id && draggingProjectId !== project.id;
+
+  const borderHighlight = isDropTarget
+    ? 'border-teal-500 ring-2 ring-teal-500 ring-offset-2 dark:ring-offset-gray-950 bg-teal-50/40 dark:bg-teal-950/30'
+    : isDragging
+    ? 'opacity-45 scale-[0.98] border-dashed border-teal-500'
+    : isError
     ? 'border-l-4 border-l-rose-500 border-gray-200 dark:border-gray-800'
     : isSelected
     ? 'border-l-4 border-l-teal-600 border-teal-300 dark:border-teal-700'
@@ -167,6 +236,7 @@ export function ProjectCard({ project }: ProjectCardProps) {
 
   return (
     <div
+      data-project-id={project.id}
       onDoubleClick={() => openRepoTab(project)}
       className={`bg-white dark:bg-gray-900 rounded-xl border p-3.5 shadow-2xs hover:shadow-sm transition-all select-none cursor-pointer flex flex-col justify-between gap-2.5 ${borderHighlight} ${
         project.archived ? 'opacity-65' : ''
@@ -174,13 +244,24 @@ export function ProjectCard({ project }: ProjectCardProps) {
     >
       {/* Top Header Row */}
       <div className="flex items-start justify-between gap-2">
-        <div className="flex items-start gap-2 min-w-0">
+        <div className="flex items-start gap-1.5 min-w-0">
+          <button
+            type="button"
+            onPointerDown={handleDragPointerDown}
+            onClick={(e) => e.stopPropagation()}
+            onDoubleClick={(e) => e.stopPropagation()}
+            className="mt-0.5 p-0.5 -ml-1 rounded text-gray-300 hover:text-gray-600 dark:text-gray-600 dark:hover:text-gray-300 cursor-grab active:cursor-grabbing shrink-0 touch-none"
+            title="Drag to reorder cards"
+          >
+            <GripVertical className="w-3.5 h-3.5" />
+          </button>
+
           <input
             type="checkbox"
             checked={isSelected}
             onChange={() => toggleSelectProject(project.id)}
             onClick={(e) => e.stopPropagation()}
-            className="mt-1 w-3.5 h-3.5 rounded border-gray-300 text-teal-600 focus:ring-teal-500 cursor-pointer"
+            className="mt-1 w-3.5 h-3.5 rounded border-gray-300 text-teal-600 focus:ring-teal-500 cursor-pointer shrink-0"
           />
 
           {isError && (

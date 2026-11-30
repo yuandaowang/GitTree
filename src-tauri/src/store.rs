@@ -141,6 +141,28 @@ impl ProjectStore {
         Ok(projects)
     }
 
+    pub fn reorder_projects(&self, ordered_ids: &[String]) -> Result<Vec<Project>> {
+        let mut projects = self.load_projects();
+        let mut by_id: std::collections::HashMap<String, Project> = projects
+            .drain(..)
+            .map(|p| (p.id.clone(), p))
+            .collect();
+
+        let mut reordered = Vec::with_capacity(by_id.len());
+        for id in ordered_ids {
+            if let Some(p) = by_id.remove(id) {
+                reordered.push(p);
+            }
+        }
+        // Preserve any remaining projects (if any) without dropping them
+        let mut remaining: Vec<Project> = by_id.into_values().collect();
+        remaining.sort_by(|a, b| a.name.cmp(&b.name));
+        reordered.extend(remaining);
+
+        self.save_projects(&reordered)?;
+        Ok(reordered)
+    }
+
     pub fn delete_project(&self, project_id: &str) -> Result<()> {
         let mut projects = self.load_projects();
         projects.retain(|p| p.id != project_id);
@@ -240,5 +262,38 @@ mod tests {
         let recovered = store.load_projects();
         assert_eq!(recovered.len(), 1);
         assert_eq!(recovered[0].name, "Repo 1");
+    }
+
+    #[test]
+    fn test_reorder_projects_updates_order_without_dropping() {
+        let dir = tempdir().expect("tempdir");
+        let store = ProjectStore::new(dir.path().to_path_buf());
+
+        let mk = |id: &str| Project {
+            id: id.to_string(),
+            name: id.to_string(),
+            local_path: format!("/tmp/{id}"),
+            remote_url: None,
+            remote_host: RemoteHost::Local,
+            project_status: ProjectStatus::Ready,
+            git_status: None,
+            created_at: "2026-01-01T00:00:00Z".to_string(),
+            last_synced: None,
+            last_activity: None,
+            favorite: false,
+            archived: false,
+            labels: Vec::new(),
+            description: None,
+        };
+
+        store
+            .save_projects(&[mk("a"), mk("b"), mk("c")])
+            .expect("save");
+        let res = store
+            .reorder_projects(&["c".to_string(), "a".to_string()])
+            .expect("reorder");
+
+        let ids: Vec<&str> = res.iter().map(|p| p.id.as_str()).collect();
+        assert_eq!(ids, vec!["c", "a", "b"]);
     }
 }

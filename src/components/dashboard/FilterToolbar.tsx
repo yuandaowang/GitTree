@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { labelCatalog, labelColorClass } from '../../lib/labels';
-import type { BoardGroupBy } from '../../lib/dashboardView';
+import type { BoardGroupBy, BoardSortBy } from '../../lib/dashboardView';
 import type { ProjectStatus } from '../../types';
 import {
   Search,
@@ -284,9 +284,10 @@ export function FilterToolbar({ filteredCount, totalCount }: FilterToolbarProps)
           <ArrowUpDown className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
           <select
             value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as 'favorite' | 'activity' | 'name' | 'dirty')}
+            onChange={(e) => setSortBy(e.target.value as BoardSortBy)}
             className="h-8 pl-8 pr-7 text-xs bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md text-gray-800 dark:text-gray-200 appearance-none cursor-pointer focus:outline-none focus:ring-1 focus:ring-teal-500"
           >
+            <option value="custom">Sort: Custom Order (Drag)</option>
             <option value="favorite">Sort: Favorites First</option>
             <option value="activity">Sort: Recent Activity</option>
             <option value="name">Sort: Name (A-Z)</option>

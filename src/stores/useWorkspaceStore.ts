@@ -4,9 +4,11 @@ import { tauriApi } from '../lib/tauri';
 import {
   readDashboardView,
   writeDashboardView,
+  sortProjects,
   type BoardDensity,
   type BoardGroupBy,
   type BoardLayout,
+  type BoardSortBy,
 } from '../lib/dashboardView';
 import toast from 'react-hot-toast';
 
@@ -65,14 +67,25 @@ interface WorkspaceState {
   setFavoritesOnly: (fav: boolean) => void;
   showArchived: boolean;
   setShowArchived: (archived: boolean) => void;
-  sortBy: 'favorite' | 'activity' | 'name' | 'dirty';
-  setSortBy: (sort: 'favorite' | 'activity' | 'name' | 'dirty') => void;
+  sortBy: BoardSortBy;
+  setSortBy: (sort: BoardSortBy) => void;
   density: BoardDensity;
   setDensity: (density: BoardDensity) => void;
   layout: BoardLayout;
   setLayout: (layout: BoardLayout) => void;
   groupBy: BoardGroupBy;
   setGroupBy: (groupBy: BoardGroupBy) => void;
+
+  // Drag-and-drop card reordering
+  draggingProjectId: string | null;
+  dragOverProjectId: string | null;
+  dragCursor: { x: number; y: number; title: string } | null;
+  setDragState: (
+    draggingId: string | null,
+    overId: string | null,
+    cursor: { x: number; y: number; title: string } | null
+  ) => void;
+  reorderProjectCards: (sourceId: string, targetId: string) => Promise<void>;
 
   // Operations
   setProjectLabels: (projectId: string, labels: string[]) => Promise<void>;
@@ -229,9 +242,11 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   setFavoritesOnly: (favoritesOnly) => set({ favoritesOnly }),
   showArchived: false,
   setShowArchived: (showArchived) => set({ showArchived }),
-  sortBy: 'favorite',
-  setSortBy: (sortBy) => set({ sortBy }),
-
+  sortBy: initialView.sortBy,
+  setSortBy: (sortBy) => {
+    set({ sortBy });
+    writeDashboardView({ ...get(), sortBy });
+  },
   density: initialView.density,
   setDensity: (density) => {
     set({ density });
@@ -246,6 +261,38 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   setGroupBy: (groupBy) => {
     set({ groupBy });
     writeDashboardView({ ...get(), groupBy });
+  },
+
+  draggingProjectId: null,
+  dragOverProjectId: null,
+  dragCursor: null,
+  setDragState: (draggingProjectId, dragOverProjectId, dragCursor) =>
+    set({ draggingProjectId, dragOverProjectId, dragCursor }),
+
+  reorderProjectCards: async (sourceId: string, targetId: string) => {
+    const { projects, sortBy } = get();
+    const baseList = sortBy === 'custom' ? [...projects] : sortProjects(projects, sortBy);
+    const fromIdx = baseList.findIndex((p) => p.id === sourceId);
+    const toIdx = baseList.findIndex((p) => p.id === targetId);
+    if (fromIdx === -1 || toIdx === -1 || fromIdx === toIdx) return;
+
+    const [moved] = baseList.splice(fromIdx, 1);
+    baseList.splice(toIdx, 0, moved);
+
+    const prevProjects = projects;
+    const prevSortBy = sortBy;
+
+    set({ projects: baseList, sortBy: 'custom' });
+    writeDashboardView({ ...get(), sortBy: 'custom' });
+
+    try {
+      const saved = await tauriApi.reorderProjects(baseList.map((p) => p.id));
+      set({ projects: saved });
+    } catch (e: unknown) {
+      set({ projects: prevProjects, sortBy: prevSortBy });
+      writeDashboardView({ ...get(), sortBy: prevSortBy });
+      toast.error(`Failed to save order: ${String(e)}`);
+    }
   },
 
   setProjectLabels: async (projectId: string, labels: string[]) => {

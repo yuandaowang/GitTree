@@ -18,6 +18,8 @@ export const tauriApi = {
   listProjects: () => invoke<Project[]>('list_projects'),
   upsertProject: (project: Project) => invoke<void>('upsert_project', { project }),
   deleteProject: (projectId: string) => invoke<void>('delete_project', { projectId }),
+  reorderProjects: (orderedIds: string[]) =>
+    invoke<Project[]>('reorder_projects', { orderedIds }),
   setProjectLabels: (projectId: string, labels: string[]) =>
     invoke<void>('set_project_labels', { projectId, labels }),
   toggleFavorite: (projectId: string) => invoke<boolean>('toggle_favorite', { projectId }),

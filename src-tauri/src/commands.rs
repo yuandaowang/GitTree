@@ -68,6 +68,17 @@ pub async fn delete_project(state: State<'_, AppState>, project_id: String) -> R
 }
 
 #[tauri::command]
+pub async fn reorder_projects(
+    state: State<'_, AppState>,
+    ordered_ids: Vec<String>,
+) -> Result<Vec<Project>, String> {
+    state
+        .store
+        .reorder_projects(&ordered_ids)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub async fn set_project_labels(
     state: State<'_, AppState>,
     project_id: String,

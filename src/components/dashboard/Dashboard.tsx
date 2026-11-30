@@ -1,12 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
+import { sortProjects } from '../../lib/dashboardView';
 import { FilterToolbar } from './FilterToolbar';
 import { ProjectCard } from './ProjectCard';
 import { ProjectGroup } from './ProjectGroup';
 import { BulkDock } from './BulkDock';
 import { AddProjectModal } from './AddProjectModal';
-import { FolderGit2, Plus, Search, RefreshCw, Clock, GitBranch, ArrowUpRight } from 'lucide-react';
+import {
+  FolderGit2,
+  Plus,
+  Search,
+  RefreshCw,
+  Clock,
+  GitBranch,
+  ArrowUpRight,
+  GripVertical,
+} from 'lucide-react';
 import type { Project } from '../../types';
 
 interface DashboardProps {
@@ -29,6 +39,7 @@ export function Dashboard({ isAddModalOpen, setIsAddModalOpen }: DashboardProps)
     layout,
     density,
     groupBy,
+    dragCursor,
   } = useWorkspaceStore();
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -91,22 +102,7 @@ export function Dashboard({ isAddModalOpen, setIsAddModalOpen }: DashboardProps)
   }, [projects, searchQuery, statusFilter, favoritesOnly, showArchived, selectedLabels]);
 
   // 2. Sort
-  const sorted = useMemo(() => {
-    return [...filtered].sort((a, b) => {
-      if (sortBy === 'favorite') {
-        if (a.favorite !== b.favorite) return a.favorite ? -1 : 1;
-      } else if (sortBy === 'activity') {
-        const aTime = a.lastActivity ? new Date(a.lastActivity).getTime() : 0;
-        const bTime = b.lastActivity ? new Date(b.lastActivity).getTime() : 0;
-        if (aTime !== bTime) return bTime - aTime;
-      } else if (sortBy === 'dirty') {
-        const aDirty = (a.gitStatus?.uncommittedFiles ?? 0) + (a.gitStatus?.unpushedCommits ?? 0);
-        const bDirty = (b.gitStatus?.uncommittedFiles ?? 0) + (b.gitStatus?.unpushedCommits ?? 0);
-        if (aDirty !== bDirty) return bDirty - aDirty;
-      }
-      return a.name.localeCompare(b.name);
-    });
-  }, [filtered, sortBy]);
+  const sorted = useMemo(() => sortProjects(filtered, sortBy), [filtered, sortBy]);
 
   // 3. Group
   const groupedSections = useMemo(() => {
@@ -191,6 +187,7 @@ export function Dashboard({ isAddModalOpen, setIsAddModalOpen }: DashboardProps)
   return (
     <div
       ref={scrollContainerRef}
+      data-dashboard-scroll="true"
       className="flex-1 flex flex-col min-h-0 bg-gray-50 dark:bg-gray-950 overflow-y-auto"
     >
       <FilterToolbar filteredCount={filtered.length} totalCount={projects.length} />
@@ -340,6 +337,20 @@ export function Dashboard({ isAddModalOpen, setIsAddModalOpen }: DashboardProps)
 
       <BulkDock />
       <AddProjectModal isOpen={isAddModalOpen} onClose={() => setIsAddModalOpen(false)} />
+
+      {/* Floating Drag Ghost Preview */}
+      {dragCursor && (
+        <div
+          style={{
+            left: dragCursor.x + 14,
+            top: dragCursor.y + 14,
+          }}
+          className="fixed pointer-events-none z-50 px-3 py-1.5 rounded-lg bg-gray-900/95 dark:bg-gray-800/95 text-white text-xs font-semibold shadow-xl border border-teal-500/60 flex items-center gap-1.5 backdrop-blur-xs"
+        >
+          <GripVertical className="w-3.5 h-3.5 text-teal-400" />
+          <span>{dragCursor.title}</span>
+        </div>
+      )}
     </div>
   );
 }
