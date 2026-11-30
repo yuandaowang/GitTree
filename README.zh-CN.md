@@ -36,7 +36,8 @@ SourceTree 擅长单仓库基础图形化操作，但在高频切换多个项目
 ## 核心功能一览
 
 ### 1. 首页多仓库聚合看板
-- **10 种状态颜色条与状态点**：直观区分 `已同步`、`有未提交改动`、`待推送`、`待拉取`、`需同步`、`已分叉`、`异常`、`已配置无上游`、`仅本地`、`未配置`。
+- **10 种状态颜色条与即时悬浮提示**：左侧颜色条与状态点直观区分 `已同步`、`有未提交改动`、`待推送`、`待拉取`、`需同步`、`已分叉`、`异常`、`已配置无上游`、`仅本地`、`未配置`，底部状态指标支持即时悬浮提示。
+- **卡片快捷直达**：点击卡片本地路径可直接打开所在文件夹，支持一键呼出配置的终端、代码编辑器或远程仓库网页。
 - **灵活筛选与分组**：支持关键词搜索、状态过滤、多选自定义标签、星标收藏与归档切换；支持按 **标签**、**父目录** 或 **托管平台**（`GitHub` / `Gitee` / `GitLab` / `Custom` / `Local`）分组展示。
 - **高效扫描与克隆**：递归目录扫描（自动剪枝 `node_modules`、`target`、`dist` 及嵌套 `.git`），支持配置启动自动扫描新增仓库，支持输入远端地址一键 `Clone`。
 - **底部批量操作坞**：选中多个项目后滑出批量工具栏，支持批量 `Fetch`、`Pull (FF-Only)` 与 `Push`（自动跳过存在未提交改动的仓库）。
@@ -49,6 +50,7 @@ SourceTree 擅长单仓库基础图形化操作，但在高频切换多个项目
   - 提交区支持 Summary + Description、`Amend` 修正提交以及 `Commit & Push`（`⌘Enter` 快捷提交）。
 - **提交历史与分支拓扑图（Commit Graph）**：
   - 基于 `@tanstack/react-virtual` 虚拟滚动 + **SVG 分支轨道拓扑连线**，支持按提交信息、SHA、作者搜索，点击提交联动查看变更文件与 Diff。
+  - **提交详情弹窗**：点击详情按钮可查看完整 40 位 SHA、可点击跳转的父级提交、作者几何头像与邮箱、含时区的完整提交日期、分支/Tag 引用及一键复制操作。
   - 完整历史操作：`Checkout`、新建分支/Tag、`Merge`（可选 `--no-ff`）、`Rebase`、`Cherry-pick`、`Revert`、`Reset`（`soft` / `mixed` / `hard`）。
 - **分支、标签与贮藏管理**：按 `/` 层级树展示本地与远程分支、设置/取消上游追踪、轻量/附注 Tag 创建与推拉删除、Stash 保存/Diff 预览/Apply/Pop/Drop。
 
@@ -73,8 +75,10 @@ SourceTree 擅长单仓库基础图形化操作，但在高频切换多个项目
 
 ```text
 GitTree/
+├── .github/workflows/          # 跨平台 CI 检查与多端安装包云构建工作流
 ├── src/                        # React + TypeScript + Tailwind CSS v4 前端
 │   ├── components/
+│   │   ├── common/             # ConfirmDialog 与高速 Portal Tooltip 组件
 │   │   ├── dashboard/          # 看板、筛选栏、项目卡片、批量坞、活跃度统计
 │   │   ├── repo/               # 单仓库工作区、文件状态、提交图谱、Diff 查看器与弹窗
 │   │   ├── settings/           # 左侧分栏设置弹窗与各设置页签
@@ -83,7 +87,7 @@ GitTree/
 │   └── i18n/                   # 强类型 zh-CN / en-US 国际化资源
 └── src-tauri/                  # Tauri v2 Rust 后端
     └── src/
-        ├── git/                # reader.rs (git2)、graph.rs (拓扑通道)、cli.rs、pool.rs
+        ├── git/                # reader.rs (内置 libgit2)、graph.rs (拓扑通道)、cli.rs、pool.rs
         ├── scanner.rs          # 自动剪枝目录扫描器
         ├── importer.rs         # SourceTree 书签与分组导入器
         ├── watcher.rs          # 防抖 FSEvents 文件监听器
@@ -141,3 +145,12 @@ npm run build
 # 打包桌面端安装包（.app / .dmg 等）
 npm run tauri build
 ```
+
+### 云端构建与自动发布（GitHub Actions）
+
+项目已在 [`.github/workflows/`](.github/workflows) 内置跨平台云构建工作流：
+
+- **自动 CI 检查（`ci.yml`）**：每次推送或 PR 至 `main` 时，自动在 `macos-latest`、`windows-latest`、`ubuntu-22.04` 上运行前端构建、`cargo clippy` 与 `cargo test`。
+- **全平台安装包构建（`release.yml`）**：支持一键打包 **macOS Apple Silicon (`.dmg`)**、**macOS Intel (`.dmg`)**、**Windows x64 (`.msi` / `-setup.exe`)** 与 **Ubuntu x64 (`.deb` / `.AppImage`)**：
+  - **手动触发**：在 GitHub 仓库 **Actions → Build & Release Installers → Run workflow** 运行后，直接从 Artifacts 下载四端安装包。
+  - **Tag 自动发版**：推送版本标签（如 `git tag v0.1.0 && git push origin v0.1.0`），构建完成后自动创建 Draft GitHub Release 并挂载全部安装包。

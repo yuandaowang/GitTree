@@ -36,7 +36,8 @@ While SourceTree pioneered visual single-repo Git workflows, managing many repos
 ## Core Features
 
 ### 1. Project Aggregation Dashboard
-- **10-State Visual Status Strip**: Instant left border & branch dot cues for `Synced`, `Dirty`, `Needs Push`, `Needs Pull`, `Needs Sync`, `Diverged`, `Error`, `Ready`, `Local Only`, and `Not Configured`.
+- **10-State Visual Status Strip**: Instant left border & branch dot cues for `Synced`, `Dirty`, `Needs Push`, `Needs Pull`, `Needs Sync`, `Diverged`, `Error`, `Ready`, `Local Only`, and `Not Configured`, with instant hover tooltips on branch and sync counters.
+- **Quick Card Actions**: Click the local path on any card to open its folder directly, launch your configured terminal or editor, or jump to the remote repository URL.
 - **Smart Filtering & Grouping**: Filter by status, multi-select custom labels, favorites, or archived state; group by **Label**, **Parent Folder**, or **Remote Host** (`GitHub`, `Gitee`, `GitLab`, `Custom`, `Local`).
 - **Workspace Auto-Discovery**: Recursive directory scanner (pruning `node_modules`, `target`, `dist`, and nested `.git`), optional startup auto-scan, and direct `git clone` support.
 - **Bulk Action Dock**: Select multiple repositories to run batch `Fetch`, `Pull (FF-only)`, or `Push` (automatically skipping dirty repos on push) with itemized success/failure feedback.
@@ -49,6 +50,7 @@ While SourceTree pioneered visual single-repo Git workflows, managing many repos
   - Commit editor with Summary + Description, `Amend latest commit`, and `Commit & Push` (`⌘Enter`).
 - **Commit Graph & History**:
   - Virtualized commit list (`@tanstack/react-virtual`) with **SVG branch topology lanes**, search by message/SHA/author, and file-level commit diff inspection.
+  - **Commit Details Modal**: Inspect full 40-char SHA, clickable parent commits (jump directly to ancestors), deterministic author identicon & email, full timezone-aware timestamp, pointing branches/tags, and one-click copy actions.
   - Context-menu operations: **Checkout**, **Create Branch/Tag**, **Merge (`--no-ff` optional)**, **Rebase**, **Cherry-pick**, **Revert**, and **Reset** (`soft` / `mixed` / `hard`).
 - **Branches, Tags & Stashes**: Hierarchical `/` branch trees (local & remote), upstream tracking management, lightweight/annotated tags (push/delete local & remote), and stash save/diff/apply/pop/drop.
 
@@ -73,8 +75,10 @@ While SourceTree pioneered visual single-repo Git workflows, managing many repos
 
 ```text
 GitTree/
+├── .github/workflows/          # Cross-platform CI checks & installer release workflows
 ├── src/                        # React + TypeScript + Tailwind CSS v4 frontend
 │   ├── components/
+│   │   ├── common/             # ConfirmDialog & instant Portal Tooltip
 │   │   ├── dashboard/          # ProjectCard, Dashboard, FilterToolbar, BulkDock, ActivityDashboard
 │   │   ├── repo/               # RepoWorkspace, FileStatusView, CommitGraphView, DiffViewer, dialogs/
 │   │   ├── settings/           # Tabbed SettingsModal & SettingsTabs
@@ -83,7 +87,7 @@ GitTree/
 │   └── i18n/                   # Typed en-US & zh-CN localization resources
 └── src-tauri/                  # Tauri v2 Rust backend
     └── src/
-        ├── git/                # reader.rs (git2), graph.rs (SVG lanes), cli.rs, pool.rs
+        ├── git/                # reader.rs (vendored libgit2), graph.rs (SVG lanes), cli.rs, pool.rs
         ├── scanner.rs          # Pruned directory repository scanner
         ├── importer.rs         # SourceTree bookmark & group importer
         ├── watcher.rs          # Debounced FSEvents watcher
@@ -141,3 +145,12 @@ npm run build
 # Build production desktop installer (.app / .dmg / etc.)
 npm run tauri build
 ```
+
+### Cloud Builds & Releases (GitHub Actions)
+
+GitTree ships with cross-platform workflows in [`.github/workflows/`](.github/workflows):
+
+- **Automated CI (`ci.yml`)**: Runs `npm run build`, `cargo clippy -- -D warnings`, and `cargo test` on `macos-latest`, `windows-latest`, and `ubuntu-22.04` for every push/PR to `main`.
+- **Multi-Platform Installer Build (`release.yml`)**: Builds native installers for **macOS Apple Silicon (`.dmg`)**, **macOS Intel (`.dmg`)**, **Windows x64 (`.msi` & `-setup.exe`)**, and **Ubuntu x64 (`.deb` & `.AppImage`)**:
+  - **Manual build**: Trigger **Actions → Build & Release Installers → Run workflow** to download installers from Workflow Artifacts.
+  - **Tag release**: Push a version tag (e.g., `git tag v0.1.0 && git push origin v0.1.0`) to automatically create a Draft GitHub Release with all installers attached.
