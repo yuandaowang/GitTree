@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useRepoStore } from '../../stores/useRepoStore';
 import { DiffViewer } from './DiffViewer';
 import { Plus, Minus, RotateCcw, GitCommit, EyeOff, CheckSquare } from 'lucide-react';
 import type { FileChange } from '../../types';
 
 export function FileStatusView() {
+  const { t } = useTranslation('repo');
   const {
     files,
     selectedFilePath,
@@ -61,14 +63,14 @@ export function FileStatusView() {
 
   const handleDiscard = (e: React.MouseEvent, path: string) => {
     e.stopPropagation();
-    if (window.confirm(`Discard all changes in "${path}"? This cannot be undone.`)) {
+    if (window.confirm(t('fileStatus.confirmDiscard', { path }))) {
       void discardFile(path);
     }
   };
 
   const handleIgnore = (e: React.MouseEvent, path: string) => {
     e.stopPropagation();
-    if (window.confirm(`Add "${path}" to .gitignore?`)) {
+    if (window.confirm(t('fileStatus.confirmIgnore', { path }))) {
       void ignoreFile(path);
     }
   };
@@ -81,7 +83,7 @@ export function FileStatusView() {
         <div className="flex-1 flex flex-col border-b border-gray-200 dark:border-gray-800 min-h-0">
           <div className="h-8 px-3 bg-gray-50 dark:bg-gray-800/80 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between text-xs font-semibold text-gray-700 dark:text-gray-300">
             <div className="flex items-center gap-1.5">
-              <span>Staged Changes</span>
+              <span>{t('fileStatus.stagedChanges')}</span>
               <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300 font-bold">
                 {stagedFiles.length}
               </span>
@@ -92,14 +94,16 @@ export function FileStatusView() {
                 onClick={() => void unstageAll()}
                 className="text-[11px] text-teal-600 hover:text-teal-700 dark:text-teal-400 font-medium"
               >
-                Unstage All
+                {t('fileStatus.unstageAll')}
               </button>
             )}
           </div>
 
           <div className="flex-1 overflow-y-auto p-1.5 space-y-0.5">
             {stagedFiles.length === 0 ? (
-              <div className="py-6 text-center text-xs text-gray-400">No staged files</div>
+              <div className="py-6 text-center text-xs text-gray-400">
+                {t('fileStatus.noStaged')}
+              </div>
             ) : (
               stagedFiles.map((file) => (
                 <FileRow
@@ -119,7 +123,7 @@ export function FileStatusView() {
         <div className="flex-1 flex flex-col min-h-0">
           <div className="h-8 px-3 bg-gray-50 dark:bg-gray-800/80 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between text-xs font-semibold text-gray-700 dark:text-gray-300">
             <div className="flex items-center gap-1.5">
-              <span>Unstaged Changes</span>
+              <span>{t('fileStatus.unstagedChanges')}</span>
               <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 font-bold">
                 {unstagedFiles.length}
               </span>
@@ -132,7 +136,7 @@ export function FileStatusView() {
                   className="text-[11px] text-blue-600 hover:text-blue-700 dark:text-blue-400 font-medium inline-flex items-center gap-0.5"
                 >
                   <CheckSquare className="w-3 h-3" />
-                  <span>Stage ({checkedPaths.size})</span>
+                  <span>{t('fileStatus.stageSelected', { count: checkedPaths.size })}</span>
                 </button>
               )}
               {unstagedFiles.length > 0 && (
@@ -141,7 +145,7 @@ export function FileStatusView() {
                   onClick={() => void stageAll()}
                   className="text-[11px] text-teal-600 hover:text-teal-700 dark:text-teal-400 font-medium"
                 >
-                  Stage All
+                  {t('fileStatus.stageAll')}
                 </button>
               )}
             </div>
@@ -149,7 +153,9 @@ export function FileStatusView() {
 
           <div className="flex-1 overflow-y-auto p-1.5 space-y-0.5">
             {unstagedFiles.length === 0 ? (
-              <div className="py-6 text-center text-xs text-gray-400">Working tree clean</div>
+              <div className="py-6 text-center text-xs text-gray-400">
+                {t('fileStatus.workingTreeClean')}
+              </div>
             ) : (
               unstagedFiles.map((file) => (
                 <FileRow
@@ -176,7 +182,7 @@ export function FileStatusView() {
             value={commitSummary}
             onChange={(e) => setCommitSummary(e.target.value)}
             onKeyDown={handleKeyDownCommit}
-            placeholder="Commit summary (required)..."
+            placeholder={t('fileStatus.summaryPlaceholder')}
             className="w-full h-8 px-2.5 text-xs bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md outline-none focus:border-teal-500 font-medium"
           />
 
@@ -185,7 +191,7 @@ export function FileStatusView() {
             value={commitDescription}
             onChange={(e) => setCommitDescription(e.target.value)}
             onKeyDown={handleKeyDownCommit}
-            placeholder="Extended description (optional)..."
+            placeholder={t('fileStatus.descriptionPlaceholder')}
             className="w-full p-2 text-xs bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md outline-none focus:border-teal-500 resize-none"
           />
 
@@ -198,7 +204,7 @@ export function FileStatusView() {
                   onChange={(e) => setAmend(e.target.checked)}
                   className="rounded border-gray-300 text-teal-600"
                 />
-                <span>Amend</span>
+                <span>{t('fileStatus.amend')}</span>
               </label>
 
               <label className="inline-flex items-center gap-1 cursor-pointer select-none">
@@ -208,7 +214,7 @@ export function FileStatusView() {
                   onChange={(e) => setPushAfterCommit(e.target.checked)}
                   className="rounded border-gray-300 text-teal-600"
                 />
-                <span>Push</span>
+                <span>{t('fileStatus.pushAfterCommit')}</span>
               </label>
             </div>
 
@@ -217,10 +223,12 @@ export function FileStatusView() {
               onClick={() => void commitChanges()}
               disabled={isCommitting || (!commitSummary.trim() && !amend)}
               className="px-3 py-1.5 bg-teal-600 hover:bg-teal-700 text-white rounded-md font-semibold flex items-center gap-1 shadow-xs transition-colors disabled:opacity-50"
-              title="Commit staged changes (⌘Enter)"
+              title={t('fileStatus.commitTooltip')}
             >
               <GitCommit className="w-3.5 h-3.5" />
-              <span>{isCommitting ? 'Committing...' : 'Commit'}</span>
+              <span>
+                {isCommitting ? t('fileStatus.committing') : t('fileStatus.commitButton')}
+              </span>
             </button>
           </div>
         </div>
@@ -253,6 +261,8 @@ function FileRow({
   onIgnore?: (e: React.MouseEvent) => void;
   actionType: 'stage' | 'unstage';
 }) {
+  const { t } = useTranslation('repo');
+
   const statusColor =
     file.status === 'conflicted'
       ? 'text-rose-600 dark:text-rose-400 font-extrabold'
@@ -310,7 +320,7 @@ function FileRow({
             type="button"
             onClick={onIgnore}
             className="p-0.5 hover:text-gray-900 dark:hover:text-white rounded"
-            title="Add to .gitignore"
+            title={t('fileStatus.ignoreTooltip')}
           >
             <EyeOff className="w-3 h-3" />
           </button>
@@ -320,7 +330,7 @@ function FileRow({
             type="button"
             onClick={onDiscard}
             className="p-0.5 hover:text-rose-600 rounded"
-            title="Discard changes"
+            title={t('fileStatus.discardTooltip')}
           >
             <RotateCcw className="w-3 h-3" />
           </button>
@@ -332,7 +342,9 @@ function FileRow({
             onAction();
           }}
           className="p-0.5 hover:text-teal-600 rounded"
-          title={actionType === 'stage' ? 'Stage file' : 'Unstage file'}
+          title={
+            actionType === 'stage' ? t('fileStatus.stageTooltip') : t('fileStatus.unstageTooltip')
+          }
         >
           {actionType === 'stage' ? <Plus className="w-3 h-3" /> : <Minus className="w-3 h-3" />}
         </button>

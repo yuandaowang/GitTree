@@ -12,6 +12,7 @@ import type {
 } from '../types';
 import { tauriApi } from '../lib/tauri';
 import { useWorkspaceStore } from './useWorkspaceStore';
+import i18n from '../i18n';
 import toast from 'react-hot-toast';
 
 export type RepoViewMode = 'status' | 'history';
@@ -178,7 +179,7 @@ export const useRepoStore = create<RepoState>((set, get) => ({
     void get().loadRepoData();
   },
 
-  viewMode: 'status',
+  viewMode: 'history',
   setViewMode: (viewMode) => {
     set({ viewMode });
     set((s) => ({ sessions: saveCurrentSession(s) }));
@@ -241,7 +242,7 @@ export const useRepoStore = create<RepoState>((set, get) => ({
         set({ selectedCommitDiff: diff });
       }
     } catch (e: unknown) {
-      toast.error(`Failed to load commit diff: ${String(e)}`);
+      toast.error(i18n.t('repo:toast.loadCommitDiffFailed', { error: String(e) }));
     }
   },
 
@@ -257,7 +258,7 @@ export const useRepoStore = create<RepoState>((set, get) => ({
         hasMoreGraph: nextNodes.length >= nextLimit,
       });
     } catch (e: unknown) {
-      toast.error(`Failed to load more commits: ${String(e)}`);
+      toast.error(i18n.t('repo:toast.loadMoreFailed', { error: String(e) }));
     }
   },
 
@@ -274,15 +275,15 @@ export const useRepoStore = create<RepoState>((set, get) => ({
         },
       });
       if (res.success) {
-        toast.success(`Switched to "${branchName}"`);
+        toast.success(i18n.t('repo:toast.switchedBranch', { branch: branchName }));
         await get().loadRepoData();
         syncDashboardCard(currentRepoPath);
         return true;
       }
-      toast.error(`Checkout failed: ${res.stderr}`);
+      toast.error(i18n.t('repo:toast.checkoutFailed', { error: res.stderr }));
       return false;
     } catch (e: unknown) {
-      toast.error(`Checkout error: ${String(e)}`);
+      toast.error(i18n.t('repo:toast.checkoutError', { error: String(e) }));
       return false;
     }
   },
@@ -305,15 +306,15 @@ export const useRepoStore = create<RepoState>((set, get) => ({
         },
       });
       if (res.success) {
-        toast.success(`Branch "${branchName}" created`);
+        toast.success(i18n.t('repo:toast.branchCreated', { branch: branchName }));
         await get().loadRepoData();
         syncDashboardCard(currentRepoPath);
         return true;
       }
-      toast.error(`Create branch failed: ${res.stderr}`);
+      toast.error(i18n.t('repo:toast.createBranchFailed', { error: res.stderr }));
       return false;
     } catch (e: unknown) {
-      toast.error(`Create branch error: ${String(e)}`);
+      toast.error(i18n.t('repo:toast.createBranchError', { error: String(e) }));
       return false;
     }
   },
@@ -331,18 +332,18 @@ export const useRepoStore = create<RepoState>((set, get) => ({
         },
       });
       if (res.success) {
-        toast.success(`Branch "${branchName}" deleted`);
+        toast.success(i18n.t('repo:toast.branchDeleted', { branch: branchName }));
         await get().loadRepoData();
         syncDashboardCard(currentRepoPath);
         return { ok: true };
       }
       const unmerged = res.stderr.toLowerCase().includes('not fully merged');
       if (!unmerged) {
-        toast.error(`Delete branch failed: ${res.stderr}`);
+        toast.error(i18n.t('repo:toast.deleteBranchFailed', { error: res.stderr }));
       }
       return { ok: false, unmerged };
     } catch (e: unknown) {
-      toast.error(`Delete branch error: ${String(e)}`);
+      toast.error(i18n.t('repo:toast.deleteBranchError', { error: String(e) }));
       return { ok: false };
     }
   },
@@ -362,13 +363,13 @@ export const useRepoStore = create<RepoState>((set, get) => ({
       await get().loadRepoData();
       syncDashboardCard(currentRepoPath);
       if (res.success) {
-        toast.success(`Merged "${branchName}" into current branch`);
+        toast.success(i18n.t('repo:toast.mergedBranch', { branch: branchName }));
         return true;
       }
-      toast.error(`Merge needs attention: ${res.stderr || res.stdout}`);
+      toast.error(i18n.t('repo:toast.mergeFailed', { error: res.stderr || res.stdout }));
       return false;
     } catch (e: unknown) {
-      toast.error(`Merge error: ${String(e)}`);
+      toast.error(i18n.t('repo:toast.mergeError', { error: String(e) }));
       return false;
     }
   },
@@ -386,15 +387,15 @@ export const useRepoStore = create<RepoState>((set, get) => ({
         },
       });
       if (res.success) {
-        toast.success(`Renamed "${oldName}" to "${newName}"`);
+        toast.success(i18n.t('repo:toast.renamedBranch', { oldName, newName }));
         await get().loadRepoData();
         syncDashboardCard(currentRepoPath);
         return true;
       }
-      toast.error(`Rename failed: ${res.stderr}`);
+      toast.error(i18n.t('repo:toast.renameFailed', { error: res.stderr }));
       return false;
     } catch (e: unknown) {
-      toast.error(`Rename error: ${String(e)}`);
+      toast.error(i18n.t('repo:toast.renameError', { error: String(e) }));
       return false;
     }
   },
@@ -405,14 +406,14 @@ export const useRepoStore = create<RepoState>((set, get) => ({
     try {
       const res = await tauriApi.gitCreateTag(currentRepoPath, tagName, message, targetCommit);
       if (res.success) {
-        toast.success(`Tag "${tagName}" created`);
+        toast.success(i18n.t('repo:toast.tagCreated', { tag: tagName }));
         await get().loadRepoData();
         return true;
       }
-      toast.error(`Create tag failed: ${res.stderr}`);
+      toast.error(i18n.t('repo:toast.createTagFailed', { error: res.stderr }));
       return false;
     } catch (e: unknown) {
-      toast.error(`Create tag error: ${String(e)}`);
+      toast.error(i18n.t('repo:toast.createTagError', { error: String(e) }));
       return false;
     }
   },
@@ -432,14 +433,18 @@ export const useRepoStore = create<RepoState>((set, get) => ({
         },
       });
       if (res.success) {
-        toast.success(tagName ? `Pushed tag "${tagName}"` : 'Pushed all tags');
+        toast.success(
+          tagName
+            ? i18n.t('repo:toast.tagPushed', { tag: tagName })
+            : i18n.t('repo:toast.allTagsPushed')
+        );
         return true;
       }
-      toast.error(`Push tag failed: ${res.stderr}`);
+      toast.error(i18n.t('repo:toast.pushTagFailed', { error: res.stderr }));
       return false;
     } catch (e: unknown) {
       set({ executingCmd: false });
-      toast.error(`Push tag error: ${String(e)}`);
+      toast.error(i18n.t('repo:toast.pushTagError', { error: String(e) }));
       return false;
     }
   },
@@ -450,14 +455,14 @@ export const useRepoStore = create<RepoState>((set, get) => ({
     try {
       const res = await tauriApi.gitDeleteTag(currentRepoPath, tagName);
       if (res.success) {
-        toast.success(`Tag "${tagName}" deleted`);
+        toast.success(i18n.t('repo:toast.tagDeleted', { tag: tagName }));
         await get().loadRepoData();
         return true;
       }
-      toast.error(`Delete tag failed: ${res.stderr}`);
+      toast.error(i18n.t('repo:toast.deleteTagFailed', { error: res.stderr }));
       return false;
     } catch (e: unknown) {
-      toast.error(`Delete tag error: ${String(e)}`);
+      toast.error(i18n.t('repo:toast.deleteTagError', { error: String(e) }));
       return false;
     }
   },
@@ -477,14 +482,14 @@ export const useRepoStore = create<RepoState>((set, get) => ({
         },
       });
       if (res.success) {
-        toast.success(`Deleted remote tag "${tagName}"`);
+        toast.success(i18n.t('repo:toast.remoteTagDeleted', { tag: tagName }));
         return true;
       }
-      toast.error(`Delete remote tag failed: ${res.stderr}`);
+      toast.error(i18n.t('repo:toast.deleteRemoteTagFailed', { error: res.stderr }));
       return false;
     } catch (e: unknown) {
       set({ executingCmd: false });
-      toast.error(`Delete remote tag error: ${String(e)}`);
+      toast.error(i18n.t('repo:toast.deleteRemoteTagError', { error: String(e) }));
       return false;
     }
   },
@@ -495,15 +500,15 @@ export const useRepoStore = create<RepoState>((set, get) => ({
     try {
       const res = await tauriApi.gitStashApply(currentRepoPath, index);
       if (res.success) {
-        toast.success(`Applied stash@{${index}}`);
+        toast.success(i18n.t('repo:toast.stashApplied', { index }));
         await get().loadRepoData();
         syncDashboardCard(currentRepoPath);
         return true;
       }
-      toast.error(`Stash apply failed: ${res.stderr}`);
+      toast.error(i18n.t('repo:toast.stashApplyFailed', { error: res.stderr }));
       return false;
     } catch (e: unknown) {
-      toast.error(`Stash apply error: ${String(e)}`);
+      toast.error(i18n.t('repo:toast.stashApplyError', { error: String(e) }));
       return false;
     }
   },
@@ -514,15 +519,15 @@ export const useRepoStore = create<RepoState>((set, get) => ({
     try {
       const res = await tauriApi.gitStashPop(currentRepoPath, index);
       if (res.success) {
-        toast.success('Stash applied and dropped');
+        toast.success(i18n.t('repo:toast.stashPopped'));
         await get().loadRepoData();
         syncDashboardCard(currentRepoPath);
         return true;
       }
-      toast.error(`Stash pop failed: ${res.stderr}`);
+      toast.error(i18n.t('repo:toast.stashPopFailed', { error: res.stderr }));
       return false;
     } catch (e: unknown) {
-      toast.error(`Stash pop error: ${String(e)}`);
+      toast.error(i18n.t('repo:toast.stashPopError', { error: String(e) }));
       return false;
     }
   },
@@ -533,14 +538,14 @@ export const useRepoStore = create<RepoState>((set, get) => ({
     try {
       const res = await tauriApi.gitStashDrop(currentRepoPath, index);
       if (res.success) {
-        toast.success('Stash dropped');
+        toast.success(i18n.t('repo:toast.stashDropped'));
         await get().loadRepoData();
         return true;
       }
-      toast.error(`Stash drop failed: ${res.stderr}`);
+      toast.error(i18n.t('repo:toast.stashDropFailed', { error: res.stderr }));
       return false;
     } catch (e: unknown) {
-      toast.error(`Stash drop error: ${String(e)}`);
+      toast.error(i18n.t('repo:toast.stashDropError', { error: String(e) }));
       return false;
     }
   },
@@ -599,9 +604,9 @@ export const useRepoStore = create<RepoState>((set, get) => ({
       const graphNodes = graphRes.status === 'fulfilled' ? graphRes.value : [];
 
       if (graphRes.status === 'rejected') {
-        toast.error(`Failed to load commit graph: ${String(graphRes.reason)}`);
+        toast.error(i18n.t('repo:toast.loadGraphError', { error: String(graphRes.reason) }));
       } else if (filesRes.status === 'rejected') {
-        toast.error(`Failed to load working tree status: ${String(filesRes.reason)}`);
+        toast.error(i18n.t('repo:toast.loadStatusError', { error: String(filesRes.reason) }));
       }
 
       set({
@@ -633,7 +638,7 @@ export const useRepoStore = create<RepoState>((set, get) => ({
         void get().setSelectedCommitId(graphNodes[0].commit.id);
       }
     } catch (e: unknown) {
-      toast.error(`Failed to load repository data: ${String(e)}`);
+      toast.error(i18n.t('repo:toast.loadRepoFailed', { error: String(e) }));
       set({ loadingFiles: false });
     }
   },
@@ -651,7 +656,7 @@ export const useRepoStore = create<RepoState>((set, get) => ({
         set({ activeDiff: diff, loadingDiff: false });
       }
     } catch (e: unknown) {
-      toast.error(`Failed to load diff: ${String(e)}`);
+      toast.error(i18n.t('repo:toast.loadDiffFailed', { error: String(e) }));
       set({ loadingDiff: false });
     }
   },
@@ -666,10 +671,10 @@ export const useRepoStore = create<RepoState>((set, get) => ({
         syncDashboardCard(currentRepoPath);
         void selectFile(filePath, true);
       } else {
-        toast.error(`Stage failed: ${res.stderr}`);
+        toast.error(i18n.t('repo:toast.stageFailed', { error: res.stderr }));
       }
     } catch (e: unknown) {
-      toast.error(`Stage failed: ${String(e)}`);
+      toast.error(i18n.t('repo:toast.stageFailed', { error: String(e) }));
     }
   },
 
@@ -682,9 +687,9 @@ export const useRepoStore = create<RepoState>((set, get) => ({
       }
       await get().loadRepoData();
       syncDashboardCard(currentRepoPath);
-      toast.success(`Staged ${filePaths.length} files`);
+      toast.success(i18n.t('repo:toast.stagedBatch', { count: filePaths.length }));
     } catch (e: unknown) {
-      toast.error(`Batch stage failed: ${String(e)}`);
+      toast.error(i18n.t('repo:toast.batchStageFailed', { error: String(e) }));
     }
   },
 
@@ -698,10 +703,10 @@ export const useRepoStore = create<RepoState>((set, get) => ({
         syncDashboardCard(currentRepoPath);
         void selectFile(filePath, false);
       } else {
-        toast.error(`Unstage failed: ${res.stderr}`);
+        toast.error(i18n.t('repo:toast.unstageFailed', { error: res.stderr }));
       }
     } catch (e: unknown) {
-      toast.error(`Unstage failed: ${String(e)}`);
+      toast.error(i18n.t('repo:toast.unstageFailed', { error: String(e) }));
     }
   },
 
@@ -711,14 +716,14 @@ export const useRepoStore = create<RepoState>((set, get) => ({
     try {
       const res = await tauriApi.gitDiscardFile(currentRepoPath, filePath);
       if (res.success) {
-        toast.success(`Discarded changes in ${filePath}`);
+        toast.success(i18n.t('repo:toast.discarded', { path: filePath }));
         await get().loadRepoData();
         syncDashboardCard(currentRepoPath);
       } else {
-        toast.error(`Discard failed: ${res.stderr}`);
+        toast.error(i18n.t('repo:toast.discardFailed', { error: res.stderr }));
       }
     } catch (e: unknown) {
-      toast.error(`Discard failed: ${String(e)}`);
+      toast.error(i18n.t('repo:toast.discardFailed', { error: String(e) }));
     }
   },
 
@@ -728,14 +733,14 @@ export const useRepoStore = create<RepoState>((set, get) => ({
     try {
       const res = await tauriApi.addToGitignore(currentRepoPath, pattern);
       if (res.success) {
-        toast.success(res.stdout || `Ignored ${pattern}`);
+        toast.success(i18n.t('repo:toast.ignored', { pattern }));
         await get().loadRepoData();
         syncDashboardCard(currentRepoPath);
       } else {
-        toast.error(`Ignore failed: ${res.stderr}`);
+        toast.error(i18n.t('repo:toast.ignoreFailed', { error: res.stderr }));
       }
     } catch (e: unknown) {
-      toast.error(`Ignore failed: ${String(e)}`);
+      toast.error(i18n.t('repo:toast.ignoreFailed', { error: String(e) }));
     }
   },
 
@@ -747,12 +752,12 @@ export const useRepoStore = create<RepoState>((set, get) => ({
       if (res.success) {
         await get().loadRepoData();
         syncDashboardCard(currentRepoPath);
-        toast.success('All files staged');
+        toast.success(i18n.t('repo:toast.stagedAll'));
       } else {
-        toast.error(`Stage all failed: ${res.stderr}`);
+        toast.error(i18n.t('repo:toast.stageAllFailed', { error: res.stderr }));
       }
     } catch (e: unknown) {
-      toast.error(`Stage all failed: ${String(e)}`);
+      toast.error(i18n.t('repo:toast.stageAllFailed', { error: String(e) }));
     }
   },
 
@@ -764,12 +769,12 @@ export const useRepoStore = create<RepoState>((set, get) => ({
       if (res.success) {
         await get().loadRepoData();
         syncDashboardCard(currentRepoPath);
-        toast.success('All files unstaged');
+        toast.success(i18n.t('repo:toast.unstagedAll'));
       } else {
-        toast.error(`Unstage all failed: ${res.stderr}`);
+        toast.error(i18n.t('repo:toast.unstageAllFailed', { error: res.stderr }));
       }
     } catch (e: unknown) {
-      toast.error(`Unstage all failed: ${String(e)}`);
+      toast.error(i18n.t('repo:toast.unstageAllFailed', { error: String(e) }));
     }
   },
 
@@ -789,7 +794,7 @@ export const useRepoStore = create<RepoState>((set, get) => ({
       : commitSummary.trim();
 
     if (!message && !amend) {
-      toast.error('Please enter a commit message');
+      toast.error(i18n.t('repo:toast.enterCommitMsg'));
       return false;
     }
 
@@ -804,7 +809,7 @@ export const useRepoStore = create<RepoState>((set, get) => ({
         },
       });
       if (res.success) {
-        toast.success(amend ? 'Commit amended' : 'Committed successfully');
+        toast.success(amend ? i18n.t('repo:toast.amended') : i18n.t('repo:toast.committed'));
         set({
           commitSummary: '',
           commitDescription: '',
@@ -820,11 +825,11 @@ export const useRepoStore = create<RepoState>((set, get) => ({
         }
         return true;
       }
-      toast.error(`Commit failed: ${res.stderr}`);
+      toast.error(i18n.t('repo:toast.commitFailed', { error: res.stderr }));
       set({ isCommitting: false });
       return false;
     } catch (e: unknown) {
-      toast.error(`Commit failed: ${String(e)}`);
+      toast.error(i18n.t('repo:toast.commitFailed', { error: String(e) }));
       set({ isCommitting: false });
       return false;
     }
@@ -846,14 +851,14 @@ export const useRepoStore = create<RepoState>((set, get) => ({
         },
       });
       if (res.success) {
-        toast.success('Fetch completed');
+        toast.success(i18n.t('repo:toast.fetchDone'));
         await get().loadRepoData();
         syncDashboardCard(currentRepoPath);
       } else {
-        toast.error(`Fetch failed: ${res.stderr}`);
+        toast.error(i18n.t('repo:toast.fetchFailed', { error: res.stderr }));
       }
     } catch (e: unknown) {
-      toast.error(`Fetch error: ${String(e)}`);
+      toast.error(i18n.t('repo:toast.fetchError', { error: String(e) }));
       set({ executingCmd: false });
     }
   },
@@ -874,15 +879,15 @@ export const useRepoStore = create<RepoState>((set, get) => ({
         },
       });
       if (res.success) {
-        toast.success('Pull completed successfully');
+        toast.success(i18n.t('repo:toast.pullDone'));
         await get().loadRepoData();
         syncDashboardCard(currentRepoPath);
         return true;
       }
-      toast.error(`Pull failed: ${res.stderr}`);
+      toast.error(i18n.t('repo:toast.pullFailed', { error: res.stderr }));
       return false;
     } catch (e: unknown) {
-      toast.error(`Pull error: ${String(e)}`);
+      toast.error(i18n.t('repo:toast.pullError', { error: String(e) }));
       set({ executingCmd: false });
       return false;
     }
@@ -904,15 +909,15 @@ export const useRepoStore = create<RepoState>((set, get) => ({
         },
       });
       if (res.success) {
-        toast.success('Push completed successfully');
+        toast.success(i18n.t('repo:toast.pushDone'));
         await get().loadRepoData();
         syncDashboardCard(currentRepoPath);
         return true;
       }
-      toast.error(`Push failed: ${res.stderr}`);
+      toast.error(i18n.t('repo:toast.pushFailed', { error: res.stderr }));
       return false;
     } catch (e: unknown) {
-      toast.error(`Push error: ${String(e)}`);
+      toast.error(i18n.t('repo:toast.pushError', { error: String(e) }));
       set({ executingCmd: false });
       return false;
     }

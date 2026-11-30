@@ -142,9 +142,12 @@ export interface GitExecResult {
   stderr: string;
 }
 
+export type LanguagePreference = 'system' | 'zh-CN' | 'en-US';
+
 export interface AppSettings {
   refreshInterval: number; // seconds (0 to disable)
   scanDirectories: string[];
   defaultTerminal: string;
   theme: 'light' | 'dark' | 'system';
+  language?: LanguagePreference;
 }

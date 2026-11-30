@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { Project } from '../../types';
 import { useRepoStore } from '../../stores/useRepoStore';
 import { RepoToolbar } from './RepoToolbar';
@@ -17,6 +18,7 @@ interface RepoWorkspaceProps {
 }
 
 export function RepoWorkspace({ project }: RepoWorkspaceProps) {
+  const { t } = useTranslation('repo');
   const { currentRepoPath, setRepoPath, viewMode, lastCmdResult, clearCmdResult } = useRepoStore();
   const [logExpanded, setLogExpanded] = useState(false);
 
@@ -55,7 +57,7 @@ export function RepoWorkspace({ project }: RepoWorkspaceProps) {
               <span className="font-semibold text-white">{lastCmdResult.commandLabel}</span>
               <span className="text-gray-400">({lastCmdResult.timestamp})</span>
               <span className="text-gray-400 truncate">
-                {lastCmdResult.stderr || lastCmdResult.stdout || 'Completed'}
+                {lastCmdResult.stderr || lastCmdResult.stdout || t('log.completed')}
               </span>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
@@ -80,7 +82,7 @@ export function RepoWorkspace({ project }: RepoWorkspaceProps) {
                   clearCmdResult();
                 }}
                 className="p-0.5 text-gray-400 hover:text-white"
-                title="Dismiss log"
+                title={t('log.dismissTooltip')}
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -89,7 +91,7 @@ export function RepoWorkspace({ project }: RepoWorkspaceProps) {
 
           {logExpanded && (
             <pre className="max-h-36 overflow-auto px-3 py-2 bg-black/50 border-t border-gray-800 font-mono text-[11px] whitespace-pre-wrap text-gray-300">
-              {`Exit code: ${lastCmdResult.code}\n`}
+              {`${t('log.exitCode', { code: lastCmdResult.code })}\n`}
               {lastCmdResult.stdout ? `STDOUT:\n${lastCmdResult.stdout}\n` : ''}
               {lastCmdResult.stderr ? `STDERR:\n${lastCmdResult.stderr}` : ''}
             </pre>

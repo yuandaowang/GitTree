@@ -1,6 +1,11 @@
 import { create } from 'zustand';
-import type { AppSettings, Project, ProjectStatus } from '../types';
+import type { AppSettings, LanguagePreference, Project, ProjectStatus } from '../types';
 import { tauriApi } from '../lib/tauri';
+import i18n, {
+  applyLanguagePreference,
+  readStoredLanguagePreference,
+  resolveLocale,
+} from '../i18n';
 import {
   readDashboardView,
   writeDashboardView,
@@ -101,10 +106,11 @@ interface WorkspaceState {
   runBulkPull: () => Promise<void>;
   runBulkPush: () => Promise<void>;
 
-  // Settings & Theme
+  // Settings, Language & Theme
   settings: AppSettings;
   loadSettings: () => Promise<void>;
   saveSettings: (settings: AppSettings) => Promise<void>;
+  toggleLanguage: () => void;
   isDark: boolean;
   toggleTheme: () => void;
 }
@@ -170,7 +176,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       const list = await tauriApi.listProjects();
       set({ projects: list, loading: false });
     } catch (e: unknown) {
-      toast.error(`Failed to load projects: ${String(e)}`);
+      toast.error(i18n.t('dashboard:toast.loadFailed', { error: String(e) }));
       set({ loading: false });
     }
   },
@@ -181,11 +187,11 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       const updated = await tauriApi.refreshAllProjects();
       set({ projects: updated, isRefreshingAll: false });
       if (!silent) {
-        toast.success(`Refreshed ${updated.length} repositories`);
+        toast.success(i18n.t('dashboard:toast.refreshed', { count: updated.length }));
       }
     } catch (e: unknown) {
       if (!silent) {
-        toast.error(`Refresh failed: ${String(e)}`);
+        toast.error(i18n.t('dashboard:toast.refreshFailed', { error: String(e) }));
       }
       set({ isRefreshingAll: false });
     }
@@ -198,11 +204,11 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         projects: state.projects.map((p) => (p.id === projectId ? updated : p)),
       }));
       if (!silent) {
-        toast.success('Status updated');
+        toast.success(i18n.t('dashboard:toast.statusUpdated'));
       }
     } catch (e: unknown) {
       if (!silent) {
-        toast.error(`Status check failed: ${String(e)}`);
+        toast.error(i18n.t('dashboard:toast.statusFailed', { error: String(e) }));
       }
     }
   },
@@ -291,7 +297,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     } catch (e: unknown) {
       set({ projects: prevProjects, sortBy: prevSortBy });
       writeDashboardView({ ...get(), sortBy: prevSortBy });
-      toast.error(`Failed to save order: ${String(e)}`);
+      toast.error(i18n.t('dashboard:toast.reorderFailed', { error: String(e) }));
     }
   },
 
@@ -301,9 +307,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       set((state) => ({
         projects: state.projects.map((p) => (p.id === projectId ? { ...p, labels } : p)),
       }));
-      toast.success('Labels updated');
+      toast.success(i18n.t('dashboard:toast.labelsUpdated'));
     } catch (e: unknown) {
-      toast.error(`Failed to update labels: ${String(e)}`);
+      toast.error(i18n.t('dashboard:toast.labelsFailed', { error: String(e) }));
     }
   },
 
@@ -314,7 +320,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         projects: state.projects.map((p) => (p.id === projectId ? { ...p, favorite: fav } : p)),
       }));
     } catch (e: unknown) {
-      toast.error(`Toggle favorite failed: ${String(e)}`);
+      toast.error(i18n.t('dashboard:toast.favoriteFailed', { error: String(e) }));
     }
   },
 
@@ -324,9 +330,11 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       set((state) => ({
         projects: state.projects.map((p) => (p.id === projectId ? { ...p, archived: arch } : p)),
       }));
-      toast.success(arch ? 'Project archived' : 'Project unarchived');
+      toast.success(
+        arch ? i18n.t('dashboard:toast.archived') : i18n.t('dashboard:toast.unarchived')
+      );
     } catch (e: unknown) {
-      toast.error(`Toggle archive failed: ${String(e)}`);
+      toast.error(i18n.t('dashboard:toast.archiveFailed', { error: String(e) }));
     }
   },
 
@@ -338,9 +346,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         tabs: state.tabs.filter((t) => t.id !== projectId),
         activeTabId: state.activeTabId === projectId ? 'home' : state.activeTabId,
       }));
-      toast.success('Project removed');
+      toast.success(i18n.t('dashboard:toast.removed'));
     } catch (e: unknown) {
-      toast.error(`Failed to remove project: ${String(e)}`);
+      toast.error(i18n.t('dashboard:toast.removeFailed', { error: String(e) }));
     }
   },
 
@@ -363,7 +371,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
           projectId: p.id,
           name: p.name,
           success: res.success,
-          message: res.success ? 'Fetch successful' : res.stderr || 'Fetch failed',
+          message: res.success
+            ? i18n.t('dashboard:bulk.fetchSuccess')
+            : res.stderr || i18n.t('dashboard:bulk.fetchFailed'),
         });
       } catch (err: unknown) {
         results.push({
@@ -393,7 +403,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
           projectId: p.id,
           name: p.name,
           success: false,
-          message: 'Skipped: Working directory has uncommitted changes',
+          message: i18n.t('dashboard:bulk.pullSkippedDirty'),
         });
         continue;
       }
@@ -403,7 +413,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
           projectId: p.id,
           name: p.name,
           success: res.success,
-          message: res.success ? 'Pull successful' : res.stderr || 'Pull failed',
+          message: res.success
+            ? i18n.t('dashboard:bulk.pullSuccess')
+            : res.stderr || i18n.t('dashboard:bulk.pullFailed'),
         });
       } catch (err: unknown) {
         results.push({
@@ -428,13 +440,12 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     const results: BulkResultItem[] = [];
 
     for (const p of targets) {
-      // Safety rule per PLAN.md: only push committed repos with clean working tree
       if ((p.gitStatus?.uncommittedFiles ?? 0) > 0) {
         results.push({
           projectId: p.id,
           name: p.name,
           success: false,
-          message: 'Skipped: Working tree has uncommitted changes',
+          message: i18n.t('dashboard:bulk.pushSkippedDirty'),
         });
         continue;
       }
@@ -443,7 +454,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
           projectId: p.id,
           name: p.name,
           success: true,
-          message: 'Up to date: No unpushed commits',
+          message: i18n.t('dashboard:bulk.pushUpToDate'),
         });
         continue;
       }
@@ -453,7 +464,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
           projectId: p.id,
           name: p.name,
           success: res.success,
-          message: res.success ? 'Push successful' : res.stderr || 'Push failed',
+          message: res.success
+            ? i18n.t('dashboard:bulk.pushSuccess')
+            : res.stderr || i18n.t('dashboard:bulk.pushFailed'),
         });
       } catch (err: unknown) {
         results.push({
@@ -474,13 +487,20 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     scanDirectories: [],
     defaultTerminal: 'default',
     theme: 'system',
+    language: readStoredLanguagePreference(),
   },
 
   loadSettings: async () => {
     try {
-      const settings = await tauriApi.getSettings();
-      const isDark = applyThemeMode(settings.theme);
-      set({ settings, isDark });
+      const loaded = await tauriApi.getSettings();
+      const lang: LanguagePreference =
+        loaded.language === 'zh-CN' || loaded.language === 'en-US' || loaded.language === 'system'
+          ? loaded.language
+          : 'system';
+      const normalized = { ...loaded, language: lang };
+      const isDark = applyThemeMode(normalized.theme);
+      applyLanguagePreference(normalized.language);
+      set({ settings: normalized, isDark });
     } catch {
       // keep defaults
     }
@@ -488,13 +508,27 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
   saveSettings: async (settings: AppSettings) => {
     try {
-      await tauriApi.saveSettings(settings);
-      const isDark = applyThemeMode(settings.theme);
-      set({ settings, isDark });
-      toast.success('Settings saved');
+      const normalized: AppSettings = {
+        ...settings,
+        language: settings.language ?? 'system',
+      };
+      await tauriApi.saveSettings(normalized);
+      const isDark = applyThemeMode(normalized.theme);
+      applyLanguagePreference(normalized.language);
+      set({ settings: normalized, isDark });
+      toast.success(i18n.t('settings:toast.saved'));
     } catch (e: unknown) {
-      toast.error(`Failed to save settings: ${String(e)}`);
+      toast.error(i18n.t('settings:toast.saveFailed', { error: String(e) }));
     }
+  },
+
+  toggleLanguage: () => {
+    const currentResolved = resolveLocale(get().settings.language ?? i18n.language);
+    const nextLang: LanguagePreference = currentResolved === 'zh-CN' ? 'en-US' : 'zh-CN';
+    const nextSettings: AppSettings = { ...get().settings, language: nextLang };
+    applyLanguagePreference(nextLang);
+    set({ settings: nextSettings });
+    void tauriApi.saveSettings(nextSettings).catch(() => undefined);
   },
 
   isDark: document.documentElement.classList.contains('dark'),

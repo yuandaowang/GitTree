@@ -1,7 +1,9 @@
 import { useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
+import { useTranslation } from 'react-i18next';
 import { useRepoStore } from '../../stores/useRepoStore';
 import { DiffViewer } from './DiffViewer';
+import { formatDateTime, formatShortDate } from '../../lib/format';
 import type { BranchInfo, GraphNode, TagInfo } from '../../types';
 import { GitCommit, User, Calendar, Search, FileCode2, ChevronDown, RefreshCw } from 'lucide-react';
 
@@ -19,6 +21,7 @@ const ROW_HEIGHT = 30;
 const LANE_WIDTH = 14;
 
 export function CommitGraphView() {
+  const { t } = useTranslation('repo');
   const {
     graphNodes,
     loadingFiles,
@@ -59,7 +62,7 @@ export function CommitGraphView() {
     return (
       <div className="flex-1 flex items-center justify-center text-gray-400 gap-2 p-8">
         <RefreshCw className="w-4 h-4 animate-spin text-teal-600" />
-        <span className="text-xs">Loading commit history...</span>
+        <span className="text-xs">{t('graph.loading')}</span>
       </div>
     );
   }
@@ -68,7 +71,7 @@ export function CommitGraphView() {
     return (
       <div className="flex-1 flex flex-col items-center justify-center text-gray-400 gap-2 p-8">
         <GitCommit className="w-8 h-8 opacity-40" />
-        <p className="text-xs">No commits in repository history</p>
+        <p className="text-xs">{t('graph.empty')}</p>
       </div>
     );
   }
@@ -83,12 +86,12 @@ export function CommitGraphView() {
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Filter commits by message, SHA, author..."
+            placeholder={t('graph.searchPlaceholder')}
             className="w-full h-6.5 pl-8 pr-2.5 text-xs bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded outline-none focus:border-teal-500"
           />
         </div>
         <div className="flex items-center gap-2 text-[11px] text-gray-500 font-mono">
-          <span>{filteredNodes.length} commits</span>
+          <span>{t('graph.commitCount', { count: filteredNodes.length })}</span>
           {hasMoreGraph && (
             <button
               type="button"
@@ -96,7 +99,7 @@ export function CommitGraphView() {
               className="px-2 py-0.5 rounded bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800 hover:bg-teal-100 inline-flex items-center gap-1 font-sans font-semibold"
             >
               <ChevronDown className="w-3 h-3" />
-              <span>Load More (+300)</span>
+              <span>{t('graph.loadMore')}</span>
             </button>
           )}
         </div>
@@ -104,11 +107,11 @@ export function CommitGraphView() {
 
       {/* Column Headers */}
       <div className="h-7 bg-gray-50 dark:bg-gray-800/80 border-b border-gray-200 dark:border-gray-800 text-[11px] font-semibold text-gray-500 grid grid-cols-[120px_76px_1fr_130px_96px] items-center px-3 shrink-0">
-        <div>Graph</div>
-        <div>Commit</div>
-        <div>Summary</div>
-        <div>Author</div>
-        <div className="text-right">Date</div>
+        <div>{t('graph.columns.graph')}</div>
+        <div>{t('graph.columns.commit')}</div>
+        <div>{t('graph.columns.summary')}</div>
+        <div>{t('graph.columns.author')}</div>
+        <div className="text-right">{t('graph.columns.date')}</div>
       </div>
 
       {/* Graph Rows */}
@@ -149,13 +152,13 @@ export function CommitGraphView() {
                 </span>
                 <span className="flex items-center gap-1">
                   <Calendar className="w-3 h-3 text-gray-400" />
-                  <span>{new Date(selectedNode.commit.timestamp * 1000).toLocaleString()}</span>
+                  <span>{formatDateTime(selectedNode.commit.timestamp)}</span>
                 </span>
               </div>
             </div>
 
             <div className="px-3 py-1.5 bg-gray-100/70 dark:bg-gray-900 text-[10px] font-bold text-gray-500 uppercase tracking-wider border-b border-gray-200 dark:border-gray-800">
-              Changed Files ({selectedCommitFiles.length})
+              {t('graph.changedFiles', { count: selectedCommitFiles.length })}
             </div>
 
             <div className="flex-1 overflow-y-auto p-1.5 space-y-0.5">
@@ -183,7 +186,7 @@ export function CommitGraphView() {
           <DiffViewer
             diffOverride={selectedCommitDiff}
             filePathOverride={selectedCommitFilePath}
-            badgeOverride={`Commit ${selectedNode.commit.shortId}`}
+            badgeOverride={t('graph.commitBadge', { sha: selectedNode.commit.shortId })}
             loadingOverride={false}
             onLoadFull={() => {
               if (selectedCommitFilePath) {
@@ -212,6 +215,7 @@ function CommitGraphRows({
   showSvg: boolean;
   onSelectCommit: (id: string) => void;
 }) {
+  const { t } = useTranslation('repo');
   const scrollRef = useRef<HTMLDivElement>(null);
   const useVirtual = filteredNodes.length > 150;
 
@@ -227,7 +231,7 @@ function CommitGraphRows({
   if (filteredNodes.length === 0) {
     return (
       <div className="flex-1 flex items-center justify-center text-xs text-gray-400 border-b border-gray-200 dark:border-gray-800">
-        No commits match your filter
+        {t('graph.noFilterMatch')}
       </div>
     );
   }
@@ -349,7 +353,7 @@ function CommitGraphRows({
         </div>
 
         <div className="text-right text-gray-400 font-mono text-[10px] whitespace-nowrap">
-          {new Date(commit.timestamp * 1000).toLocaleDateString()}
+          {formatShortDate(commit.timestamp)}
         </div>
       </div>
     );

@@ -244,6 +244,10 @@ pub struct GitExecResult {
     pub stderr: String,
 }
 
+fn default_language() -> String {
+    "system".to_string()
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
@@ -251,6 +255,8 @@ pub struct AppSettings {
     pub scan_directories: Vec<String>,
     pub default_terminal: String,
     pub theme: String,
+    #[serde(default = "default_language")]
+    pub language: String,
 }
 
 impl Default for AppSettings {
@@ -260,6 +266,7 @@ impl Default for AppSettings {
             scan_directories: Vec::new(),
             default_terminal: "default".to_string(),
             theme: "system".to_string(),
+            language: default_language(),
         }
     }
 }
@@ -291,5 +298,18 @@ mod tests {
     fn test_label_rejection_invalid_chars() {
         let input = vec!["bad#tag".to_string()];
         assert!(normalize_labels(&input).is_err());
+    }
+
+    #[test]
+    fn test_settings_default_language_backcompat() {
+        let legacy_json = r#"{
+            "refreshInterval": 60,
+            "scanDirectories": [],
+            "defaultTerminal": "default",
+            "theme": "system"
+        }"#;
+        let parsed: AppSettings =
+            serde_json::from_str(legacy_json).expect("Legacy settings should deserialize");
+        assert_eq!(parsed.language, "system");
     }
 }

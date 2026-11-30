@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useRepoStore } from '../../stores/useRepoStore';
 import type { DiffFile, DiffLine } from '../../types';
 import { FileDiff, Split, AlignLeft, RefreshCw, AlertTriangle } from 'lucide-react';
@@ -58,6 +59,7 @@ export function DiffViewer({
   loadingOverride,
   onLoadFull,
 }: DiffViewerProps = {}) {
+  const { t } = useTranslation('repo');
   const { activeDiff, selectedFilePath, selectedFileStaged, loadingDiff, selectFile } =
     useRepoStore();
   const [diffMode, setDiffMode] = useState<'unified' | 'split'>('unified');
@@ -78,7 +80,7 @@ export function DiffViewer({
     return (
       <div className="flex-1 flex items-center justify-center text-gray-400 gap-2">
         <RefreshCw className="w-4 h-4 animate-spin text-teal-600" />
-        <span className="text-xs">Computing diff...</span>
+        <span className="text-xs">{t('diff.computing')}</span>
       </div>
     );
   }
@@ -87,7 +89,7 @@ export function DiffViewer({
     return (
       <div className="flex-1 flex flex-col items-center justify-center text-gray-400 gap-2 p-8">
         <FileDiff className="w-8 h-8 opacity-40" />
-        <p className="text-xs">Select a file to preview diff</p>
+        <p className="text-xs">{t('diff.emptyPrompt')}</p>
       </div>
     );
   }
@@ -111,7 +113,8 @@ export function DiffViewer({
                 : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
             }`}
           >
-            {badgeOverride || (selectedFileStaged ? 'Staged' : 'Working Tree')}
+            {badgeOverride ||
+              (selectedFileStaged ? t('diff.stagedBadge') : t('diff.workingTreeBadge'))}
           </span>
           <div className="flex items-center gap-1 text-[11px] font-mono shrink-0">
             <span className="text-emerald-600 dark:text-emerald-400">+{addedLines}</span>
@@ -127,7 +130,7 @@ export function DiffViewer({
             className={`p-1 rounded ${
               diffMode === 'unified' ? 'bg-white dark:bg-gray-900 shadow-xs' : 'text-gray-500'
             }`}
-            title="Unified view"
+            title={t('diff.unifiedTooltip')}
           >
             <AlignLeft className="w-3.5 h-3.5" />
           </button>
@@ -137,7 +140,7 @@ export function DiffViewer({
             className={`p-1 rounded ${
               diffMode === 'split' ? 'bg-white dark:bg-gray-900 shadow-xs' : 'text-gray-500'
             }`}
-            title="Split side-by-side view"
+            title={t('diff.splitTooltip')}
           >
             <Split className="w-3.5 h-3.5" />
           </button>
@@ -150,7 +153,7 @@ export function DiffViewer({
           <span className="flex items-center gap-1.5">
             <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
             <span>
-              Large diff truncated ({totalLines ?? '3000+'} lines) to keep UI responsive.
+              {t('diff.largeNotice', { lines: totalLines ?? '3000+' })}
             </span>
           </span>
           <button
@@ -158,7 +161,7 @@ export function DiffViewer({
             onClick={handleLoadFull}
             className="px-2 py-0.5 rounded bg-amber-600 hover:bg-amber-700 text-white font-semibold"
           >
-            Load Full Diff
+            {t('diff.loadFull')}
           </button>
         </div>
       )}
@@ -166,11 +169,9 @@ export function DiffViewer({
       {/* Diff Content Body */}
       <div className="flex-1 overflow-auto p-2">
         {isBinary ? (
-          <div className="py-12 text-center text-xs text-gray-400">
-            Binary file changes cannot be displayed as text.
-          </div>
+          <div className="py-12 text-center text-xs text-gray-400">{t('diff.binaryNotice')}</div>
         ) : hunks.length === 0 ? (
-          <div className="py-12 text-center text-xs text-gray-400">No content changes.</div>
+          <div className="py-12 text-center text-xs text-gray-400">{t('diff.noChanges')}</div>
         ) : (
           <div className="space-y-4">
             {hunks.map((hunk, hIdx) => (
@@ -232,7 +233,6 @@ function HunkBlock({
         <div className="divide-y divide-gray-100 dark:divide-gray-800/40 text-[11px]">
           {splitRows.map((row, rIdx) => (
             <div key={rIdx} className="grid grid-cols-2 divide-x divide-gray-200 dark:divide-gray-800">
-              {/* Left (Old) */}
               <div
                 className={`flex items-start min-w-0 ${
                   row.left?.origin === '-'
@@ -250,7 +250,6 @@ function HunkBlock({
                 </pre>
               </div>
 
-              {/* Right (New) */}
               <div
                 className={`flex items-start min-w-0 ${
                   row.right?.origin === '+'

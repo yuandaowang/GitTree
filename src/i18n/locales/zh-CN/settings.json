@@ -1,0 +1,32 @@
+{
+  "title": "GitTree 设置",
+  "appearanceTheme": "外观主题",
+  "language": "界面语言",
+  "defaultTerminal": "默认终端 / 编辑器",
+  "terminalOptions": {
+    "default": "macOS 终端 (Terminal)",
+    "iterm": "iTerm2",
+    "warp": "Warp",
+    "ghostty": "Ghostty",
+    "vscode": "Visual Studio Code"
+  },
+  "refreshInterval": "后台状态定时刷新频率",
+  "refreshOptions": {
+    "disabled": "仅靠本地 FSEvents 监听（关闭定时轮询）",
+    "30s": "每 30 秒",
+    "60s": "每 60 秒（推荐）",
+    "300s": "每 5 分钟"
+  },
+  "scanDirectories": "工作区扫描目录 ({{count}})",
+  "scanAllNow": "立即全部扫描",
+  "scanning": "扫描中...",
+  "dirPlaceholder": "/Users/username/Coding（或点击右侧浏览）",
+  "noSavedDirs": "暂无保存的扫描目录。",
+  "saveSettings": "保存设置",
+  "toast": {
+    "saved": "设置已保存",
+    "saveFailed": "保存设置失败: {{error}}",
+    "scannedSynced": "已扫描并同步 {{count}} 个仓库",
+    "scanFailed": "扫描失败: {{error}}"
+  }
+}

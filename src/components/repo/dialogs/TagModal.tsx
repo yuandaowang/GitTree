@@ -1,8 +1,10 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useRepoStore } from '../../../stores/useRepoStore';
 import { Tag, X, Plus, Trash2, Upload, Globe } from 'lucide-react';
 
 export function TagModal() {
+  const { t } = useTranslation('repo');
   const {
     activeModal,
     setActiveModal,
@@ -36,13 +38,13 @@ export function TagModal() {
   };
 
   const handleDelete = async (name: string) => {
-    if (window.confirm(`Delete local tag "${name}"?`)) {
+    if (window.confirm(t('dialogs.tag.confirmDeleteLocal', { name }))) {
       await deleteTag(name);
     }
   };
 
   const handleDeleteRemote = async (name: string) => {
-    if (window.confirm(`Delete tag "${name}" on remote "origin"?`)) {
+    if (window.confirm(t('dialogs.tag.confirmDeleteRemote', { name }))) {
       await deleteRemoteTag(name);
     }
   };
@@ -53,7 +55,7 @@ export function TagModal() {
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-800">
           <h2 className="text-sm font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
             <Tag className="w-4 h-4 text-amber-500" />
-            <span>Manage Tags</span>
+            <span>{t('dialogs.tag.title')}</span>
           </h2>
           <button
             type="button"
@@ -71,21 +73,21 @@ export function TagModal() {
             className="space-y-3 p-3 bg-gray-50 dark:bg-gray-800/60 rounded-xl border border-gray-100 dark:border-gray-800"
           >
             <span className="font-bold text-gray-700 dark:text-gray-300 block">
-              Create Tag
+              {t('dialogs.tag.createTitle')}
             </span>
             <div className="grid grid-cols-2 gap-2">
               <input
                 type="text"
                 value={tagName}
                 onChange={(e) => setTagName(e.target.value)}
-                placeholder="Tag name (e.g. v1.0.0)"
+                placeholder={t('dialogs.tag.namePlaceholder')}
                 className="h-8 px-3 text-xs bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg outline-none focus:border-amber-500 font-mono"
               />
               <input
                 type="text"
                 value={targetCommit}
                 onChange={(e) => setTargetCommit(e.target.value)}
-                placeholder="Target commit SHA (default HEAD)"
+                placeholder={t('dialogs.tag.targetPlaceholder')}
                 className="h-8 px-3 text-xs bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg outline-none focus:border-amber-500 font-mono"
               />
             </div>
@@ -93,7 +95,7 @@ export function TagModal() {
               type="text"
               value={tagMessage}
               onChange={(e) => setTagMessage(e.target.value)}
-              placeholder="Annotation message (leave empty for lightweight tag)..."
+              placeholder={t('dialogs.tag.messagePlaceholder')}
               className="w-full h-8 px-3 text-xs bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg outline-none focus:border-amber-500"
             />
             <div className="flex justify-end pt-1">
@@ -103,7 +105,7 @@ export function TagModal() {
                 className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-semibold flex items-center gap-1 disabled:opacity-50"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Create Tag</span>
+                <span>{t('dialogs.tag.createButton')}</span>
               </button>
             </div>
           </form>
@@ -112,7 +114,7 @@ export function TagModal() {
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <span className="font-bold text-gray-700 dark:text-gray-300">
-                Tags ({tags.length})
+                {t('dialogs.tag.listTitle', { count: tags.length })}
               </span>
               {tags.length > 0 && (
                 <button
@@ -122,52 +124,52 @@ export function TagModal() {
                   className="text-teal-600 hover:text-teal-700 dark:text-teal-400 font-semibold flex items-center gap-1 disabled:opacity-50"
                 >
                   <Upload className="w-3 h-3" />
-                  <span>Push All Tags</span>
+                  <span>{t('dialogs.tag.pushAll')}</span>
                 </button>
               )}
             </div>
             <div className="max-h-52 overflow-y-auto space-y-1 pr-1">
               {tags.length === 0 ? (
-                <div className="py-4 text-center text-gray-400">No tags in repository</div>
+                <div className="py-4 text-center text-gray-400">{t('dialogs.tag.empty')}</div>
               ) : (
-                tags.map((t) => (
+                tags.map((tItem) => (
                   <div
-                    key={t.name}
+                    key={tItem.name}
                     className="flex items-center justify-between px-3 py-2 rounded-lg border bg-white dark:bg-gray-800 border-gray-100 dark:border-gray-800 text-xs"
                   >
                     <div className="flex items-center gap-2 truncate min-w-0 pr-2">
                       <Tag className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                      <span className="font-bold font-mono">{t.name}</span>
-                      {t.message && (
-                        <span className="text-gray-400 truncate text-[11px]">{t.message}</span>
+                      <span className="font-bold font-mono">{tItem.name}</span>
+                      {tItem.message && (
+                        <span className="text-gray-400 truncate text-[11px]">{tItem.message}</span>
                       )}
                     </div>
 
                     <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
-                        onClick={() => void pushTag(t.name)}
+                        onClick={() => void pushTag(tItem.name)}
                         disabled={executingCmd}
                         className="px-2 py-0.5 rounded bg-gray-100 dark:bg-gray-700 hover:bg-teal-600 hover:text-white font-medium flex items-center gap-1 transition-colors"
-                        title="Push tag to origin"
+                        title={t('dialogs.tag.pushTooltip')}
                       >
                         <Upload className="w-3 h-3" />
-                        <span>Push</span>
+                        <span>{t('dialogs.tag.push')}</span>
                       </button>
                       <button
                         type="button"
-                        onClick={() => void handleDeleteRemote(t.name)}
+                        onClick={() => void handleDeleteRemote(tItem.name)}
                         disabled={executingCmd}
                         className="p-1 hover:text-rose-600 text-gray-400"
-                        title="Delete remote tag on origin"
+                        title={t('dialogs.tag.deleteRemoteTooltip')}
                       >
                         <Globe className="w-3.5 h-3.5" />
                       </button>
                       <button
                         type="button"
-                        onClick={() => void handleDelete(t.name)}
+                        onClick={() => void handleDelete(tItem.name)}
                         className="p-1 hover:text-rose-600 text-gray-400"
-                        title="Delete local tag"
+                        title={t('dialogs.tag.deleteLocalTooltip')}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>

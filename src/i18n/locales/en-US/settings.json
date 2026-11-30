@@ -1,0 +1,32 @@
+{
+  "title": "GitTree Settings",
+  "appearanceTheme": "Appearance Theme",
+  "language": "Interface Language",
+  "defaultTerminal": "Default Terminal / Editor",
+  "terminalOptions": {
+    "default": "macOS Terminal",
+    "iterm": "iTerm2",
+    "warp": "Warp",
+    "ghostty": "Ghostty",
+    "vscode": "Visual Studio Code"
+  },
+  "refreshInterval": "Background Status Refresh Interval",
+  "refreshOptions": {
+    "disabled": "Disabled (FSEvents local watch only)",
+    "30s": "Every 30 seconds",
+    "60s": "Every 60 seconds (Recommended)",
+    "300s": "Every 5 minutes"
+  },
+  "scanDirectories": "Workspace Scan Directories ({{count}})",
+  "scanAllNow": "Scan All Now",
+  "scanning": "Scanning...",
+  "dirPlaceholder": "/Users/username/Coding (or click Browse)",
+  "noSavedDirs": "No saved scan directories.",
+  "saveSettings": "Save Settings",
+  "toast": {
+    "saved": "Settings saved",
+    "saveFailed": "Failed to save settings: {{error}}",
+    "scannedSynced": "Scanned and synced {{count}} repositories",
+    "scanFailed": "Scan failed: {{error}}"
+  }
+}

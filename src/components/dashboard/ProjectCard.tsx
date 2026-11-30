@@ -1,7 +1,9 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { Project } from '../../types';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { labelCatalog, labelColorClass } from '../../lib/labels';
+import { formatRelativeTime } from '../../lib/format';
 import { tauriApi } from '../../lib/tauri';
 import toast from 'react-hot-toast';
 import {
@@ -29,16 +31,8 @@ interface ProjectCardProps {
   project: Project;
 }
 
-function formatRelativeTime(iso: string | null): string {
-  if (!iso) return 'No commits yet';
-  const diffSec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
-  if (diffSec < 60) return 'just now';
-  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
-  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
-  return `${Math.floor(diffSec / 86400)}d ago`;
-}
-
 export function ProjectCard({ project }: ProjectCardProps) {
+  const { t } = useTranslation(['dashboard', 'common']);
   const {
     projects,
     density,
@@ -78,7 +72,7 @@ export function ProjectCard({ project }: ProjectCardProps) {
   const isError = project.projectStatus === 'error';
   const git = project.gitStatus;
 
-  const currentBranch = git?.currentBranch || (git?.isRepo ? 'HEAD' : '未连接');
+  const currentBranch = git?.currentBranch || (git?.isRepo ? 'HEAD' : t('common:status.notConnected'));
   const ahead = git?.unpushedCommits ?? 0;
   const behind = git?.behindCommits ?? 0;
   const uncommitted = git?.uncommittedFiles ?? 0;
@@ -111,11 +105,7 @@ export function ProjectCard({ project }: ProjectCardProps) {
 
   const handleDelete = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (
-      window.confirm(
-        `Remove repository "${project.name}" from GitTree? (Local files will NOT be deleted)`
-      )
-    ) {
+    if (window.confirm(t('dashboard:card.confirmRemove', { name: project.name }))) {
       void deleteProject(project.id);
     }
   };
@@ -123,7 +113,7 @@ export function ProjectCard({ project }: ProjectCardProps) {
   const handleOpenTerminal = (e: React.MouseEvent) => {
     e.stopPropagation();
     tauriApi.openInTerminal(project.localPath).catch((err) => {
-      toast.error(`Could not open terminal: ${String(err)}`);
+      toast.error(t('dashboard:toast.terminalFailed', { error: String(err) }));
     });
   };
 
@@ -131,7 +121,7 @@ export function ProjectCard({ project }: ProjectCardProps) {
     e.stopPropagation();
     if (!project.remoteUrl) return;
     tauriApi.openExternalUrl(project.remoteUrl).catch((err) => {
-      toast.error(`Could not open remote URL: ${String(err)}`);
+      toast.error(t('dashboard:toast.remoteOpenFailed', { error: String(err) }));
     });
   };
 
@@ -187,7 +177,6 @@ export function ProjectCard({ project }: ProjectCardProps) {
     };
 
     const handleMove = (ev: PointerEvent) => {
-      // Auto-scroll near edges
       if (scrollEl) {
         const rect = scrollEl.getBoundingClientRect();
         if (ev.clientY < rect.top + 64) {
@@ -251,7 +240,7 @@ export function ProjectCard({ project }: ProjectCardProps) {
             onClick={(e) => e.stopPropagation()}
             onDoubleClick={(e) => e.stopPropagation()}
             className="mt-0.5 p-0.5 -ml-1 rounded text-gray-300 hover:text-gray-600 dark:text-gray-600 dark:hover:text-gray-300 cursor-grab active:cursor-grabbing shrink-0 touch-none"
-            title="Drag to reorder cards"
+            title={t('dashboard:card.dragHandleTooltip')}
           >
             <GripVertical className="w-3.5 h-3.5" />
           </button>
@@ -265,7 +254,7 @@ export function ProjectCard({ project }: ProjectCardProps) {
           />
 
           {isError && (
-            <span title="Error checking repository">
+            <span title={t('dashboard:card.repoErrorTooltip')}>
               <AlertCircle className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
             </span>
           )}
@@ -275,7 +264,7 @@ export function ProjectCard({ project }: ProjectCardProps) {
               <span>{project.name}</span>
               {project.archived && (
                 <span className="text-[9px] px-1.5 py-0.2 rounded bg-orange-100 dark:bg-orange-950 text-orange-700 dark:text-orange-300 font-semibold">
-                  Archived
+                  {t('common:status.archived')}
                 </span>
               )}
             </h3>
@@ -287,7 +276,7 @@ export function ProjectCard({ project }: ProjectCardProps) {
                   onClick={handleOpenRemote}
                   onDoubleClick={(e) => e.stopPropagation()}
                   className="truncate hover:text-teal-600 dark:hover:text-teal-400 flex items-center gap-0.5 text-left"
-                  title="Open repository in browser"
+                  title={t('dashboard:card.openRemoteTooltip')}
                 >
                   <span className="truncate">
                     {project.remoteUrl.replace(/^https?:\/\//, '').replace(/^git@/, '')}
@@ -295,7 +284,7 @@ export function ProjectCard({ project }: ProjectCardProps) {
                   <ExternalLink className="w-2.5 h-2.5 shrink-0 opacity-60" />
                 </button>
               ) : (
-                <span className="font-medium text-gray-400">Local Only</span>
+                <span className="font-medium text-gray-400">{t('common:status.localOnly')}</span>
               )}
             </div>
           </div>
@@ -307,7 +296,11 @@ export function ProjectCard({ project }: ProjectCardProps) {
             type="button"
             onClick={handleToggleFavorite}
             className="p-1 hover:text-amber-500 transition-colors"
-            title={isFavorite ? 'Unfavorite' : 'Favorite'}
+            title={
+              isFavorite
+                ? t('dashboard:card.unfavoriteTooltip')
+                : t('dashboard:card.favoriteTooltip')
+            }
           >
             <Star className={`w-3.5 h-3.5 ${isFavorite ? 'fill-amber-500 text-amber-500' : ''}`} />
           </button>
@@ -317,7 +310,7 @@ export function ProjectCard({ project }: ProjectCardProps) {
             onClick={handleRefresh}
             disabled={isRefreshing}
             className="p-1 hover:text-teal-600 transition-colors"
-            title="Refresh repo status"
+            title={t('dashboard:card.refreshTooltip')}
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-teal-600' : ''}`} />
           </button>
@@ -329,7 +322,7 @@ export function ProjectCard({ project }: ProjectCardProps) {
               setMenuOpen(!menuOpen);
             }}
             className="p-1 hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
-            title="More actions"
+            title={t('dashboard:card.moreActionsTooltip')}
           >
             <MoreHorizontal className="w-3.5 h-3.5" />
           </button>
@@ -338,7 +331,7 @@ export function ProjectCard({ project }: ProjectCardProps) {
             type="button"
             onClick={handleDelete}
             className="p-1 hover:text-rose-600 transition-colors"
-            title="Remove from project list"
+            title={t('dashboard:card.removeTooltip')}
           >
             <Trash2 className="w-3.5 h-3.5" />
           </button>
@@ -347,7 +340,7 @@ export function ProjectCard({ project }: ProjectCardProps) {
             <div
               onClick={(e) => e.stopPropagation()}
               onDoubleClick={(e) => e.stopPropagation()}
-              className="absolute right-0 top-7 w-44 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-xl py-1 z-30 text-xs text-gray-700 dark:text-gray-200"
+              className="absolute right-0 top-7 w-48 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-xl py-1 z-30 text-xs text-gray-700 dark:text-gray-200"
             >
               <button
                 type="button"
@@ -358,7 +351,7 @@ export function ProjectCard({ project }: ProjectCardProps) {
                 className="w-full px-3 py-1.5 text-left hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center gap-2"
               >
                 <Folder className="w-3.5 h-3.5 text-teal-600" />
-                <span>Open Workspace Tab</span>
+                <span>{t('dashboard:card.menu.openWorkspace')}</span>
               </button>
               <button
                 type="button"
@@ -369,19 +362,19 @@ export function ProjectCard({ project }: ProjectCardProps) {
                 className="w-full px-3 py-1.5 text-left hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center gap-2"
               >
                 <FolderOpen className="w-3.5 h-3.5 text-gray-400" />
-                <span>Open in Finder</span>
+                <span>{t('dashboard:card.menu.openFinder')}</span>
               </button>
               <button
                 type="button"
                 onClick={() => {
                   setMenuOpen(false);
                   void navigator.clipboard?.writeText(project.localPath);
-                  toast.success('Path copied');
+                  toast.success(t('dashboard:toast.pathCopied'));
                 }}
                 className="w-full px-3 py-1.5 text-left hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center gap-2"
               >
                 <Copy className="w-3.5 h-3.5 text-gray-400" />
-                <span>Copy Local Path</span>
+                <span>{t('dashboard:card.menu.copyPath')}</span>
               </button>
               <button
                 type="button"
@@ -392,7 +385,11 @@ export function ProjectCard({ project }: ProjectCardProps) {
                 className="w-full px-3 py-1.5 text-left hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center gap-2"
               >
                 <Archive className="w-3.5 h-3.5 text-amber-500" />
-                <span>{project.archived ? 'Unarchive Project' : 'Archive Project'}</span>
+                <span>
+                  {project.archived
+                    ? t('dashboard:card.menu.unarchive')
+                    : t('dashboard:card.menu.archive')}
+                </span>
               </button>
             </div>
           )}
@@ -428,7 +425,7 @@ export function ProjectCard({ project }: ProjectCardProps) {
                 value={newLabelInput}
                 onChange={(e) => setNewLabelInput(e.target.value)}
                 onBlur={() => setIsAddingLabel(false)}
-                placeholder="Label..."
+                placeholder={t('dashboard:card.labelPlaceholder')}
                 className="h-5 px-1.5 text-[11px] bg-white dark:bg-gray-800 border border-teal-500 rounded text-gray-900 dark:text-gray-100 outline-none w-24"
               />
             </form>
@@ -460,7 +457,7 @@ export function ProjectCard({ project }: ProjectCardProps) {
             className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] text-gray-500 hover:text-teal-700 dark:hover:text-teal-300 rounded border border-dashed border-gray-300 dark:border-gray-700 hover:border-teal-500 transition-colors"
           >
             <Plus className="w-2.5 h-2.5" />
-            <span>Label</span>
+            <span>{t('dashboard:card.labelButton')}</span>
           </button>
         )}
       </div>
@@ -503,7 +500,7 @@ export function ProjectCard({ project }: ProjectCardProps) {
                 className={`inline-flex items-center gap-0.5 font-mono ${
                   ahead > 0 ? 'text-amber-600 dark:text-amber-400 font-bold' : ''
                 }`}
-                title={`${ahead} unpushed commits ahead of upstream`}
+                title={t('dashboard:card.aheadTooltip', { count: ahead })}
               >
                 <ArrowUp className="w-3 h-3" />
                 <span>{ahead}</span>
@@ -513,14 +510,16 @@ export function ProjectCard({ project }: ProjectCardProps) {
                 className={`inline-flex items-center gap-0.5 font-mono ${
                   behind > 0 ? 'text-amber-600 dark:text-amber-400 font-bold' : ''
                 }`}
-                title={`${behind} commits behind upstream`}
+                title={t('dashboard:card.behindTooltip', { count: behind })}
               >
                 <ArrowDown className="w-3 h-3" />
                 <span>{behind}</span>
               </span>
             </div>
           ) : (
-            <span className="text-[10px] text-gray-400 font-medium">未连接</span>
+            <span className="text-[10px] text-gray-400 font-medium">
+              {t('common:status.notConnected')}
+            </span>
           )}
 
           <span
@@ -529,7 +528,7 @@ export function ProjectCard({ project }: ProjectCardProps) {
                 ? 'text-rose-600 dark:text-rose-400 font-bold'
                 : 'text-gray-500 dark:text-gray-400'
             }`}
-            title={`${uncommitted} uncommitted changes`}
+            title={t('dashboard:card.uncommittedTooltip', { count: uncommitted })}
           >
             <FileDiff className="w-3 h-3" />
             <span>{uncommitted}</span>
@@ -540,7 +539,7 @@ export function ProjectCard({ project }: ProjectCardProps) {
           type="button"
           onClick={handleOpenTerminal}
           className="p-1 rounded text-gray-400 hover:text-teal-600 hover:bg-teal-50 dark:hover:bg-teal-950/40 transition-colors"
-          title="Open in Terminal"
+          title={t('dashboard:card.openTerminalTooltip')}
         >
           <Terminal className="w-3.5 h-3.5" />
         </button>

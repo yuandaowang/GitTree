@@ -1,8 +1,10 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useRepoStore } from '../../../stores/useRepoStore';
 import { Download, X } from 'lucide-react';
 
 export function PullModal() {
+  const { t } = useTranslation(['repo', 'common']);
   const { activeModal, setActiveModal, doPull, executingCmd, branches } = useRepoStore();
   const [remote] = useState('origin');
   const [rebase, setRebase] = useState(false);
@@ -23,7 +25,7 @@ export function PullModal() {
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-800">
           <h2 className="text-sm font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
             <Download className="w-4 h-4 text-blue-600" />
-            <span>Pull Remote Changes</span>
+            <span>{t('repo:dialogs.pull.title')}</span>
           </h2>
           <button
             onClick={() => setActiveModal(null)}
@@ -36,7 +38,7 @@ export function PullModal() {
         <form onSubmit={handleSubmit} className="p-5 space-y-4 text-xs">
           <div>
             <label className="font-semibold text-gray-700 dark:text-gray-300 block mb-1">
-              Remote
+              {t('repo:dialogs.pull.remote')}
             </label>
             <input
               type="text"
@@ -48,7 +50,7 @@ export function PullModal() {
 
           <div>
             <label className="font-semibold text-gray-700 dark:text-gray-300 block mb-1">
-              Branch to pull
+              {t('repo:dialogs.pull.branch')}
             </label>
             <input
               type="text"
@@ -66,7 +68,7 @@ export function PullModal() {
               className="rounded border-gray-300 text-teal-600"
             />
             <span className="text-gray-700 dark:text-gray-300">
-              Rebase instead of merge (`git pull --rebase`)
+              {t('repo:dialogs.pull.rebase')}
             </span>
           </label>
 
@@ -76,14 +78,14 @@ export function PullModal() {
               onClick={() => setActiveModal(null)}
               className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 text-gray-600 hover:bg-gray-100 font-medium"
             >
-              Cancel
+              {t('common:actions.cancel')}
             </button>
             <button
               type="submit"
               disabled={executingCmd}
               className="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-semibold flex items-center gap-1.5 disabled:opacity-50"
             >
-              <span>{executingCmd ? 'Pulling...' : 'Pull'}</span>
+              <span>{executingCmd ? t('repo:dialogs.pull.submitting') : t('repo:dialogs.pull.submit')}</span>
             </button>
           </div>
         </form>

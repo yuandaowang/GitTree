@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { tauriApi } from '../../lib/tauri';
 import { labelColorClass } from '../../lib/labels';
@@ -26,6 +27,7 @@ interface AddProjectModalProps {
 type TabMode = 'scan' | 'local' | 'clone' | 'sourcetree' | 'bitgit';
 
 export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
+  const { t } = useTranslation(['dashboard', 'common']);
   const { loadProjects, refreshAllProjects } = useWorkspaceStore();
   const [mode, setMode] = useState<TabMode>('scan');
 
@@ -86,7 +88,7 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
       const picked = await tauriApi.pickDirectory();
       if (picked) setter(picked);
     } catch (err: unknown) {
-      toast.error(`Folder picker failed: ${String(err)}`);
+      toast.error(t('dashboard:toast.folderPickerFailed', { error: String(err) }));
     }
   };
 
@@ -97,7 +99,7 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
     try {
       const scanned = await tauriApi.scanDirectory(localPath.trim(), 1);
       if (scanned.length === 0) {
-        toast.error('The selected path does not appear to be a valid Git repository.');
+        toast.error(t('dashboard:addModal.local.invalidRepo'));
         setIsSubmitting(false);
         return;
       }
@@ -105,10 +107,10 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
       await tauriApi.upsertProject(p);
       await loadProjects();
       void refreshAllProjects(true);
-      toast.success(`Repository "${p.name}" added`);
+      toast.success(t('dashboard:addModal.local.addedToast', { name: p.name }));
       onClose();
     } catch (err: unknown) {
-      toast.error(`Error adding project: ${String(err)}`);
+      toast.error(t('dashboard:toast.addFailed', { error: String(err) }));
     } finally {
       setIsSubmitting(false);
     }
@@ -122,12 +124,12 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
       setScanResults(results);
       setSelectedScanIds(new Set(results.map((r) => r.id)));
       if (results.length === 0) {
-        toast('No Git repositories found in this path');
+        toast(t('dashboard:addModal.scan.noneFound'));
       } else {
-        toast.success(`Found ${results.length} repositories`);
+        toast.success(t('dashboard:addModal.scan.foundToast', { count: results.length }));
       }
     } catch (err: unknown) {
-      toast.error(`Scan failed: ${String(err)}`);
+      toast.error(t('dashboard:toast.scanFailed', { error: String(err) }));
     } finally {
       setIsScanning(false);
     }
@@ -143,10 +145,10 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
       }
       await loadProjects();
       void refreshAllProjects(true);
-      toast.success(`Added ${toSave.length} repositories`);
+      toast.success(t('dashboard:addModal.scan.addedToast', { count: toSave.length }));
       onClose();
     } catch (err: unknown) {
-      toast.error(`Save failed: ${String(err)}`);
+      toast.error(t('dashboard:toast.saveFailed', { error: String(err) }));
     } finally {
       setIsSubmitting(false);
     }
@@ -169,10 +171,10 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
     try {
       const project = await tauriApi.gitClone(url, fullTarget);
       await loadProjects();
-      toast.success(`Cloned "${project.name}" successfully`);
+      toast.success(t('dashboard:addModal.clone.successToast', { name: project.name }));
       onClose();
     } catch (err: unknown) {
-      toast.error(`Clone failed: ${String(err)}`);
+      toast.error(t('dashboard:toast.cloneFailed', { error: String(err) }));
     } finally {
       setIsCloning(false);
     }
@@ -185,12 +187,10 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
     try {
       const imported = await tauriApi.importSourcetreeProjects(selected);
       await loadProjects();
-      toast.success(
-        `Successfully imported ${imported.length} repositories and group labels from SourceTree!`
-      );
+      toast.success(t('dashboard:addModal.sourcetree.successToast', { count: imported.length }));
       onClose();
     } catch (err: unknown) {
-      toast.error(`SourceTree import failed: ${String(err)}`);
+      toast.error(t('dashboard:toast.sourcetreeImportFailed', { error: String(err) }));
     } finally {
       setIsImportingSt(false);
     }
@@ -201,10 +201,10 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
     try {
       const imported = await tauriApi.importBitgitProjects();
       await loadProjects();
-      toast.success(`Successfully imported ${imported.length} projects and labels from BitGit!`);
+      toast.success(t('dashboard:addModal.bitgit.successToast', { count: imported.length }));
       onClose();
     } catch (err: unknown) {
-      toast.error(`BitGit import failed: ${String(err)}`);
+      toast.error(t('dashboard:toast.bitgitImportFailed', { error: String(err) }));
     } finally {
       setIsImporting(false);
     }
@@ -217,7 +217,7 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-800">
           <h2 className="text-base font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
             <FolderPlus className="w-5 h-5 text-teal-600" />
-            <span>Add Repositories to GitTree</span>
+            <span>{t('dashboard:addModal.title')}</span>
           </h2>
           <button
             type="button"
@@ -240,7 +240,7 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
             }`}
           >
             <FolderSearch className="w-4 h-4" />
-            <span>Scan Directory</span>
+            <span>{t('dashboard:addModal.tabs.scan')}</span>
           </button>
 
           <button
@@ -253,7 +253,7 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
             }`}
           >
             <FolderPlus className="w-4 h-4" />
-            <span>Local Repo</span>
+            <span>{t('dashboard:addModal.tabs.local')}</span>
           </button>
 
           <button
@@ -266,7 +266,7 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
             }`}
           >
             <Globe className="w-4 h-4" />
-            <span>Clone Remote</span>
+            <span>{t('dashboard:addModal.tabs.clone')}</span>
           </button>
 
           <button
@@ -279,7 +279,7 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
             }`}
           >
             <GitBranch className="w-4 h-4" />
-            <span>Import SourceTree</span>
+            <span>{t('dashboard:addModal.tabs.sourcetree')}</span>
           </button>
 
           <button
@@ -292,7 +292,7 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
             }`}
           >
             <Share2 className="w-4 h-4" />
-            <span>Import BitGit</span>
+            <span>{t('dashboard:addModal.tabs.bitgit')}</span>
           </button>
         </div>
 
@@ -300,28 +300,25 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
         <div className="p-5 flex-1 overflow-y-auto max-h-[65vh]">
           {mode === 'scan' && (
             <div className="space-y-4">
-              <p className="text-xs text-gray-500">
-                Recursively discover Git repositories under your workspace directory. Skips
-                node_modules and build artifacts automatically.
-              </p>
+              <p className="text-xs text-gray-500">{t('dashboard:addModal.scan.hint')}</p>
 
               <div className="space-y-2">
                 <label className="text-xs font-semibold text-gray-700 dark:text-gray-300">
-                  Folder Path
+                  {t('dashboard:addModal.scan.folderLabel')}
                 </label>
                 <div className="flex gap-2">
                   <input
                     type="text"
                     value={scanDir}
                     onChange={(e) => setScanDir(e.target.value)}
-                    placeholder="/Users/.../Coding"
+                    placeholder={t('dashboard:addModal.scan.folderPlaceholder')}
                     className="flex-1 h-9 px-3 text-xs bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg outline-none focus:border-teal-500"
                   />
                   <button
                     type="button"
                     onClick={() => void handleBrowse(setScanDir)}
                     className="px-2.5 py-2 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 border border-gray-200 dark:border-gray-700 rounded-lg text-xs"
-                    title="Browse directory"
+                    title={t('dashboard:addModal.scan.browseTooltip')}
                   >
                     <FolderOpen className="w-4 h-4 text-gray-600 dark:text-gray-300" />
                   </button>
@@ -336,7 +333,11 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
                     ) : (
                       <Search className="w-3.5 h-3.5" />
                     )}
-                    <span>{isScanning ? 'Scanning...' : 'Scan'}</span>
+                    <span>
+                      {isScanning
+                        ? t('dashboard:addModal.scan.scanning')
+                        : t('dashboard:addModal.scan.button')}
+                    </span>
                   </button>
                 </div>
               </div>
@@ -344,7 +345,9 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
               {scanResults.length > 0 && (
                 <div className="space-y-2 pt-2 border-t border-gray-100 dark:border-gray-800">
                   <div className="flex items-center justify-between text-xs font-semibold text-gray-700 dark:text-gray-300">
-                    <span>Discovered Repositories ({scanResults.length})</span>
+                    <span>
+                      {t('dashboard:addModal.scan.discovered', { count: scanResults.length })}
+                    </span>
                     <button
                       type="button"
                       onClick={() =>
@@ -356,7 +359,9 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
                       }
                       className="text-teal-600 dark:text-teal-400 font-medium"
                     >
-                      {selectedScanIds.size === scanResults.length ? 'Deselect All' : 'Select All'}
+                      {selectedScanIds.size === scanResults.length
+                        ? t('dashboard:addModal.scan.deselectAll')
+                        : t('dashboard:addModal.scan.selectAll')}
                     </button>
                   </div>
 
@@ -396,7 +401,11 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
                       className="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>Add Selected ({selectedScanIds.size})</span>
+                      <span>
+                        {t('dashboard:addModal.scan.addSelected', {
+                          count: selectedScanIds.size,
+                        })}
+                      </span>
                     </button>
                   </div>
                 </div>
@@ -406,27 +415,25 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
 
           {mode === 'local' && (
             <form onSubmit={handleAddSingleLocal} className="space-y-4">
-              <p className="text-xs text-gray-500">
-                Directly register an existing local Git directory into GitTree.
-              </p>
+              <p className="text-xs text-gray-500">{t('dashboard:addModal.local.hint')}</p>
 
               <div className="space-y-2">
                 <label className="text-xs font-semibold text-gray-700 dark:text-gray-300">
-                  Local Repository Path
+                  {t('dashboard:addModal.local.pathLabel')}
                 </label>
                 <div className="flex gap-2">
                   <input
                     type="text"
                     value={localPath}
                     onChange={(e) => setLocalPath(e.target.value)}
-                    placeholder="/Users/username/Projects/my-app"
+                    placeholder={t('dashboard:addModal.local.pathPlaceholder')}
                     className="flex-1 h-9 px-3 text-xs bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg outline-none focus:border-teal-500"
                   />
                   <button
                     type="button"
                     onClick={() => void handleBrowse(setLocalPath)}
                     className="px-2.5 py-2 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 border border-gray-200 dark:border-gray-700 rounded-lg text-xs"
-                    title="Browse folder"
+                    title={t('dashboard:addModal.local.browseTooltip')}
                   >
                     <FolderOpen className="w-4 h-4 text-gray-600 dark:text-gray-300" />
                   </button>
@@ -439,7 +446,7 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
                   disabled={isSubmitting || !localPath.trim()}
                   className="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
                 >
-                  <span>Add Repository</span>
+                  <span>{t('dashboard:addModal.local.submit')}</span>
                 </button>
               </div>
             </form>
@@ -447,40 +454,38 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
 
           {mode === 'clone' && (
             <form onSubmit={handleClone} className="space-y-4">
-              <p className="text-xs text-gray-500">
-                Clone a remote Git repository via HTTPS or SSH using your system credentials.
-              </p>
+              <p className="text-xs text-gray-500">{t('dashboard:addModal.clone.hint')}</p>
 
               <div className="space-y-2">
                 <label className="text-xs font-semibold text-gray-700 dark:text-gray-300">
-                  Repository URL
+                  {t('dashboard:addModal.clone.urlLabel')}
                 </label>
                 <input
                   type="text"
                   value={cloneUrl}
                   onChange={(e) => setCloneUrl(e.target.value)}
-                  placeholder="https://github.com/org/repo.git or git@github.com:org/repo.git"
+                  placeholder={t('dashboard:addModal.clone.urlPlaceholder')}
                   className="w-full h-9 px-3 text-xs bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg outline-none focus:border-teal-500 font-mono"
                 />
               </div>
 
               <div className="space-y-2">
                 <label className="text-xs font-semibold text-gray-700 dark:text-gray-300">
-                  Parent Destination Directory
+                  {t('dashboard:addModal.clone.targetLabel')}
                 </label>
                 <div className="flex gap-2">
                   <input
                     type="text"
                     value={cloneTargetDir}
                     onChange={(e) => setCloneTargetDir(e.target.value)}
-                    placeholder="/Users/.../Coding"
+                    placeholder={t('dashboard:addModal.clone.targetPlaceholder')}
                     className="flex-1 h-9 px-3 text-xs bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg outline-none focus:border-teal-500 font-mono"
                   />
                   <button
                     type="button"
                     onClick={() => void handleBrowse(setCloneTargetDir)}
                     className="px-2.5 py-2 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 border border-gray-200 dark:border-gray-700 rounded-lg text-xs"
-                    title="Browse folder"
+                    title={t('dashboard:addModal.local.browseTooltip')}
                   >
                     <FolderOpen className="w-4 h-4 text-gray-600 dark:text-gray-300" />
                   </button>
@@ -498,7 +503,11 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
                   ) : (
                     <Download className="w-3.5 h-3.5" />
                   )}
-                  <span>{isCloning ? 'Cloning...' : 'Clone & Add'}</span>
+                  <span>
+                    {isCloning
+                      ? t('dashboard:addModal.clone.cloning')
+                      : t('dashboard:addModal.clone.submit')}
+                  </span>
                 </button>
               </div>
             </form>
@@ -509,11 +518,10 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <h3 className="text-sm font-bold text-gray-900 dark:text-gray-100">
-                    Migrate from SourceTree
+                    {t('dashboard:addModal.sourcetree.title')}
                   </h3>
                   <p className="text-xs text-gray-500 mt-0.5">
-                    Reads SourceTree bookmarks (`browser.plist`), preserves your folder groups as
-                    GitTree labels, and skips deleted paths automatically.
+                    {t('dashboard:addModal.sourcetree.hint')}
                   </p>
                 </div>
               </div>
@@ -521,7 +529,7 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
               {stLoading ? (
                 <div className="py-10 flex items-center justify-center gap-2 text-xs text-gray-400">
                   <Loader2 className="w-4 h-4 animate-spin text-teal-600" />
-                  <span>Reading SourceTree bookmarks...</span>
+                  <span>{t('dashboard:addModal.sourcetree.reading')}</span>
                 </div>
               ) : stError ? (
                 <div className="p-4 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300">
@@ -529,13 +537,16 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
                 </div>
               ) : stPreview.length === 0 ? (
                 <div className="py-8 text-center text-xs text-gray-400">
-                  No existing local Git repositories found in SourceTree bookmarks.
+                  {t('dashboard:addModal.sourcetree.empty')}
                 </div>
               ) : (
                 <div className="space-y-3">
                   <div className="flex items-center justify-between text-xs font-semibold text-gray-700 dark:text-gray-300">
                     <span>
-                      Found {stPreview.length} valid repositories ({stSelectedPaths.size} selected)
+                      {t('dashboard:addModal.sourcetree.foundSummary', {
+                        total: stPreview.length,
+                        selected: stSelectedPaths.size,
+                      })}
                     </span>
                     <button
                       type="button"
@@ -548,7 +559,9 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
                       }
                       className="text-teal-600 dark:text-teal-400 font-medium"
                     >
-                      {stSelectedPaths.size === stPreview.length ? 'Deselect All' : 'Select All'}
+                      {stSelectedPaths.size === stPreview.length
+                        ? t('dashboard:addModal.scan.deselectAll')
+                        : t('dashboard:addModal.scan.selectAll')}
                     </button>
                   </div>
 
@@ -610,8 +623,10 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
                       )}
                       <span>
                         {isImportingSt
-                          ? 'Importing...'
-                          : `One-Click Import from SourceTree (${stSelectedPaths.size})`}
+                          ? t('dashboard:addModal.sourcetree.importing')
+                          : t('dashboard:addModal.sourcetree.submit', {
+                              count: stSelectedPaths.size,
+                            })}
                       </span>
                     </button>
                   </div>
@@ -627,11 +642,10 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
               </div>
               <div className="space-y-1">
                 <h3 className="text-sm font-bold text-gray-900 dark:text-gray-100">
-                  Migrate from BitGit
+                  {t('dashboard:addModal.bitgit.title')}
                 </h3>
                 <p className="text-xs text-gray-500 max-w-sm mx-auto">
-                  Automatically read existing projects, folder paths, favorites, and label metadata
-                  from BitGit's local cache.
+                  {t('dashboard:addModal.bitgit.hint')}
                 </p>
               </div>
 
@@ -646,7 +660,11 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
                 ) : (
                   <Download className="w-4 h-4" />
                 )}
-                <span>{isImporting ? 'Importing...' : 'One-Click Import from BitGit'}</span>
+                <span>
+                  {isImporting
+                    ? t('dashboard:addModal.bitgit.importing')
+                    : t('dashboard:addModal.bitgit.submit')}
+                </span>
               </button>
             </div>
           )}

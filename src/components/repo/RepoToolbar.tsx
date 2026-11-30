@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { useRepoStore } from '../../stores/useRepoStore';
 import type { Project } from '../../types';
 import { tauriApi } from '../../lib/tauri';
@@ -21,6 +22,7 @@ interface RepoToolbarProps {
 }
 
 export function RepoToolbar({ project }: RepoToolbarProps) {
+  const { t } = useTranslation(['repo', 'dashboard']);
   const {
     files,
     doFetch,
@@ -37,7 +39,7 @@ export function RepoToolbar({ project }: RepoToolbarProps) {
 
   const handleOpenTerminal = () => {
     tauriApi.openInTerminal(project.localPath).catch((err) => {
-      toast.error(`Could not open terminal: ${err}`);
+      toast.error(t('dashboard:toast.terminalFailed', { error: String(err) }));
     });
   };
 
@@ -53,10 +55,10 @@ export function RepoToolbar({ project }: RepoToolbarProps) {
               ? 'bg-white dark:bg-gray-800 text-teal-600 dark:text-teal-400 shadow-xs'
               : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/50 dark:hover:bg-gray-800/50'
           }`}
-          title="Commit History & Graph"
+          title={t('repo:toolbar.historyTooltip')}
         >
           <History className="w-4 h-4 mb-0.5" />
-          <span>History</span>
+          <span>{t('repo:toolbar.history')}</span>
         </button>
 
         {/* Commit / File Status Button */}
@@ -68,7 +70,7 @@ export function RepoToolbar({ project }: RepoToolbarProps) {
               ? 'bg-white dark:bg-gray-800 text-teal-600 dark:text-teal-400 shadow-xs'
               : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/50 dark:hover:bg-gray-800/50'
           }`}
-          title="File Status & Commit Area"
+          title={t('repo:toolbar.commitTooltip')}
         >
           <div className="relative">
             <GitCommit className="w-4 h-4 mb-0.5" />
@@ -78,7 +80,7 @@ export function RepoToolbar({ project }: RepoToolbarProps) {
               </span>
             )}
           </div>
-          <span>Commit</span>
+          <span>{t('repo:toolbar.commit')}</span>
         </button>
 
         <div className="h-5 w-px bg-gray-200 dark:bg-gray-800 mx-1" />
@@ -89,7 +91,7 @@ export function RepoToolbar({ project }: RepoToolbarProps) {
           onClick={() => setActiveModal('pull')}
           disabled={executingCmd}
           className="relative flex flex-col items-center justify-center px-3 py-1 rounded-md text-[11px] font-medium text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/50 dark:hover:bg-gray-800/50 transition-colors"
-          title="Pull from remote"
+          title={t('repo:toolbar.pullTooltip')}
         >
           <div className="relative">
             <Download className="w-4 h-4 mb-0.5" />
@@ -100,7 +102,7 @@ export function RepoToolbar({ project }: RepoToolbarProps) {
               </span>
             )}
           </div>
-          <span>Pull</span>
+          <span>{t('repo:toolbar.pull')}</span>
         </button>
 
         {/* Push Button */}
@@ -109,7 +111,7 @@ export function RepoToolbar({ project }: RepoToolbarProps) {
           onClick={() => setActiveModal('push')}
           disabled={executingCmd}
           className="relative flex flex-col items-center justify-center px-3 py-1 rounded-md text-[11px] font-medium text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/50 dark:hover:bg-gray-800/50 transition-colors"
-          title="Push to remote"
+          title={t('repo:toolbar.pushTooltip')}
         >
           <div className="relative">
             <Upload className="w-4 h-4 mb-0.5" />
@@ -120,7 +122,7 @@ export function RepoToolbar({ project }: RepoToolbarProps) {
               </span>
             )}
           </div>
-          <span>Push</span>
+          <span>{t('repo:toolbar.push')}</span>
         </button>
 
         {/* Fetch Button */}
@@ -129,10 +131,10 @@ export function RepoToolbar({ project }: RepoToolbarProps) {
           onClick={() => void doFetch()}
           disabled={executingCmd}
           className="flex flex-col items-center justify-center px-3 py-1 rounded-md text-[11px] font-medium text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/50 dark:hover:bg-gray-800/50 transition-colors"
-          title="Fetch from all remotes"
+          title={t('repo:toolbar.fetchTooltip')}
         >
           <RefreshCw className={`w-4 h-4 mb-0.5 ${executingCmd ? 'animate-spin text-teal-600' : ''}`} />
-          <span>Fetch</span>
+          <span>{t('repo:toolbar.fetch')}</span>
         </button>
 
         <div className="h-5 w-px bg-gray-200 dark:bg-gray-800 mx-1" />
@@ -142,10 +144,10 @@ export function RepoToolbar({ project }: RepoToolbarProps) {
           type="button"
           onClick={() => setActiveModal('branch')}
           className="flex flex-col items-center justify-center px-3 py-1 rounded-md text-[11px] font-medium text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/50 dark:hover:bg-gray-800/50 transition-colors"
-          title="Create or switch branch"
+          title={t('repo:toolbar.branchTooltip')}
         >
           <GitBranch className="w-4 h-4 mb-0.5" />
-          <span>Branch</span>
+          <span>{t('repo:toolbar.branch')}</span>
         </button>
 
         {/* Tag */}
@@ -153,10 +155,10 @@ export function RepoToolbar({ project }: RepoToolbarProps) {
           type="button"
           onClick={() => setActiveModal('tag')}
           className="flex flex-col items-center justify-center px-3 py-1 rounded-md text-[11px] font-medium text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/50 dark:hover:bg-gray-800/50 transition-colors"
-          title="Create or manage tags"
+          title={t('repo:toolbar.tagTooltip')}
         >
           <Tag className="w-4 h-4 mb-0.5" />
-          <span>Tag</span>
+          <span>{t('repo:toolbar.tag')}</span>
         </button>
 
         {/* Stash */}
@@ -164,10 +166,10 @@ export function RepoToolbar({ project }: RepoToolbarProps) {
           type="button"
           onClick={() => setActiveModal('stash')}
           className="flex flex-col items-center justify-center px-3 py-1 rounded-md text-[11px] font-medium text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/50 dark:hover:bg-gray-800/50 transition-colors"
-          title="Stash changes"
+          title={t('repo:toolbar.stashTooltip')}
         >
           <Archive className="w-4 h-4 mb-0.5" />
-          <span>Stash</span>
+          <span>{t('repo:toolbar.stash')}</span>
         </button>
       </div>
 
@@ -177,17 +179,17 @@ export function RepoToolbar({ project }: RepoToolbarProps) {
           type="button"
           onClick={handleOpenTerminal}
           className="flex items-center gap-1 px-2.5 py-1.5 rounded-md hover:bg-gray-200/60 dark:hover:bg-gray-800 text-xs font-medium text-gray-700 dark:text-gray-300 transition-colors"
-          title="Open Repository in Terminal"
+          title={t('repo:toolbar.terminalTooltip')}
         >
           <Terminal className="w-3.5 h-3.5" />
-          <span>Terminal</span>
+          <span>{t('repo:toolbar.terminal')}</span>
         </button>
 
         <button
           type="button"
           onClick={() => void loadRepoData()}
           className="p-1.5 rounded-md hover:bg-gray-200/60 dark:hover:bg-gray-800 text-gray-700 dark:text-gray-300 transition-colors"
-          title="Reload Repository Status"
+          title={t('repo:toolbar.reloadTooltip')}
         >
           <RefreshCw className="w-3.5 h-3.5" />
         </button>

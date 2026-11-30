@@ -1,8 +1,10 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useRepoStore } from '../../../stores/useRepoStore';
 import { Upload, X } from 'lucide-react';
 
 export function PushModal() {
+  const { t } = useTranslation(['repo', 'common']);
   const { activeModal, setActiveModal, doPush, executingCmd, branches } = useRepoStore();
   const [remote] = useState('origin');
   const [setUpstream, setSetUpstream] = useState(true);
@@ -23,7 +25,7 @@ export function PushModal() {
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-800">
           <h2 className="text-sm font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
             <Upload className="w-4 h-4 text-teal-600" />
-            <span>Push Commits to Remote</span>
+            <span>{t('repo:dialogs.push.title')}</span>
           </h2>
           <button
             onClick={() => setActiveModal(null)}
@@ -36,7 +38,7 @@ export function PushModal() {
         <form onSubmit={handleSubmit} className="p-5 space-y-4 text-xs">
           <div>
             <label className="font-semibold text-gray-700 dark:text-gray-300 block mb-1">
-              Remote
+              {t('repo:dialogs.push.remote')}
             </label>
             <input
               type="text"
@@ -48,7 +50,7 @@ export function PushModal() {
 
           <div>
             <label className="font-semibold text-gray-700 dark:text-gray-300 block mb-1">
-              Branch to push
+              {t('repo:dialogs.push.branch')}
             </label>
             <input
               type="text"
@@ -66,7 +68,7 @@ export function PushModal() {
               className="rounded border-gray-300 text-teal-600"
             />
             <span className="text-gray-700 dark:text-gray-300">
-              Set upstream tracking branch (`-u`)
+              {t('repo:dialogs.push.setUpstream')}
             </span>
           </label>
 
@@ -76,14 +78,14 @@ export function PushModal() {
               onClick={() => setActiveModal(null)}
               className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 text-gray-600 hover:bg-gray-100 font-medium"
             >
-              Cancel
+              {t('common:actions.cancel')}
             </button>
             <button
               type="submit"
               disabled={executingCmd}
               className="px-4 py-1.5 bg-teal-600 hover:bg-teal-700 text-white rounded-lg font-semibold flex items-center gap-1.5 disabled:opacity-50"
             >
-              <span>{executingCmd ? 'Pushing...' : 'Push'}</span>
+              <span>{executingCmd ? t('repo:dialogs.push.submitting') : t('repo:dialogs.push.submit')}</span>
             </button>
           </div>
         </form>

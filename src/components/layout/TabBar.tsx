@@ -1,5 +1,7 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
+import { resolveLocale } from '../../i18n';
 import {
   X,
   Plus,
@@ -8,6 +10,7 @@ import {
   Moon,
   GitBranch,
   Settings,
+  Languages,
 } from 'lucide-react';
 
 interface TabBarProps {
@@ -16,6 +19,7 @@ interface TabBarProps {
 }
 
 export function TabBar({ onAddProject, onOpenSettings }: TabBarProps) {
+  const { t, i18n } = useTranslation(['dashboard', 'common']);
   const {
     tabs,
     activeTabId,
@@ -26,6 +30,8 @@ export function TabBar({ onAddProject, onOpenSettings }: TabBarProps) {
     isRefreshingAll,
     isDark,
     toggleTheme,
+    toggleLanguage,
+    settings,
   } = useWorkspaceStore();
 
   const handleAuxClick = (e: React.MouseEvent, tabId: string) => {
@@ -34,6 +40,8 @@ export function TabBar({ onAddProject, onOpenSettings }: TabBarProps) {
       closeTab(tabId);
     }
   };
+
+  const activeLocale = resolveLocale(settings.language ?? i18n.language);
 
   return (
     <header className="h-11 border-b border-gray-200 dark:border-gray-800 bg-gray-100/80 dark:bg-gray-950 flex items-center justify-between px-2 select-none z-20">
@@ -60,14 +68,14 @@ export function TabBar({ onAddProject, onOpenSettings }: TabBarProps) {
               }`}
               title={
                 tab.type === 'home'
-                  ? 'Dashboard (Projects Overview)'
+                  ? t('dashboard:tabs.homeTooltip')
                   : `${tab.title} (${tab.repoPath})`
               }
             >
               {tab.type === 'home' ? (
                 <>
                   <img src="/logo.png" alt="GitTree" className="w-4 h-4 rounded-sm shrink-0" />
-                  <span>Projects</span>
+                  <span>{t('dashboard:tabs.projects')}</span>
                   <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-gray-200 dark:bg-gray-800 text-gray-600 dark:text-gray-300 font-mono">
                     {projects.length}
                   </span>
@@ -77,14 +85,20 @@ export function TabBar({ onAddProject, onOpenSettings }: TabBarProps) {
                   <GitBranch className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
                   <span className="max-w-[120px] truncate">{tab.title}</span>
                   {project?.projectStatus === 'error' ? (
-                    <span className="w-1.5 h-1.5 rounded-full bg-rose-500" title="Repo state error" />
+                    <span
+                      className="w-1.5 h-1.5 rounded-full bg-rose-500"
+                      title={t('dashboard:tabs.repoErrorTooltip')}
+                    />
                   ) : hasDirty || hasAhead ? (
                     <span
                       className="w-1.5 h-1.5 rounded-full bg-amber-500"
-                      title="Has pending changes or unpushed commits"
+                      title={t('dashboard:tabs.repoPendingTooltip')}
                     />
                   ) : (
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500/70" title="Clean" />
+                    <span
+                      className="w-1.5 h-1.5 rounded-full bg-emerald-500/70"
+                      title={t('common:status.clean')}
+                    />
                   )}
                   <button
                     type="button"
@@ -93,7 +107,7 @@ export function TabBar({ onAddProject, onOpenSettings }: TabBarProps) {
                       closeTab(tab.id);
                     }}
                     className="p-0.5 rounded-md hover:bg-gray-200 dark:hover:bg-gray-800 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 opacity-60 group-hover:opacity-100 transition-opacity"
-                    title="Close tab (⌘W / Middle click)"
+                    title={t('dashboard:tabs.closeTabTooltip')}
                   >
                     <X className="w-3 h-3" />
                   </button>
@@ -108,9 +122,21 @@ export function TabBar({ onAddProject, onOpenSettings }: TabBarProps) {
       <div className="flex items-center gap-1.5">
         <button
           type="button"
+          onClick={toggleLanguage}
+          className="px-2 py-1 rounded-md text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/70 dark:hover:bg-gray-800 transition-colors flex items-center gap-1 text-[11px] font-semibold"
+          title={t('common:language.switchTooltip')}
+        >
+          <Languages className="w-3.5 h-3.5" />
+          <span>{activeLocale === 'zh-CN' ? '中' : 'EN'}</span>
+        </button>
+
+        <button
+          type="button"
           onClick={toggleTheme}
           className="p-1.5 rounded-md text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/70 dark:hover:bg-gray-800 transition-colors"
-          title={`Theme: ${isDark ? 'Dark' : 'Light'} (⌘D)`}
+          title={t('common:theme.toggleTooltip', {
+            mode: isDark ? t('common:theme.dark') : t('common:theme.light'),
+          })}
         >
           {isDark ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
         </button>
@@ -120,7 +146,7 @@ export function TabBar({ onAddProject, onOpenSettings }: TabBarProps) {
           onClick={() => void refreshAllProjects()}
           disabled={isRefreshingAll}
           className="p-1.5 rounded-md text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/70 dark:hover:bg-gray-800 transition-colors disabled:opacity-50"
-          title="Refresh all repositories (⌘R)"
+          title={t('dashboard:tabs.refreshAllTooltip')}
         >
           <RefreshCw className={`w-4 h-4 ${isRefreshingAll ? 'animate-spin text-teal-600' : ''}`} />
         </button>
@@ -129,17 +155,17 @@ export function TabBar({ onAddProject, onOpenSettings }: TabBarProps) {
           type="button"
           onClick={onAddProject}
           className="flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-white bg-teal-600 dark:bg-teal-700 hover:bg-teal-700 dark:hover:bg-teal-800 rounded-md shadow-xs transition-colors"
-          title="Add, scan, clone, or import repositories (⌘N)"
+          title={t('dashboard:tabs.addProjectTooltip')}
         >
           <Plus className="w-3.5 h-3.5" />
-          <span>Add Project</span>
+          <span>{t('dashboard:tabs.addProject')}</span>
         </button>
 
         <button
           type="button"
           onClick={onOpenSettings}
           className="p-1.5 rounded-md text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/70 dark:hover:bg-gray-800 transition-colors"
-          title="Settings (⌘,)"
+          title={t('dashboard:tabs.settingsTooltip')}
         >
           <Settings className="w-4 h-4" />
         </button>

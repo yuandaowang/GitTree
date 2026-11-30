@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { tauriApi } from '../../lib/tauri';
 import toast from 'react-hot-toast';
 import { Settings, X, FolderPlus, Trash2, Save, FolderSearch } from 'lucide-react';
-import type { AppSettings } from '../../types';
+import type { AppSettings, LanguagePreference } from '../../types';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -11,6 +12,7 @@ interface SettingsModalProps {
 }
 
 export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
+  const { t } = useTranslation(['settings', 'common']);
   const { settings, saveSettings, loadProjects, refreshAllProjects } = useWorkspaceStore();
   const [draft, setDraft] = useState<AppSettings>(settings);
   const [newDir, setNewDir] = useState('');
@@ -18,7 +20,7 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
 
   useEffect(() => {
     if (isOpen) {
-      setDraft(settings);
+      setDraft({ ...settings, language: settings.language ?? 'system' });
     }
   }, [isOpen, settings]);
 
@@ -47,9 +49,9 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
       }
       await loadProjects();
       void refreshAllProjects(true);
-      toast.success(`Scanned and synced ${total} repositories`);
+      toast.success(t('settings:toast.scannedSynced', { count: total }));
     } catch (e: unknown) {
-      toast.error(`Scan failed: ${String(e)}`);
+      toast.error(t('settings:toast.scanFailed', { error: String(e) }));
     } finally {
       setIsScanningAll(false);
     }
@@ -67,7 +69,7 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-800">
           <h2 className="text-sm font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
             <Settings className="w-4 h-4 text-teal-600" />
-            <span>GitTree Settings</span>
+            <span>{t('settings:title')}</span>
           </h2>
           <button
             type="button"
@@ -79,11 +81,28 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
         </div>
 
         <form onSubmit={handleSave} className="p-5 space-y-5 text-xs">
-          {/* Theme */}
+          {/* Language & Theme */}
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="font-semibold text-gray-700 dark:text-gray-300 block mb-1.5">
-                Appearance Theme
+                {t('settings:language')}
+              </label>
+              <select
+                value={draft.language ?? 'system'}
+                onChange={(e) =>
+                  setDraft({ ...draft, language: e.target.value as LanguagePreference })
+                }
+                className="w-full h-8 px-2.5 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-800 dark:text-gray-200"
+              >
+                <option value="system">{t('common:language.system')}</option>
+                <option value="zh-CN">{t('common:language.zh-CN')}</option>
+                <option value="en-US">{t('common:language.en-US')}</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="font-semibold text-gray-700 dark:text-gray-300 block mb-1.5">
+                {t('settings:appearanceTheme')}
               </label>
               <select
                 value={draft.theme}
@@ -92,52 +111,54 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                 }
                 className="w-full h-8 px-2.5 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-800 dark:text-gray-200"
               >
-                <option value="system">System Default</option>
-                <option value="light">Light</option>
-                <option value="dark">Dark</option>
+                <option value="system">{t('common:theme.system')}</option>
+                <option value="light">{t('common:theme.light')}</option>
+                <option value="dark">{t('common:theme.dark')}</option>
               </select>
             </div>
+          </div>
 
+          {/* Default Terminal & Refresh Interval */}
+          <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="font-semibold text-gray-700 dark:text-gray-300 block mb-1.5">
-                Default Terminal / Editor
+                {t('settings:defaultTerminal')}
               </label>
               <select
                 value={draft.defaultTerminal}
                 onChange={(e) => setDraft({ ...draft, defaultTerminal: e.target.value })}
                 className="w-full h-8 px-2.5 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-800 dark:text-gray-200"
               >
-                <option value="default">macOS Terminal</option>
-                <option value="iterm">iTerm2</option>
-                <option value="warp">Warp</option>
-                <option value="ghostty">Ghostty</option>
-                <option value="vscode">Visual Studio Code</option>
+                <option value="default">{t('settings:terminalOptions.default')}</option>
+                <option value="iterm">{t('settings:terminalOptions.iterm')}</option>
+                <option value="warp">{t('settings:terminalOptions.warp')}</option>
+                <option value="ghostty">{t('settings:terminalOptions.ghostty')}</option>
+                <option value="vscode">{t('settings:terminalOptions.vscode')}</option>
               </select>
             </div>
-          </div>
 
-          {/* Refresh Interval */}
-          <div>
-            <label className="font-semibold text-gray-700 dark:text-gray-300 block mb-1.5">
-              Background Status Refresh Interval
-            </label>
-            <select
-              value={draft.refreshInterval}
-              onChange={(e) => setDraft({ ...draft, refreshInterval: Number(e.target.value) })}
-              className="w-full h-8 px-2.5 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-800 dark:text-gray-200"
-            >
-              <option value={0}>Disabled (FSEvents local watch only)</option>
-              <option value={30}>Every 30 seconds</option>
-              <option value={60}>Every 60 seconds (Recommended)</option>
-              <option value={300}>Every 5 minutes</option>
-            </select>
+            <div>
+              <label className="font-semibold text-gray-700 dark:text-gray-300 block mb-1.5">
+                {t('settings:refreshInterval')}
+              </label>
+              <select
+                value={draft.refreshInterval}
+                onChange={(e) => setDraft({ ...draft, refreshInterval: Number(e.target.value) })}
+                className="w-full h-8 px-2.5 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-800 dark:text-gray-200"
+              >
+                <option value={0}>{t('settings:refreshOptions.disabled')}</option>
+                <option value={30}>{t('settings:refreshOptions.30s')}</option>
+                <option value={60}>{t('settings:refreshOptions.60s')}</option>
+                <option value={300}>{t('settings:refreshOptions.300s')}</option>
+              </select>
+            </div>
           </div>
 
           {/* Scan Directories */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <label className="font-semibold text-gray-700 dark:text-gray-300">
-                Workspace Scan Directories ({draft.scanDirectories.length})
+                {t('settings:scanDirectories', { count: draft.scanDirectories.length })}
               </label>
               {draft.scanDirectories.length > 0 && (
                 <button
@@ -147,7 +168,7 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                   className="text-teal-600 hover:text-teal-700 dark:text-teal-400 font-medium inline-flex items-center gap-1"
                 >
                   <FolderSearch className="w-3.5 h-3.5" />
-                  <span>{isScanningAll ? 'Scanning...' : 'Scan All Now'}</span>
+                  <span>{isScanningAll ? t('settings:scanning') : t('settings:scanAllNow')}</span>
                 </button>
               )}
             </div>
@@ -157,7 +178,7 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                 type="text"
                 value={newDir}
                 onChange={(e) => setNewDir(e.target.value)}
-                placeholder="/Users/username/Coding (or click Browse)"
+                placeholder={t('settings:dirPlaceholder')}
                 className="flex-1 h-8 px-3 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg font-mono outline-none focus:border-teal-500"
               />
               <button
@@ -166,13 +187,13 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                 className="px-3 py-1.5 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 border border-gray-200 dark:border-gray-700 rounded-lg font-medium flex items-center gap-1"
               >
                 <FolderPlus className="w-3.5 h-3.5" />
-                <span>{newDir.trim() ? 'Add' : 'Browse'}</span>
+                <span>{newDir.trim() ? t('common:actions.add') : t('common:actions.browse')}</span>
               </button>
             </div>
 
             <div className="max-h-32 overflow-y-auto space-y-1">
               {draft.scanDirectories.length === 0 ? (
-                <p className="text-[11px] text-gray-400 py-2">No saved scan directories.</p>
+                <p className="text-[11px] text-gray-400 py-2">{t('settings:noSavedDirs')}</p>
               ) : (
                 draft.scanDirectories.map((dir) => (
                   <div
@@ -204,14 +225,14 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
               onClick={onClose}
               className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 font-medium"
             >
-              Cancel
+              {t('common:actions.cancel')}
             </button>
             <button
               type="submit"
               className="px-4 py-1.5 bg-teal-600 hover:bg-teal-700 text-white rounded-lg font-semibold flex items-center gap-1.5"
             >
               <Save className="w-3.5 h-3.5" />
-              <span>Save Settings</span>
+              <span>{t('settings:saveSettings')}</span>
             </button>
           </div>
         </form>

@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { labelCatalog, labelColorClass } from '../../lib/labels';
 import type { BoardGroupBy, BoardSortBy } from '../../lib/dashboardView';
@@ -26,6 +27,7 @@ interface FilterToolbarProps {
 }
 
 export function FilterToolbar({ filteredCount, totalCount }: FilterToolbarProps) {
+  const { t } = useTranslation('dashboard');
   const {
     projects,
     dashboardView,
@@ -91,7 +93,7 @@ export function FilterToolbar({ filteredCount, totalCount }: FilterToolbarProps)
               }`}
             >
               <FolderGit2 className="w-3.5 h-3.5 text-teal-600" />
-              <span>Projects</span>
+              <span>{t('views.projects')}</span>
             </button>
             <button
               type="button"
@@ -103,12 +105,12 @@ export function FilterToolbar({ filteredCount, totalCount }: FilterToolbarProps)
               }`}
             >
               <Activity className="w-3.5 h-3.5 text-teal-600" />
-              <span>Activity</span>
+              <span>{t('views.activity')}</span>
             </button>
           </div>
 
           <span className="text-xs text-gray-500 dark:text-gray-400 font-medium tabular-nums">
-            {filteredCount} of {totalCount} projects
+            {t('views.countSummary', { filtered: filteredCount, total: totalCount })}
           </span>
         </div>
       </div>
@@ -124,7 +126,7 @@ export function FilterToolbar({ filteredCount, totalCount }: FilterToolbarProps)
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={`Search projects by name, path, branch, or remote... (${MOD}F)`}
+            placeholder={t('toolbar.searchPlaceholder', { mod: MOD })}
             className="w-full h-8 pl-8 pr-8 text-xs bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md text-gray-900 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-teal-500 focus:border-teal-500 transition-colors"
           />
           {searchQuery && (
@@ -146,15 +148,15 @@ export function FilterToolbar({ filteredCount, totalCount }: FilterToolbarProps)
             onChange={(e) => setStatusFilter(e.target.value as ProjectStatus | 'all')}
             className="h-8 pl-8 pr-7 text-xs bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md text-gray-800 dark:text-gray-200 appearance-none cursor-pointer focus:outline-none focus:ring-1 focus:ring-teal-500"
           >
-            <option value="all">All Status</option>
-            <option value="dirty">Dirty (Uncommitted)</option>
-            <option value="needs_push">Needs Push (Ahead)</option>
-            <option value="needs_pull">Needs Pull (Behind)</option>
-            <option value="needs_sync">Needs Sync</option>
-            <option value="diverged">Diverged</option>
-            <option value="synced">Synced (Clean)</option>
-            <option value="local_only">Local Only</option>
-            <option value="error">Error / Unreachable</option>
+            <option value="all">{t('toolbar.status.all')}</option>
+            <option value="dirty">{t('toolbar.status.dirty')}</option>
+            <option value="needs_push">{t('toolbar.status.needsPush')}</option>
+            <option value="needs_pull">{t('toolbar.status.needsPull')}</option>
+            <option value="needs_sync">{t('toolbar.status.needsSync')}</option>
+            <option value="diverged">{t('toolbar.status.diverged')}</option>
+            <option value="synced">{t('toolbar.status.synced')}</option>
+            <option value="local_only">{t('toolbar.status.localOnly')}</option>
+            <option value="error">{t('toolbar.status.error')}</option>
           </select>
           <ChevronDown className="w-3.5 h-3.5 absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
         </div>
@@ -171,7 +173,7 @@ export function FilterToolbar({ filteredCount, totalCount }: FilterToolbarProps)
             }`}
           >
             <Tag className="w-3.5 h-3.5" />
-            <span>Labels</span>
+            <span>{t('toolbar.labels')}</span>
             {selectedLabels.length > 0 && (
               <span className="w-4 h-4 rounded-full bg-teal-600 text-white text-[10px] flex items-center justify-center font-bold">
                 {selectedLabels.length}
@@ -183,10 +185,12 @@ export function FilterToolbar({ filteredCount, totalCount }: FilterToolbarProps)
           {labelDropdownOpen && (
             <div className="absolute left-0 mt-1 w-56 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg py-2 z-30 max-h-64 overflow-y-auto">
               <div className="px-3 py-1 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">
-                Filter by Label
+                {t('toolbar.filterByLabel')}
               </div>
               {catalog.length === 0 ? (
-                <div className="px-3 py-2 text-xs text-gray-500">No labels created yet</div>
+                <div className="px-3 py-2 text-xs text-gray-500">
+                  {t('toolbar.noLabelsCreated')}
+                </div>
               ) : (
                 catalog.map((cat) => {
                   const isSelected = selectedLabels.some(
@@ -222,7 +226,7 @@ export function FilterToolbar({ filteredCount, totalCount }: FilterToolbarProps)
                     onClick={() => setSelectedLabels([])}
                     className="text-xs text-teal-600 hover:text-teal-700 dark:text-teal-400 font-medium"
                   >
-                    Clear Selected
+                    {t('toolbar.clearSelected')}
                   </button>
                 </div>
               )}
@@ -239,10 +243,10 @@ export function FilterToolbar({ filteredCount, totalCount }: FilterToolbarProps)
               ? 'bg-amber-50 dark:bg-amber-950/60 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300'
               : 'bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-750'
           }`}
-          title="Toggle favorites filter"
+          title={t('toolbar.toggleFavoritesTooltip')}
         >
           <Star className={`w-3.5 h-3.5 ${favoritesOnly ? 'fill-amber-500 text-amber-500' : ''}`} />
-          <span>Favorites</span>
+          <span>{t('toolbar.favorites')}</span>
           {favoriteCount > 0 && (
             <span className="text-[10px] text-gray-500 font-mono">({favoriteCount})</span>
           )}
@@ -257,10 +261,10 @@ export function FilterToolbar({ filteredCount, totalCount }: FilterToolbarProps)
               ? 'bg-orange-50 dark:bg-orange-950/60 border-orange-300 dark:border-orange-700 text-orange-800 dark:text-orange-300'
               : 'bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-750'
           }`}
-          title="Toggle archived filter"
+          title={t('toolbar.toggleArchivedTooltip')}
         >
           <Archive className="w-3.5 h-3.5" />
-          <span>{showArchived ? 'With Archived' : 'No Archived'}</span>
+          <span>{showArchived ? t('toolbar.withArchived') : t('toolbar.noArchived')}</span>
         </button>
 
         {/* Group By Filter */}
@@ -271,10 +275,10 @@ export function FilterToolbar({ filteredCount, totalCount }: FilterToolbarProps)
             onChange={(e) => setGroupBy(e.target.value as BoardGroupBy)}
             className="h-8 pl-8 pr-7 text-xs bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md text-gray-800 dark:text-gray-200 appearance-none cursor-pointer focus:outline-none focus:ring-1 focus:ring-teal-500"
           >
-            <option value="none">Group: Flat</option>
-            <option value="label">Group: By Label</option>
-            <option value="folder">Group: By Folder</option>
-            <option value="host">Group: By Host</option>
+            <option value="none">{t('toolbar.groupBy.none')}</option>
+            <option value="label">{t('toolbar.groupBy.label')}</option>
+            <option value="folder">{t('toolbar.groupBy.folder')}</option>
+            <option value="host">{t('toolbar.groupBy.host')}</option>
           </select>
           <ChevronDown className="w-3.5 h-3.5 absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
         </div>
@@ -287,11 +291,11 @@ export function FilterToolbar({ filteredCount, totalCount }: FilterToolbarProps)
             onChange={(e) => setSortBy(e.target.value as BoardSortBy)}
             className="h-8 pl-8 pr-7 text-xs bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md text-gray-800 dark:text-gray-200 appearance-none cursor-pointer focus:outline-none focus:ring-1 focus:ring-teal-500"
           >
-            <option value="custom">Sort: Custom Order (Drag)</option>
-            <option value="favorite">Sort: Favorites First</option>
-            <option value="activity">Sort: Recent Activity</option>
-            <option value="name">Sort: Name (A-Z)</option>
-            <option value="dirty">Sort: Pending Changes</option>
+            <option value="custom">{t('toolbar.sortBy.custom')}</option>
+            <option value="favorite">{t('toolbar.sortBy.favorite')}</option>
+            <option value="activity">{t('toolbar.sortBy.activity')}</option>
+            <option value="name">{t('toolbar.sortBy.name')}</option>
+            <option value="dirty">{t('toolbar.sortBy.dirty')}</option>
           </select>
           <ChevronDown className="w-3.5 h-3.5 absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
         </div>
@@ -307,7 +311,7 @@ export function FilterToolbar({ filteredCount, totalCount }: FilterToolbarProps)
                 : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
             }`}
           >
-            Detail
+            {t('toolbar.density.detail')}
           </button>
           <button
             type="button"
@@ -318,7 +322,7 @@ export function FilterToolbar({ filteredCount, totalCount }: FilterToolbarProps)
                 : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
             }`}
           >
-            Simple
+            {t('toolbar.density.simple')}
           </button>
         </div>
 
@@ -333,7 +337,7 @@ export function FilterToolbar({ filteredCount, totalCount }: FilterToolbarProps)
                 : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
             }`}
           >
-            List
+            {t('toolbar.layout.list')}
           </button>
           <button
             type="button"
@@ -344,7 +348,7 @@ export function FilterToolbar({ filteredCount, totalCount }: FilterToolbarProps)
                 : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
             }`}
           >
-            Grid
+            {t('toolbar.layout.grid')}
           </button>
         </div>
       </div>

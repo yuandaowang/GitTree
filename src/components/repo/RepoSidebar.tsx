@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useRepoStore } from '../../stores/useRepoStore';
 import type { BranchInfo } from '../../types';
 import {
@@ -39,6 +40,7 @@ function buildBranchTree(branches: BranchInfo[]): BranchTreeNode {
 }
 
 export function RepoSidebar() {
+  const { t } = useTranslation('repo');
   const {
     files,
     branches,
@@ -76,7 +78,7 @@ export function RepoSidebar() {
         : branch.name;
       if (
         window.confirm(
-          `Create and checkout local branch "${localName}" tracking "${branch.name}"?`
+          t('sidebar.confirmCheckoutRemote', { local: localName, remote: branch.name })
         )
       ) {
         void createBranch(localName, true, branch.name);
@@ -89,7 +91,7 @@ export function RepoSidebar() {
       {/* Workspace Section */}
       <div className="px-3 pb-2 space-y-0.5">
         <div className="px-2 py-1 text-[10px] font-bold text-gray-400 uppercase tracking-wider">
-          Workspace
+          {t('sidebar.workspace')}
         </div>
 
         <button
@@ -103,7 +105,7 @@ export function RepoSidebar() {
         >
           <div className="flex items-center gap-2">
             <FileText className="w-3.5 h-3.5 text-teal-600" />
-            <span>File Status</span>
+            <span>{t('sidebar.fileStatus')}</span>
           </div>
           {totalChanges > 0 && (
             <span className="text-[10px] font-mono px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 font-bold">
@@ -123,7 +125,7 @@ export function RepoSidebar() {
         >
           <div className="flex items-center gap-2">
             <History className="w-3.5 h-3.5 text-teal-600" />
-            <span>History / Graph</span>
+            <span>{t('sidebar.historyGraph')}</span>
           </div>
         </button>
       </div>
@@ -137,7 +139,7 @@ export function RepoSidebar() {
           onClick={() => setBranchesExpanded(!branchesExpanded)}
           className="w-full flex items-center justify-between px-2 py-1 text-[10px] font-bold text-gray-400 uppercase tracking-wider hover:text-gray-600 dark:hover:text-gray-200"
         >
-          <span>Branches ({localBranches.length})</span>
+          <span>{t('sidebar.branches', { count: localBranches.length })}</span>
           {branchesExpanded ? (
             <ChevronDown className="w-3 h-3" />
           ) : (
@@ -162,7 +164,7 @@ export function RepoSidebar() {
           onClick={() => setRemotesExpanded(!remotesExpanded)}
           className="w-full flex items-center justify-between px-2 py-1 text-[10px] font-bold text-gray-400 uppercase tracking-wider hover:text-gray-600 dark:hover:text-gray-200"
         >
-          <span>Remotes ({remoteBranches.length})</span>
+          <span>{t('sidebar.remotes', { count: remoteBranches.length })}</span>
           {remotesExpanded ? (
             <ChevronDown className="w-3 h-3" />
           ) : (
@@ -187,27 +189,29 @@ export function RepoSidebar() {
           onClick={() => setTagsExpanded(!tagsExpanded)}
           className="w-full flex items-center justify-between px-2 py-1 text-[10px] font-bold text-gray-400 uppercase tracking-wider hover:text-gray-600 dark:hover:text-gray-200"
         >
-          <span>Tags ({tags.length})</span>
+          <span>{t('sidebar.tags', { count: tags.length })}</span>
           {tagsExpanded ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
         </button>
 
         {tagsExpanded && (
           <div className="space-y-0.5 pl-1">
             {tags.length === 0 ? (
-              <span className="px-2 py-1 text-[10px] text-gray-400 block">No tags</span>
+              <span className="px-2 py-1 text-[10px] text-gray-400 block">
+                {t('sidebar.noTags')}
+              </span>
             ) : (
-              tags.map((t) => (
+              tags.map((tg) => (
                 <div
-                  key={t.name}
+                  key={tg.name}
                   onClick={() => {
                     setViewMode('history');
-                    void setSelectedCommitId(t.commitId);
+                    void setSelectedCommitId(tg.commitId);
                   }}
                   className="flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] text-gray-700 dark:text-gray-300 hover:bg-gray-200/50 dark:hover:bg-gray-800/50 truncate cursor-pointer"
-                  title={`${t.name} (Click to locate commit)`}
+                  title={t('sidebar.tagLocateTooltip', { name: tg.name })}
                 >
                   <Tag className="w-3 h-3 shrink-0 text-amber-500" />
-                  <span className="truncate">{t.name}</span>
+                  <span className="truncate">{tg.name}</span>
                 </div>
               ))
             )}
@@ -222,7 +226,7 @@ export function RepoSidebar() {
           onClick={() => setStashesExpanded(!stashesExpanded)}
           className="w-full flex items-center justify-between px-2 py-1 text-[10px] font-bold text-gray-400 uppercase tracking-wider hover:text-gray-600 dark:hover:text-gray-200"
         >
-          <span>Stashes ({stashes.length})</span>
+          <span>{t('sidebar.stashes', { count: stashes.length })}</span>
           {stashesExpanded ? (
             <ChevronDown className="w-3 h-3" />
           ) : (
@@ -233,7 +237,9 @@ export function RepoSidebar() {
         {stashesExpanded && (
           <div className="space-y-0.5 pl-1">
             {stashes.length === 0 ? (
-              <span className="px-2 py-1 text-[10px] text-gray-400 block">No stashes</span>
+              <span className="px-2 py-1 text-[10px] text-gray-400 block">
+                {t('sidebar.noStashes')}
+              </span>
             ) : (
               stashes.map((s) => (
                 <div
@@ -298,6 +304,7 @@ function TreeItem({
   isRemote: boolean;
   onDoubleClickBranch: (b: BranchInfo) => void;
 }) {
+  const { t } = useTranslation('repo');
   const [open, setOpen] = useState(true);
   const hasChildren = item.children.size > 0;
   const padLeft = depth * 10 + 6;
@@ -315,8 +322,8 @@ function TreeItem({
           }`}
           title={
             item.branch.isCurrent
-              ? `${item.branch.name} (HEAD)`
-              : `${item.branch.name} (Double-click to checkout)`
+              ? t('sidebar.branchHeadTooltip', { name: item.branch.name })
+              : t('sidebar.branchCheckoutTooltip', { name: item.branch.name })
           }
         >
           <div className="flex items-center gap-1.5 truncate">

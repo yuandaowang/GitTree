@@ -1,0 +1,205 @@
+{
+  "tabs": {
+    "projects": "Projects",
+    "homeTooltip": "Dashboard (Projects Overview)",
+    "closeTabTooltip": "Close tab (⌘W / Middle click)",
+    "repoErrorTooltip": "Repository status error",
+    "repoPendingTooltip": "Has pending changes or unpushed commits",
+    "refreshAllTooltip": "Refresh all repositories (⌘R)",
+    "addProject": "Add Project",
+    "addProjectTooltip": "Add, scan, clone, or import repositories (⌘N)",
+    "settingsTooltip": "Settings (⌘,)"
+  },
+  "views": {
+    "projects": "Projects",
+    "activity": "Activity",
+    "countSummary": "{{filtered}} of {{total}} projects",
+    "dirtyBadge": "{{count}} dirty"
+  },
+  "toolbar": {
+    "searchPlaceholder": "Search projects by name, path, branch, or remote... ({{mod}}F)",
+    "status": {
+      "all": "All Status",
+      "dirty": "Dirty (Uncommitted)",
+      "needsPush": "Needs Push (Ahead)",
+      "needsPull": "Needs Pull (Behind)",
+      "needsSync": "Needs Sync",
+      "diverged": "Diverged",
+      "synced": "Synced (Clean)",
+      "localOnly": "Local Only",
+      "error": "Error / Unreachable"
+    },
+    "labels": "Labels",
+    "filterByLabel": "Filter by Label",
+    "noLabelsCreated": "No labels created yet",
+    "clearSelected": "Clear Selected",
+    "favorites": "Favorites",
+    "toggleFavoritesTooltip": "Toggle favorites filter",
+    "withArchived": "With Archived",
+    "noArchived": "No Archived",
+    "toggleArchivedTooltip": "Toggle archived filter",
+    "groupBy": {
+      "none": "Group: Flat",
+      "label": "Group: By Label",
+      "folder": "Group: By Folder",
+      "host": "Group: By Host"
+    },
+    "sortBy": {
+      "custom": "Sort: Custom Order (Drag)",
+      "favorite": "Sort: Favorites First",
+      "activity": "Sort: Recent Activity",
+      "name": "Sort: Name (A-Z)",
+      "dirty": "Sort: Pending Changes"
+    },
+    "density": {
+      "detail": "Detail",
+      "simple": "Simple"
+    },
+    "layout": {
+      "list": "List",
+      "grid": "Grid"
+    }
+  },
+  "card": {
+    "dragHandleTooltip": "Drag to reorder cards",
+    "repoErrorTooltip": "Error checking repository",
+    "openRemoteTooltip": "Open repository in browser",
+    "favoriteTooltip": "Favorite",
+    "unfavoriteTooltip": "Unfavorite",
+    "refreshTooltip": "Refresh repo status",
+    "moreActionsTooltip": "More actions",
+    "removeTooltip": "Remove from project list",
+    "confirmRemove": "Remove repository \"{{name}}\" from GitTree? (Local files will NOT be deleted)",
+    "menu": {
+      "openWorkspace": "Open Workspace Tab",
+      "openFinder": "Open in Finder",
+      "copyPath": "Copy Local Path",
+      "archive": "Archive Project",
+      "unarchive": "Unarchive Project"
+    },
+    "labelButton": "Label",
+    "labelPlaceholder": "Label...",
+    "aheadTooltip": "{{count}} unpushed commits ahead of upstream",
+    "behindTooltip": "{{count}} commits behind upstream",
+    "uncommittedTooltip": "{{count}} uncommitted changes",
+    "openTerminalTooltip": "Open in Terminal"
+  },
+  "groups": {
+    "noLabel": "No Label",
+    "root": "Root"
+  },
+  "empty": {
+    "loading": "Loading repositories...",
+    "title": "No Projects Added Yet",
+    "description": "Scan your local directories, clone a repo, add an existing path, or one-click import from SourceTree / BitGit.",
+    "cta": "Add Your First Project",
+    "noMatch": "No repositories match your current filter criteria."
+  },
+  "bulk": {
+    "resultsTitle": "Bulk Operation Results ({{count}})",
+    "selected": "selected",
+    "all": "All",
+    "none": "None",
+    "fetchAll": "Fetch All",
+    "pullSafe": "Pull (Safe)",
+    "pullSafeTooltip": "Pull changes for clean repositories",
+    "pushAll": "Push All",
+    "pushAllTooltip": "Push unpushed commits to remote",
+    "fetchSuccess": "Fetch successful",
+    "fetchFailed": "Fetch failed",
+    "pullSkippedDirty": "Skipped: Working directory has uncommitted changes",
+    "pullSuccess": "Pull successful",
+    "pullFailed": "Pull failed",
+    "pushSkippedDirty": "Skipped: Working tree has uncommitted changes",
+    "pushUpToDate": "Up to date: No unpushed commits",
+    "pushSuccess": "Push successful",
+    "pushFailed": "Push failed"
+  },
+  "addModal": {
+    "title": "Add Repositories to GitTree",
+    "tabs": {
+      "scan": "Scan Directory",
+      "local": "Local Repo",
+      "clone": "Clone Remote",
+      "sourcetree": "Import SourceTree",
+      "bitgit": "Import BitGit"
+    },
+    "scan": {
+      "hint": "Recursively discover Git repositories under your workspace directory. Skips node_modules and build artifacts automatically.",
+      "folderLabel": "Folder Path",
+      "folderPlaceholder": "/Users/.../Coding",
+      "browseTooltip": "Browse directory",
+      "scanning": "Scanning...",
+      "button": "Scan",
+      "discovered": "Discovered Repositories ({{count}})",
+      "selectAll": "Select All",
+      "deselectAll": "Deselect All",
+      "addSelected": "Add Selected ({{count}})",
+      "noneFound": "No Git repositories found in this path",
+      "foundToast": "Found {{count}} repositories",
+      "addedToast": "Added {{count}} repositories"
+    },
+    "local": {
+      "hint": "Directly register an existing local Git directory into GitTree.",
+      "pathLabel": "Local Repository Path",
+      "pathPlaceholder": "/Users/username/Projects/my-app",
+      "browseTooltip": "Browse folder",
+      "submit": "Add Repository",
+      "invalidRepo": "The selected path does not appear to be a valid Git repository.",
+      "addedToast": "Repository \"{{name}}\" added"
+    },
+    "clone": {
+      "hint": "Clone a remote Git repository via HTTPS or SSH using your system credentials.",
+      "urlLabel": "Repository URL",
+      "urlPlaceholder": "https://github.com/org/repo.git or git@github.com:org/repo.git",
+      "targetLabel": "Parent Destination Directory",
+      "targetPlaceholder": "/Users/.../Coding",
+      "cloning": "Cloning...",
+      "submit": "Clone & Add",
+      "successToast": "Cloned \"{{name}}\" successfully"
+    },
+    "sourcetree": {
+      "title": "Migrate from SourceTree",
+      "hint": "Reads SourceTree bookmarks (browser.plist), preserves your folder groups as GitTree labels, and skips deleted paths automatically.",
+      "reading": "Reading SourceTree bookmarks...",
+      "empty": "No existing local Git repositories found in SourceTree bookmarks.",
+      "foundSummary": "Found {{total}} valid repositories ({{selected}} selected)",
+      "importing": "Importing...",
+      "submit": "One-Click Import from SourceTree ({{count}})",
+      "successToast": "Successfully imported {{count}} repositories and group labels from SourceTree!"
+    },
+    "bitgit": {
+      "title": "Migrate from BitGit",
+      "hint": "Automatically read existing projects, folder paths, favorites, and label metadata from BitGit's local cache.",
+      "importing": "Importing...",
+      "submit": "One-Click Import from BitGit",
+      "successToast": "Successfully imported {{count}} projects and labels from BitGit!"
+    }
+  },
+  "toast": {
+    "loadFailed": "Failed to load projects: {{error}}",
+    "refreshed": "Refreshed {{count}} repositories",
+    "refreshFailed": "Refresh failed: {{error}}",
+    "statusUpdated": "Status updated",
+    "statusFailed": "Status check failed: {{error}}",
+    "labelsUpdated": "Labels updated",
+    "labelsFailed": "Failed to update labels: {{error}}",
+    "favoriteFailed": "Toggle favorite failed: {{error}}",
+    "archived": "Project archived",
+    "unarchived": "Project unarchived",
+    "archiveFailed": "Toggle archive failed: {{error}}",
+    "removed": "Project removed",
+    "removeFailed": "Failed to remove project: {{error}}",
+    "reorderFailed": "Failed to save order: {{error}}",
+    "pathCopied": "Path copied",
+    "terminalFailed": "Could not open terminal: {{error}}",
+    "remoteOpenFailed": "Could not open remote URL: {{error}}",
+    "folderPickerFailed": "Folder picker failed: {{error}}",
+    "scanFailed": "Scan failed: {{error}}",
+    "saveFailed": "Save failed: {{error}}",
+    "addFailed": "Error adding project: {{error}}",
+    "cloneFailed": "Clone failed: {{error}}",
+    "sourcetreeImportFailed": "SourceTree import failed: {{error}}",
+    "bitgitImportFailed": "BitGit import failed: {{error}}"
+  }
+}

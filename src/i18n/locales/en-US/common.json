@@ -1,0 +1,44 @@
+{
+  "actions": {
+    "cancel": "Cancel",
+    "save": "Save",
+    "close": "Close",
+    "delete": "Delete",
+    "remove": "Remove",
+    "add": "Add",
+    "browse": "Browse",
+    "refresh": "Refresh",
+    "copy": "Copy",
+    "clear": "Clear",
+    "confirm": "Confirm",
+    "dismiss": "Dismiss"
+  },
+  "status": {
+    "loading": "Loading...",
+    "saving": "Saving...",
+    "error": "Error",
+    "clean": "Clean",
+    "notConnected": "Not connected",
+    "localOnly": "Local Only",
+    "archived": "Archived",
+    "unknown": "Unknown"
+  },
+  "time": {
+    "noCommitsYet": "No commits yet",
+    "noCommitDate": "No commit date",
+    "justNow": "just now"
+  },
+  "theme": {
+    "system": "System Default",
+    "light": "Light",
+    "dark": "Dark",
+    "toggleTooltip": "Theme: {{mode}} (⌘D)"
+  },
+  "language": {
+    "label": "Language",
+    "system": "Follow System",
+    "zh-CN": "简体中文",
+    "en-US": "English",
+    "switchTooltip": "Switch language (中文 / English)"
+  }
+}
