@@ -8,6 +8,7 @@ import { TabBar } from './components/layout/TabBar';
 import { Dashboard } from './components/dashboard/Dashboard';
 import { RepoWorkspace } from './components/repo/RepoWorkspace';
 import { SettingsModal } from './components/settings/SettingsModal';
+import { ConfirmDialog } from './components/common/ConfirmDialog';
 import toast, {
   Toaster,
   ToastBar,
@@ -250,6 +251,9 @@ export default function App() {
 
       {/* Global Settings Modal */}
       <SettingsModal isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} />
+
+      {/* Global Confirmation Modal */}
+      <ConfirmDialog />
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRepoStore } from '../../../stores/useRepoStore';
+import { confirmDialog } from '../../../stores/useConfirmStore';
 import { Tag, X, Plus, Trash2, Upload, Globe } from 'lucide-react';
 
 export function TagModal() {
@@ -38,13 +39,23 @@ export function TagModal() {
   };
 
   const handleDelete = async (name: string) => {
-    if (window.confirm(t('dialogs.tag.confirmDeleteLocal', { name }))) {
+    const ok = await confirmDialog({
+      title: t('dialogs.tag.deleteLocalTooltip'),
+      message: t('dialogs.tag.confirmDeleteLocal', { name }),
+      danger: true,
+    });
+    if (ok) {
       await deleteTag(name);
     }
   };
 
   const handleDeleteRemote = async (name: string) => {
-    if (window.confirm(t('dialogs.tag.confirmDeleteRemote', { name }))) {
+    const ok = await confirmDialog({
+      title: t('dialogs.tag.deleteRemoteTooltip'),
+      message: t('dialogs.tag.confirmDeleteRemote', { name }),
+      danger: true,
+    });
+    if (ok) {
       await deleteRemoteTag(name);
     }
   };

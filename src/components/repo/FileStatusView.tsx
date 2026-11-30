@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRepoStore } from '../../stores/useRepoStore';
+import { confirmDialog } from '../../stores/useConfirmStore';
 import { DiffViewer } from './DiffViewer';
 import { FileContextMenu, type FileContextTarget } from './FileContextMenu';
 import { SplitResizer, usePersistentSplit } from './SplitResizer';
@@ -103,16 +104,25 @@ export function FileStatusView() {
     }
   };
 
-  const handleDiscard = (e: React.MouseEvent, path: string) => {
+  const handleDiscard = async (e: React.MouseEvent, path: string) => {
     e.stopPropagation();
-    if (window.confirm(t('fileStatus.confirmDiscard', { path }))) {
+    const ok = await confirmDialog({
+      title: t('fileStatus.discardTooltip'),
+      message: t('fileStatus.confirmDiscard', { path }),
+      danger: true,
+    });
+    if (ok) {
       void discardFile(path);
     }
   };
 
-  const handleIgnore = (e: React.MouseEvent, path: string) => {
+  const handleIgnore = async (e: React.MouseEvent, path: string) => {
     e.stopPropagation();
-    if (window.confirm(t('fileStatus.confirmIgnore', { path }))) {
+    const ok = await confirmDialog({
+      title: t('fileStatus.ignoreTooltip'),
+      message: t('fileStatus.confirmIgnore', { path }),
+    });
+    if (ok) {
       void ignoreFile(path);
     }
   };

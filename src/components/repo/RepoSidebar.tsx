@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRepoStore } from '../../stores/useRepoStore';
+import { confirmDialog } from '../../stores/useConfirmStore';
 import type { BranchInfo } from '../../types';
 import {
   FileText,
@@ -80,13 +81,13 @@ export function RepoSidebar({ width = 240 }: RepoSidebarProps) {
       const localName = branch.name.includes('/')
         ? branch.name.split('/').slice(1).join('/')
         : branch.name;
-      if (
-        window.confirm(
-          t('sidebar.confirmCheckoutRemote', { local: localName, remote: branch.name })
-        )
-      ) {
-        void createBranch(localName, true, branch.name);
-      }
+      void confirmDialog({
+        title: t('toolbar.branch'),
+        message: t('sidebar.confirmCheckoutRemote', { local: localName, remote: branch.name }),
+        confirmText: t('dialogs.branch.checkout'),
+      }).then((ok) => {
+        if (ok) void createBranch(localName, true, branch.name);
+      });
     }
   };
 

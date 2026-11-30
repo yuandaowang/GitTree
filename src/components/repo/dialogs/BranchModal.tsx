@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRepoStore } from '../../../stores/useRepoStore';
+import { confirmDialog } from '../../../stores/useConfirmStore';
 import { GitBranch, X, Plus, Trash2, GitMerge, Edit2, Check } from 'lucide-react';
 
 export function BranchModal() {
@@ -39,24 +40,36 @@ export function BranchModal() {
   };
 
   const handleDelete = async (name: string) => {
-    if (!window.confirm(t('dialogs.branch.confirmDelete', { name }))) return;
+    const confirmed = await confirmDialog({
+      title: t('dialogs.branch.deleteTooltip'),
+      message: t('dialogs.branch.confirmDelete', { name }),
+      danger: true,
+    });
+    if (!confirmed) return;
+
     const res = await deleteBranch(name, false);
     if (!res.ok && res.unmerged) {
-      if (window.confirm(t('dialogs.branch.confirmForceDelete', { name }))) {
+      const forceConfirmed = await confirmDialog({
+        title: t('dialogs.branch.deleteTooltip'),
+        message: t('dialogs.branch.confirmForceDelete', { name }),
+        danger: true,
+      });
+      if (forceConfirmed) {
         await deleteBranch(name, true);
       }
     }
   };
 
   const handleMerge = async (name: string) => {
-    if (
-      window.confirm(
-        t('dialogs.branch.confirmMerge', {
-          source: name,
-          target: currentBranch ?? 'HEAD',
-        })
-      )
-    ) {
+    const confirmed = await confirmDialog({
+      title: t('dialogs.branch.merge'),
+      message: t('dialogs.branch.confirmMerge', {
+        source: name,
+        target: currentBranch ?? 'HEAD',
+      }),
+      confirmText: t('dialogs.branch.merge'),
+    });
+    if (confirmed) {
       const ok = await mergeBranch(name, noFfMerge);
       if (ok) setActiveModal(null);
     }

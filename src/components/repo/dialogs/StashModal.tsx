@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRepoStore } from '../../../stores/useRepoStore';
+import { confirmDialog } from '../../../stores/useConfirmStore';
 import { tauriApi } from '../../../lib/tauri';
 import { DiffViewer } from '../DiffViewer';
 import type { DiffFile } from '../../../types';
@@ -63,7 +64,12 @@ export function StashModal() {
   };
 
   const handleDrop = async (index: number) => {
-    if (window.confirm(t('dialogs.stash.confirmDrop', { index }))) {
+    const ok = await confirmDialog({
+      title: t('dialogs.stash.dropTooltip'),
+      message: t('dialogs.stash.confirmDrop', { index }),
+      danger: true,
+    });
+    if (ok) {
       await dropStash(index);
       if (selectedIndex === index) {
         setSelectedIndex(null);

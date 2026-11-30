@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Project } from '../../types';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
+import { confirmDialog } from '../../stores/useConfirmStore';
 import { labelCatalog, labelColorClass } from '../../lib/labels';
 import { formatRelativeTime } from '../../lib/format';
 import { tauriApi } from '../../lib/tauri';
@@ -103,10 +104,16 @@ export function ProjectCard({ project }: ProjectCardProps) {
     void toggleFavorite(project.id);
   };
 
-  const handleDelete = (e: React.MouseEvent) => {
+  const handleDelete = async (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (window.confirm(t('dashboard:card.confirmRemove', { name: project.name }))) {
-      void deleteProject(project.id);
+    const ok = await confirmDialog({
+      title: t('dashboard:card.removeTooltip'),
+      message: t('dashboard:card.confirmRemove', { name: project.name }),
+      confirmText: t('common:actions.remove'),
+      danger: true,
+    });
+    if (ok) {
+      await deleteProject(project.id);
     }
   };
 
@@ -329,7 +336,8 @@ export function ProjectCard({ project }: ProjectCardProps) {
 
           <button
             type="button"
-            onClick={handleDelete}
+            onClick={(e) => void handleDelete(e)}
+            onDoubleClick={(e) => e.stopPropagation()}
             className="p-1 hover:text-rose-600 transition-colors"
             title={t('dashboard:card.removeTooltip')}
           >

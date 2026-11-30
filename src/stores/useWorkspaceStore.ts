@@ -341,11 +341,16 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   deleteProject: async (projectId: string) => {
     try {
       await tauriApi.deleteProject(projectId);
-      set((state) => ({
-        projects: state.projects.filter((p) => p.id !== projectId),
-        tabs: state.tabs.filter((t) => t.id !== projectId),
-        activeTabId: state.activeTabId === projectId ? 'home' : state.activeTabId,
-      }));
+      set((state) => {
+        const nextSelected = new Set(state.selectedProjectIds);
+        nextSelected.delete(projectId);
+        return {
+          projects: state.projects.filter((p) => p.id !== projectId),
+          tabs: state.tabs.filter((t) => t.id !== projectId),
+          selectedProjectIds: nextSelected,
+          activeTabId: state.activeTabId === projectId ? 'home' : state.activeTabId,
+        };
+      });
       toast.success(i18n.t('dashboard:toast.removed'));
     } catch (e: unknown) {
       toast.error(i18n.t('dashboard:toast.removeFailed', { error: String(e) }));

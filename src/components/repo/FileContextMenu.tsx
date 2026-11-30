@@ -22,6 +22,7 @@ import {
 import type { FileChange } from '../../types';
 import { tauriApi } from '../../lib/tauri';
 import { useRepoStore } from '../../stores/useRepoStore';
+import { confirmDialog } from '../../stores/useConfirmStore';
 
 export type FileContextTarget =
   | {
@@ -217,9 +218,13 @@ export function FileContextMenu({
     const normalizedRoot = repoPath.replace(/[\\/]+$/, '');
     const fullPath = `${normalizedRoot}/${file.path}`;
 
-    const confirmAndIgnore = (pattern: string) => {
+    const confirmAndIgnore = async (pattern: string) => {
       onClose();
-      if (window.confirm(t('fileStatus.confirmIgnore', { path: pattern }))) {
+      const ok = await confirmDialog({
+        title: t('fileStatus.ignoreTooltip'),
+        message: t('fileStatus.confirmIgnore', { path: pattern }),
+      });
+      if (ok) {
         void ignoreFile(pattern);
       }
     };
@@ -290,9 +295,13 @@ export function FileContextMenu({
               danger
               onClick={() => {
                 onClose();
-                if (window.confirm(t('fileStatus.confirmDiscard', { path: file.path }))) {
-                  void discardFile(file.path);
-                }
+                void confirmDialog({
+                  title: t('fileStatus.discardTooltip'),
+                  message: t('fileStatus.confirmDiscard', { path: file.path }),
+                  danger: true,
+                }).then((ok) => {
+                  if (ok) void discardFile(file.path);
+                });
               }}
             />
             {showBatchForChecked && (
@@ -304,13 +313,15 @@ export function FileContextMenu({
                 danger
                 onClick={() => {
                   onClose();
-                  if (
-                    window.confirm(
-                      t('fileStatus.confirmDiscardBatch', { count: checkedUnstagedPaths.length })
-                    )
-                  ) {
-                    void discardFiles(checkedUnstagedPaths).then(onClearChecked);
-                  }
+                  void confirmDialog({
+                    title: t('fileStatus.discardTooltip'),
+                    message: t('fileStatus.confirmDiscardBatch', {
+                      count: checkedUnstagedPaths.length,
+                    }),
+                    danger: true,
+                  }).then((ok) => {
+                    if (ok) void discardFiles(checkedUnstagedPaths).then(onClearChecked);
+                  });
                 }}
               />
             )}
@@ -323,9 +334,12 @@ export function FileContextMenu({
             label={t('fileStatus.contextMenu.stopTracking')}
             onClick={() => {
               onClose();
-              if (window.confirm(t('fileStatus.confirmStopTracking', { path: file.path }))) {
-                void stopTrackingFile(file.path);
-              }
+              void confirmDialog({
+                title: t('fileStatus.contextMenu.stopTracking'),
+                message: t('fileStatus.confirmStopTracking', { path: file.path }),
+              }).then((ok) => {
+                if (ok) void stopTrackingFile(file.path);
+              });
             }}
           />
         )}
@@ -337,9 +351,13 @@ export function FileContextMenu({
             danger
             onClick={() => {
               onClose();
-              if (window.confirm(t('fileStatus.confirmDeleteDisk', { path: file.path }))) {
-                void deleteDiskFile(file.path);
-              }
+              void confirmDialog({
+                title: t('fileStatus.contextMenu.deleteFile'),
+                message: t('fileStatus.confirmDeleteDisk', { path: file.path }),
+                danger: true,
+              }).then((ok) => {
+                if (ok) void deleteDiskFile(file.path);
+              });
             }}
           />
         )}
