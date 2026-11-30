@@ -9,6 +9,10 @@ import { labelCatalog, labelColorClass } from '../../lib/labels';
 import { resolveProjectStatusStyle } from '../../lib/projectStatus';
 import { formatRelativeTime } from '../../lib/format';
 import { tauriApi } from '../../lib/tauri';
+import {
+  snapshotCardRects,
+  updateFloatingDragPosition,
+} from '../../lib/cardDragFlip';
 import { RepoSparkline } from './RepoSparkline';
 import toast from 'react-hot-toast';
 import {
@@ -29,7 +33,6 @@ import {
   Archive,
   Copy,
   Clock,
-  Move,
   Code2,
   GitFork,
   GitCommit,
@@ -45,9 +48,13 @@ import {
 
 interface ProjectCardProps {
   project: Project;
+  isFloatingClone?: boolean;
 }
 
-export const ProjectCard = React.memo(function ProjectCard({ project }: ProjectCardProps) {
+export const ProjectCard = React.memo(function ProjectCard({
+  project,
+  isFloatingClone = false,
+}: ProjectCardProps) {
   const { t } = useTranslation(['dashboard', 'common']);
   const {
     density,
@@ -61,8 +68,10 @@ export const ProjectCard = React.memo(function ProjectCard({ project }: ProjectC
     refreshSingleProject,
     setProjectLabels,
     setProjectDescription,
-    setDragState,
-    reorderProjectCards,
+    beginCardDrag,
+    previewReorderCards,
+    commitCardDrag,
+    cancelCardDrag,
   } = useWorkspaceStore(
     useShallow((s) => ({
       density: s.density,
@@ -76,18 +85,18 @@ export const ProjectCard = React.memo(function ProjectCard({ project }: ProjectC
       refreshSingleProject: s.refreshSingleProject,
       setProjectLabels: s.setProjectLabels,
       setProjectDescription: s.setProjectDescription,
-      setDragState: s.setDragState,
-      reorderProjectCards: s.reorderProjectCards,
+      beginCardDrag: s.beginCardDrag,
+      previewReorderCards: s.previewReorderCards,
+      commitCardDrag: s.commitCardDrag,
+      cancelCardDrag: s.cancelCardDrag,
     }))
   );
 
   const isSelected = useWorkspaceStore((s) => s.selectedProjectIds.has(project.id));
   const sparkline = useWorkspaceStore((s) => s.sparklines[project.id]);
   const linkedWorktrees = useWorkspaceStore((s) => s.worktreesMap[project.id]);
-  const isAnyDragging = useWorkspaceStore((s) => s.draggingProjectId !== null);
-  const isDragging = useWorkspaceStore((s) => s.draggingProjectId === project.id);
-  const isDropTarget = useWorkspaceStore(
-    (s) => s.dragOverProjectId === project.id && s.draggingProjectId !== project.id
+  const isDragging = useWorkspaceStore(
+    (s) => !isFloatingClone && s.draggingProjectId === project.id
   );
 
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -286,7 +295,7 @@ export const ProjectCard = React.memo(function ProjectCard({ project }: ProjectC
   };
 
   const handleCardPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
+    if (isFloatingClone || e.button !== 0) return;
     const target = e.target as HTMLElement | null;
     if (
       target &&
@@ -295,6 +304,7 @@ export const ProjectCard = React.memo(function ProjectCard({ project }: ProjectC
       return;
     }
 
+    const cardEl = e.currentTarget;
     dragCleanupRef.current?.();
 
     const startX = e.clientX;
@@ -302,7 +312,7 @@ export const ProjectCard = React.memo(function ProjectCard({ project }: ProjectC
     let latestX = e.clientX;
     let latestY = e.clientY;
     let dragActivated = false;
-    let currentOverId: string | null = null;
+    let swapCooldownUntil = 0;
     let prevCursor = '';
     let prevUserSelect = '';
     const scrollEl = document.querySelector<HTMLElement>('[data-dashboard-scroll="true"]');
@@ -310,6 +320,9 @@ export const ProjectCard = React.memo(function ProjectCard({ project }: ProjectC
     const findCardUnderPoint = (x: number, y: number): string | null => {
       const elements = document.elementsFromPoint(x, y);
       for (const el of elements) {
+        if ((el as HTMLElement).closest?.('[data-floating-clone="true"]')) {
+          continue;
+        }
         const card = (el as HTMLElement).closest?.('[data-project-id]') as HTMLElement | null;
         if (card) {
           const id = card.getAttribute('data-project-id');
@@ -343,6 +356,8 @@ export const ProjectCard = React.memo(function ProjectCard({ project }: ProjectC
         return;
       }
 
+      updateFloatingDragPosition(ev.clientX, ev.clientY);
+
       if (scrollEl) {
         const rect = scrollEl.getBoundingClientRect();
         if (ev.clientY < rect.top + 64) {
@@ -352,18 +367,21 @@ export const ProjectCard = React.memo(function ProjectCard({ project }: ProjectC
         }
       }
 
+      const now = Date.now();
+      if (now < swapCooldownUntil) {
+        return;
+      }
+
       const overId = findCardUnderPoint(ev.clientX, ev.clientY);
-      currentOverId = overId && overId !== project.id ? overId : null;
-      setDragState(project.id, currentOverId, {
-        x: ev.clientX,
-        y: ev.clientY,
-        title: project.name,
-      });
+      if (overId && overId !== project.id) {
+        snapshotCardRects(scrollEl);
+        previewReorderCards(project.id, overId);
+        swapCooldownUntil = now + 210;
+      }
     };
 
     const finishDrag = (cancelled: boolean) => {
       const wasActive = dragActivated;
-      const dropTarget = cancelled ? null : currentOverId;
       cleanupListeners();
 
       if (wasActive) {
@@ -371,9 +389,11 @@ export const ProjectCard = React.memo(function ProjectCard({ project }: ProjectC
         window.setTimeout(() => {
           suppressClickRef.current = false;
         }, 120);
-        setDragState(null, null, null);
-        if (dropTarget && dropTarget !== project.id) {
-          void reorderProjectCards(project.id, dropTarget);
+        if (cancelled) {
+          snapshotCardRects(scrollEl);
+          cancelCardDrag();
+        } else {
+          void commitCardDrag();
         }
       }
     };
@@ -388,17 +408,22 @@ export const ProjectCard = React.memo(function ProjectCard({ project }: ProjectC
     };
 
     const pressTimer = window.setTimeout(() => {
+      const rect = cardEl.getBoundingClientRect();
       dragActivated = true;
       prevCursor = document.body.style.cursor;
       prevUserSelect = document.body.style.userSelect;
       document.body.style.cursor = 'grabbing';
       document.body.style.userSelect = 'none';
-      setDragState(project.id, null, {
+      beginCardDrag(project.id, {
         x: latestX,
         y: latestY,
+        offsetX: latestX - rect.left,
+        offsetY: latestY - rect.top,
+        width: rect.width,
+        height: rect.height,
         title: project.name,
       });
-    }, 300);
+    }, 180);
 
     dragCleanupRef.current = () => {
       window.clearTimeout(pressTimer);
@@ -409,7 +434,7 @@ export const ProjectCard = React.memo(function ProjectCard({ project }: ProjectC
       if (dragActivated) {
         document.body.style.cursor = prevCursor;
         document.body.style.userSelect = prevUserSelect;
-        setDragState(null, null, null);
+        cancelCardDrag();
       }
     };
 
@@ -424,45 +449,27 @@ export const ProjectCard = React.memo(function ProjectCard({ project }: ProjectC
   const neutralOuterBorder =
     'border-t-gray-200 border-r-gray-200 border-b-gray-200 dark:border-t-gray-800 dark:border-r-gray-800 dark:border-b-gray-800';
 
-  const borderHighlight = isDropTarget
-    ? 'relative z-40 border-teal-500 ring-2 ring-teal-500 ring-offset-2 dark:ring-offset-gray-950 bg-teal-50/70 dark:bg-teal-950/60 scale-[1.01] shadow-lg'
+  const borderHighlight = isFloatingClone
+    ? `border-l-4 ${statusStyle.borderClass} border-t-teal-400 border-r-teal-400 border-b-teal-400 dark:border-t-teal-500 dark:border-r-teal-500 dark:border-b-teal-500`
     : isDragging
-      ? 'relative z-40 scale-[0.98] border-dashed border-2 border-teal-500 bg-teal-50/40 dark:bg-teal-950/40 shadow-md'
-      : isAnyDragging
-        ? `opacity-55 border-l-4 ${statusStyle.borderClass} ${neutralOuterBorder}`
-        : isSelected
-          ? `border-l-4 ${statusStyle.borderClass} border-t-teal-400 border-r-teal-400 border-b-teal-400 dark:border-t-teal-600 dark:border-r-teal-600 dark:border-b-teal-600 ring-2 ring-teal-500/35 bg-teal-50/20 dark:bg-teal-950/20`
-          : `border-l-4 ${statusStyle.borderClass} ${neutralOuterBorder} hover:border-t-teal-400 hover:border-r-teal-400 hover:border-b-teal-400 dark:hover:border-t-teal-600 dark:hover:border-r-teal-600 dark:hover:border-b-teal-600`;
+      ? 'border-dashed border-2 border-teal-500/70 bg-teal-50/40 dark:bg-teal-950/30 opacity-25'
+      : isSelected
+        ? `border-l-4 ${statusStyle.borderClass} border-t-teal-400 border-r-teal-400 border-b-teal-400 dark:border-t-teal-600 dark:border-r-teal-600 dark:border-b-teal-600 ring-2 ring-teal-500/35 bg-teal-50/20 dark:bg-teal-950/20`
+        : `border-l-4 ${statusStyle.borderClass} ${neutralOuterBorder} hover:border-t-teal-400 hover:border-r-teal-400 hover:border-b-teal-400 dark:hover:border-t-teal-600 dark:hover:border-r-teal-600 dark:hover:border-b-teal-600`;
 
   return (
     <div
-      data-project-id={project.id}
+      data-project-id={isFloatingClone ? undefined : project.id}
       onPointerDown={handleCardPointerDown}
       onDoubleClick={() => {
-        if (suppressClickRef.current) return;
+        if (isFloatingClone || suppressClickRef.current) return;
         dragCleanupRef.current?.();
         openRepoTab(project);
       }}
-      className={`relative bg-white dark:bg-gray-900 rounded-xl border p-3.5 shadow-2xs hover:shadow-sm transition-all select-none cursor-pointer flex flex-col justify-between gap-2.5 ${borderHighlight} ${project.archived ? 'opacity-65' : ''
-        }`}
+      className={`relative bg-white dark:bg-gray-900 rounded-xl border p-3.5 shadow-2xs hover:shadow-sm transition-[box-shadow,border-color,background-color,opacity] duration-150 select-none ${
+        isFloatingClone ? 'cursor-grabbing' : 'cursor-pointer'
+      } flex flex-col justify-between gap-2.5 ${borderHighlight} ${project.archived ? 'opacity-65' : ''}`}
     >
-      {/* Visual overlay inside source or drop-target card while in drag mode */}
-      {isDragging && (
-        <div className="pointer-events-none absolute inset-0 z-10 rounded-xl bg-teal-500/10 dark:bg-teal-400/10 flex items-center justify-center">
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-teal-600/95 text-white text-[11px] font-semibold shadow-sm">
-            <Move className="w-3 h-3" />
-            <span>{t('dashboard:card.dragSourceBadge')}</span>
-          </span>
-        </div>
-      )}
-      {isDropTarget && (
-        <div className="pointer-events-none absolute inset-0 z-10 rounded-xl bg-teal-500/15 dark:bg-teal-400/15 flex items-center justify-center">
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-teal-600 text-white text-[11px] font-semibold shadow-md">
-            <Move className="w-3 h-3" />
-            <span>{t('dashboard:card.dragDropHereBadge')}</span>
-          </span>
-        </div>
-      )}
 
       {/* Top Header Row */}
       <div className="flex items-start justify-between gap-2">

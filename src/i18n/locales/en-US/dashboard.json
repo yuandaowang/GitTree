@@ -61,7 +61,7 @@
     }
   },
   "card": {
-    "dragModeBanner": "Reorder Mode — Drag to a target card and release · Esc to cancel",
+    "dragModeBanner": "Reordering — Move card to rearrange live, release to save · Esc to cancel",
     "dragSourceBadge": "Dragging card...",
     "dragDropHereBadge": "Drop here to move",
     "repoErrorTooltip": "Error checking repository",

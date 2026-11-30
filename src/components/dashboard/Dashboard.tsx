@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { sortProjects } from '../../lib/dashboardView';
+import { playCardFlipAnimation, registerFloatingDragEl } from '../../lib/cardDragFlip';
 import { FilterToolbar } from './FilterToolbar';
 import { ProjectCard } from './ProjectCard';
 import { ProjectGroup } from './ProjectGroup';
@@ -46,7 +47,6 @@ export function Dashboard({
     density,
     groupBy,
     draggingProjectId,
-    dragOverProjectId,
     dragCursor,
   } = useWorkspaceStore(
     useShallow((s) => ({
@@ -64,12 +64,12 @@ export function Dashboard({
       density: s.density,
       groupBy: s.groupBy,
       draggingProjectId: s.draggingProjectId,
-      dragOverProjectId: s.dragOverProjectId,
       dragCursor: s.dragCursor,
     }))
   );
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const floatingWrapperRef = useRef<HTMLDivElement>(null);
   const [containerWidth, setContainerWidth] = useState<number>(() =>
     typeof window !== 'undefined' ? window.innerWidth : 1280
   );
@@ -135,6 +135,23 @@ export function Dashboard({
   // 2. Sort
   const sorted = useMemo(() => sortProjects(filtered, sortBy), [filtered, sortBy]);
 
+  // Register floating cloned card element for zero-rerender pointer tracking
+  useEffect(() => {
+    if (!dragCursor) {
+      registerFloatingDragEl(null, 0, 0);
+      return;
+    }
+    registerFloatingDragEl(floatingWrapperRef.current, dragCursor.offsetX, dragCursor.offsetY);
+    return () => {
+      registerFloatingDragEl(null, 0, 0);
+    };
+  }, [dragCursor]);
+
+  const draggedProject = useMemo(
+    () => (draggingProjectId ? projects.find((p) => p.id === draggingProjectId) ?? null : null),
+    [projects, draggingProjectId]
+  );
+
   // 3. Group
   const groupedSections = useMemo(() => {
     if (groupBy === 'none') return null;
@@ -176,6 +193,11 @@ export function Dashboard({
 
     return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
   }, [sorted, groupBy, t]);
+
+  // Play FLIP position transition whenever live reorder updates the visible cards
+  useLayoutEffect(() => {
+    playCardFlipAnimation(scrollContainerRef.current);
+  }, [sorted, groupedSections]);
 
   // Chunk into rows for virtualized grid when > 30 repos in flat mode
   const useVirtual = dashboardView === 'projects' && groupBy === 'none' && sorted.length > 30;
@@ -275,9 +297,7 @@ export function Dashboard({
           >
             {rowVirtualizer.getVirtualItems().map((virtualRow) => {
               const rowProjects = virtualRows[virtualRow.index] ?? [];
-              const hasActiveDragCard = rowProjects.some(
-                (p) => p.id === draggingProjectId || p.id === dragOverProjectId
-              );
+              const hasActiveDragCard = rowProjects.some((p) => p.id === draggingProjectId);
               const gridColsClass =
                 cols === 3 ? 'grid-cols-3' : cols === 2 ? 'grid-cols-2' : 'grid-cols-1';
               return (
@@ -318,27 +338,30 @@ export function Dashboard({
       <BulkDock />
       <AddProjectModal isOpen={isAddModalOpen} onClose={() => setIsAddModalOpen(false)} />
 
-      {/* Translucent Drag Mode Backdrop + Top Banner + Ghost Pill */}
+      {/* Light Floating Top Hint Pill + Smooth Floating Card Clone */}
       {draggingProjectId && (
-        <>
-          <div className="fixed inset-0 z-30 pointer-events-none bg-slate-900/20 dark:bg-black/45 backdrop-blur-[1px]" />
-          <div className="fixed top-14 left-1/2 -translate-x-1/2 z-50 pointer-events-none px-4 py-2 rounded-full bg-teal-600/95 text-white text-xs font-semibold shadow-xl border border-teal-400/50 flex items-center gap-2 backdrop-blur-xs">
-            <Move className="w-3.5 h-3.5 shrink-0" />
-            <span>{t('dashboard:card.dragModeBanner')}</span>
-          </div>
-        </>
+        <div className="fixed top-14 left-1/2 -translate-x-1/2 z-50 pointer-events-none px-3.5 py-1.5 rounded-full bg-teal-600/95 text-white text-[11px] font-semibold shadow-lg border border-teal-400/50 flex items-center gap-1.5 backdrop-blur-xs">
+          <Move className="w-3.5 h-3.5 shrink-0" />
+          <span>{t('dashboard:card.dragModeBanner')}</span>
+        </div>
       )}
 
-      {dragCursor && (
+      {dragCursor && draggedProject && (
         <div
+          ref={floatingWrapperRef}
+          data-floating-clone="true"
           style={{
-            left: dragCursor.x + 14,
-            top: dragCursor.y + 14,
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            width: dragCursor.width,
+            transform: `translate3d(${dragCursor.x - dragCursor.offsetX}px, ${dragCursor.y - dragCursor.offsetY}px, 0)`,
           }}
-          className="fixed pointer-events-none z-50 px-3 py-1.5 rounded-lg bg-gray-900/95 dark:bg-gray-800/95 text-white text-xs font-semibold shadow-xl border border-teal-500/60 flex items-center gap-1.5 backdrop-blur-xs"
+          className="pointer-events-none z-50 will-change-transform"
         >
-          <Move className="w-3.5 h-3.5 text-teal-400" />
-          <span>{dragCursor.title}</span>
+          <div className="scale-[1.03] rotate-[1.2deg] shadow-2xl rounded-xl ring-2 ring-teal-500/70">
+            <ProjectCard project={draggedProject} isFloatingClone />
+          </div>
         </div>
       )}
     </div>

@@ -102,13 +102,31 @@ interface WorkspaceState {
 
   // Drag-and-drop card reordering
   draggingProjectId: string | null;
-  dragOverProjectId: string | null;
-  dragCursor: { x: number; y: number; title: string } | null;
-  setDragState: (
-    draggingId: string | null,
-    overId: string | null,
-    cursor: { x: number; y: number; title: string } | null
+  dragCursor: {
+    x: number;
+    y: number;
+    offsetX: number;
+    offsetY: number;
+    width: number;
+    height: number;
+    title: string;
+  } | null;
+  dragRollback: { projects: Project[]; sortBy: BoardSortBy } | null;
+  beginCardDrag: (
+    projectId: string,
+    cursor: {
+      x: number;
+      y: number;
+      offsetX: number;
+      offsetY: number;
+      width: number;
+      height: number;
+      title: string;
+    }
   ) => void;
+  previewReorderCards: (sourceId: string, targetId: string) => void;
+  commitCardDrag: () => Promise<void>;
+  cancelCardDrag: () => void;
   reorderProjectCards: (sourceId: string, targetId: string) => Promise<void>;
 
   // Operations
@@ -352,10 +370,70 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   },
 
   draggingProjectId: null,
-  dragOverProjectId: null,
   dragCursor: null,
-  setDragState: (draggingProjectId, dragOverProjectId, dragCursor) =>
-    set({ draggingProjectId, dragOverProjectId, dragCursor }),
+  dragRollback: null,
+  beginCardDrag: (draggingProjectId, dragCursor) => {
+    const { projects, sortBy } = get();
+    set({
+      draggingProjectId,
+      dragCursor,
+      dragRollback: { projects, sortBy },
+    });
+  },
+
+  previewReorderCards: (sourceId: string, targetId: string) => {
+    const { projects, sortBy } = get();
+    const baseList = sortBy === 'custom' ? [...projects] : sortProjects(projects, sortBy);
+    const fromIdx = baseList.findIndex((p) => p.id === sourceId);
+    const toIdx = baseList.findIndex((p) => p.id === targetId);
+    if (fromIdx === -1 || toIdx === -1 || fromIdx === toIdx) return;
+
+    const [moved] = baseList.splice(fromIdx, 1);
+    baseList.splice(toIdx, 0, moved);
+    set({ projects: baseList, sortBy: 'custom' });
+  },
+
+  commitCardDrag: async () => {
+    const { projects, dragRollback, sortBy } = get();
+    set({ draggingProjectId: null, dragCursor: null, dragRollback: null });
+    if (!dragRollback) return;
+
+    const orderChanged =
+      dragRollback.projects.length !== projects.length ||
+      dragRollback.projects.some((p, i) => p.id !== projects[i]?.id);
+
+    if (!orderChanged) {
+      if (sortBy !== dragRollback.sortBy) {
+        set({ sortBy: dragRollback.sortBy });
+      }
+      return;
+    }
+
+    writeDashboardView({ ...get(), sortBy: 'custom' });
+    try {
+      const saved = await tauriApi.reorderProjects(projects.map((p) => p.id));
+      set({ projects: saved });
+    } catch (e: unknown) {
+      set({ projects: dragRollback.projects, sortBy: dragRollback.sortBy });
+      writeDashboardView({ ...get(), sortBy: dragRollback.sortBy });
+      toast.error(i18n.t('dashboard:toast.reorderFailed', { error: String(e) }));
+    }
+  },
+
+  cancelCardDrag: () => {
+    const { dragRollback } = get();
+    if (dragRollback) {
+      set({
+        projects: dragRollback.projects,
+        sortBy: dragRollback.sortBy,
+        draggingProjectId: null,
+        dragCursor: null,
+        dragRollback: null,
+      });
+    } else {
+      set({ draggingProjectId: null, dragCursor: null, dragRollback: null });
+    }
+  },
 
   reorderProjectCards: async (sourceId: string, targetId: string) => {
     const { projects, sortBy } = get();
