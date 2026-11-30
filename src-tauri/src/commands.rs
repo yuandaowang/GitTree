@@ -1661,6 +1661,36 @@ pub async fn pick_directory(app: AppHandle) -> Result<Option<String>, String> {
     rx.await.map_err(|e| e.to_string())
 }
 
+fn shell_meta_rejected(value: &str) -> bool {
+    value.chars().any(|ch| {
+        ch.is_control() || matches!(ch, '"' | '\'' | '`' | '|' | '&' | '<' | '>' | '^' | '%')
+    })
+}
+
+/// Build an http(s) URL that is safe to hand to a browser opener.
+/// Quotes and shell metacharacters are refused so Windows cannot be asked to parse them.
+pub(crate) fn external_http_url(url: &str) -> Result<String, String> {
+    let trimmed = url.trim();
+    let http_url = if trimmed.starts_with("https://") || trimmed.starts_with("http://") {
+        trimmed.trim_end_matches(".git").to_string()
+    } else if let Some(rest) = trimmed.strip_prefix("git@") {
+        if let Some((host, path)) = rest.split_once(':') {
+            format!("https://{host}/{}", path.trim_end_matches(".git"))
+        } else {
+            return Err("Unsupported remote URL format".to_string());
+        }
+    } else {
+        return Err("Only http/https or git@ remote URLs can be opened".to_string());
+    };
+    if !(http_url.starts_with("https://") || http_url.starts_with("http://"))
+        || shell_meta_rejected(&http_url)
+        || http_url.contains(' ')
+    {
+        return Err("Unsupported remote URL format".to_string());
+    }
+    Ok(http_url)
+}
+
 fn launch_with_editor(editor_pref: &str, target: &Path) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
@@ -1679,39 +1709,17 @@ fn launch_with_editor(editor_pref: &str, target: &Path) -> Result<(), String> {
     }
     #[cfg(target_os = "windows")]
     {
-        let target_str = target.to_string_lossy().to_string();
-        match editor_pref {
-            "vscode" => {
-                std::process::Command::new("cmd")
-                    .args(["/C", "code", &target_str])
-                    .spawn()
-                    .map_err(|e| e.to_string())?;
-            }
-            "cursor" => {
-                std::process::Command::new("cmd")
-                    .args(["/C", "cursor", &target_str])
-                    .spawn()
-                    .map_err(|e| e.to_string())?;
-            }
-            "zed" => {
-                std::process::Command::new("cmd")
-                    .args(["/C", "zed", &target_str])
-                    .spawn()
-                    .map_err(|e| e.to_string())?;
-            }
-            "idea" => {
-                std::process::Command::new("cmd")
-                    .args(["/C", "idea64", &target_str])
-                    .spawn()
-                    .map_err(|e| e.to_string())?;
-            }
-            _ => {
-                std::process::Command::new("cmd")
-                    .args(["/C", "start", "", &target_str])
-                    .spawn()
-                    .map_err(|e| e.to_string())?;
-            }
-        }
+        let bin = match editor_pref {
+            "vscode" => "code",
+            "cursor" => "cursor",
+            "zed" => "zed",
+            "idea" => "idea64",
+            _ => "explorer",
+        };
+        std::process::Command::new(bin)
+            .arg(target)
+            .spawn()
+            .map_err(|e| e.to_string())?;
     }
     #[cfg(target_os = "linux")]
     {
@@ -1768,8 +1776,8 @@ pub async fn open_in_terminal(state: State<'_, AppState>, path: String) -> Resul
     {
         let res = match app_pref {
             "wt" => std::process::Command::new("wt").args(["-d", &path]).spawn(),
-            "powershell" => std::process::Command::new("cmd")
-                .args(["/C", "start", "powershell", "-NoExit"])
+            "powershell" => std::process::Command::new("powershell")
+                .arg("-NoExit")
                 .current_dir(&path)
                 .spawn(),
             "git_bash" => std::process::Command::new(r"C:\Program Files\Git\git-bash.exe")
@@ -1781,7 +1789,7 @@ pub async fn open_in_terminal(state: State<'_, AppState>, path: String) -> Resul
                         .spawn()
                 }),
             _ => std::process::Command::new("cmd")
-                .args(["/C", "start", "cmd", "/K"])
+                .arg("/K")
                 .current_dir(&path)
                 .spawn(),
         };
@@ -1861,18 +1869,7 @@ pub async fn open_in_finder(path: String) -> Result<(), String> {
 
 #[tauri::command]
 pub async fn open_external_url(url: String) -> Result<(), String> {
-    let trimmed = url.trim();
-    let http_url = if trimmed.starts_with("https://") || trimmed.starts_with("http://") {
-        trimmed.trim_end_matches(".git").to_string()
-    } else if let Some(rest) = trimmed.strip_prefix("git@") {
-        if let Some((host, path)) = rest.split_once(':') {
-            format!("https://{host}/{}", path.trim_end_matches(".git"))
-        } else {
-            return Err("Unsupported remote URL format".to_string());
-        }
-    } else {
-        return Err("Only http/https or git@ remote URLs can be opened".to_string());
-    };
+    let http_url = external_http_url(&url)?;
 
     #[cfg(target_os = "macos")]
     {
@@ -1883,8 +1880,8 @@ pub async fn open_external_url(url: String) -> Result<(), String> {
     }
     #[cfg(target_os = "windows")]
     {
-        std::process::Command::new("cmd")
-            .args(["/C", "start", "", &http_url])
+        std::process::Command::new("explorer")
+            .arg(&http_url)
             .spawn()
             .map_err(|e| e.to_string())?;
     }
@@ -2217,6 +2214,21 @@ pub async fn reveal_file_in_finder(repo_path: String, file_path: String) -> Resu
 mod tests {
     use super::*;
     use tempfile::tempdir;
+
+    #[test]
+    fn external_http_url_rejects_shell_metacharacters() {
+        assert_eq!(
+            external_http_url("https://github.com/acme/app.git").expect("https"),
+            "https://github.com/acme/app"
+        );
+        assert_eq!(
+            external_http_url("git@github.com:acme/app.git").expect("scp"),
+            "https://github.com/acme/app"
+        );
+        assert!(external_http_url("https://example.com/\"&calc").is_err());
+        assert!(external_http_url("https://example.com/%COMSPEC%").is_err());
+        assert!(external_http_url("file:///etc/passwd").is_err());
+    }
 
     #[test]
     fn test_delete_local_repository_removes_git_checkout_only() {
