@@ -1,7 +1,6 @@
 import React from 'react';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import {
-  FolderGit2,
   X,
   Plus,
   RefreshCw,
@@ -67,7 +66,7 @@ export function TabBar({ onAddProject, onOpenSettings }: TabBarProps) {
             >
               {tab.type === 'home' ? (
                 <>
-                  <FolderGit2 className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+                  <img src="/logo.png" alt="GitTree" className="w-4 h-4 rounded-sm shrink-0" />
                   <span>Projects</span>
                   <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-gray-200 dark:bg-gray-800 text-gray-600 dark:text-gray-300 font-mono">
                     {projects.length}
