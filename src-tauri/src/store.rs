@@ -52,8 +52,7 @@ impl ProjectStore {
         self.data_dir.join("settings.json.bak")
     }
 
-    pub fn load_projects(&self) -> Vec<Project> {
-        let _guard = lock_store();
+    fn read_projects_unlocked(&self) -> Vec<Project> {
         let path = self.projects_path();
         let bak = self.projects_bak_path();
 
@@ -79,8 +78,12 @@ impl ProjectStore {
         Vec::new()
     }
 
-    pub fn save_projects(&self, projects: &[Project]) -> Result<()> {
+    pub fn load_projects(&self) -> Vec<Project> {
         let _guard = lock_store();
+        self.read_projects_unlocked()
+    }
+
+    fn write_projects_unlocked(&self, projects: &[Project]) -> Result<()> {
         if !self.data_dir.exists() {
             fs::create_dir_all(&self.data_dir)?;
         }
@@ -98,8 +101,14 @@ impl ProjectStore {
         Ok(())
     }
 
+    pub fn save_projects(&self, projects: &[Project]) -> Result<()> {
+        let _guard = lock_store();
+        self.write_projects_unlocked(projects)
+    }
+
     pub fn upsert_project(&self, project: Project) -> Result<()> {
-        let mut projects = self.load_projects();
+        let _guard = lock_store();
+        let mut projects = self.read_projects_unlocked();
         if let Some(existing) = projects
             .iter_mut()
             .find(|p| p.id == project.id || p.local_path == project.local_path)
@@ -108,12 +117,17 @@ impl ProjectStore {
         } else {
             projects.push(project);
         }
-        self.save_projects(&projects)
+        self.write_projects_unlocked(&projects)
     }
 
     /// Merge imported projects by `local_path` (preserving existing flags and merging labels).
     pub fn merge_imported_projects(&self, incoming: Vec<Project>) -> Result<Vec<Project>> {
-        let mut projects = self.load_projects();
+        let _guard = lock_store();
+        self.merge_projects_unlocked(incoming)
+    }
+
+    fn merge_projects_unlocked(&self, incoming: Vec<Project>) -> Result<Vec<Project>> {
+        let mut projects = self.read_projects_unlocked();
         for mut item in incoming {
             if let Some(existing) = projects
                 .iter_mut()
@@ -144,12 +158,13 @@ impl ProjectStore {
                 projects.push(item);
             }
         }
-        self.save_projects(&projects)?;
+        self.write_projects_unlocked(&projects)?;
         Ok(projects)
     }
 
     pub fn reorder_projects(&self, ordered_ids: &[String]) -> Result<Vec<Project>> {
-        let mut projects = self.load_projects();
+        let _guard = lock_store();
+        let mut projects = self.read_projects_unlocked();
         let mut by_id: std::collections::HashMap<String, Project> =
             projects.drain(..).map(|p| (p.id.clone(), p)).collect();
 
@@ -164,22 +179,24 @@ impl ProjectStore {
         remaining.sort_by(|a, b| a.name.cmp(&b.name));
         reordered.extend(remaining);
 
-        self.save_projects(&reordered)?;
+        self.write_projects_unlocked(&reordered)?;
         Ok(reordered)
     }
 
     pub fn delete_project(&self, project_id: &str) -> Result<()> {
-        let mut projects = self.load_projects();
+        let _guard = lock_store();
+        let mut projects = self.read_projects_unlocked();
         projects.retain(|p| p.id != project_id);
-        self.save_projects(&projects)
+        self.write_projects_unlocked(&projects)
     }
 
     pub fn set_project_labels(&self, project_id: &str, labels: Vec<String>) -> Result<()> {
-        let mut projects = self.load_projects();
+        let _guard = lock_store();
+        let mut projects = self.read_projects_unlocked();
         if let Some(p) = projects.iter_mut().find(|p| p.id == project_id) {
             p.labels = labels;
         }
-        self.save_projects(&projects)
+        self.write_projects_unlocked(&projects)
     }
 
     pub fn set_project_description(
@@ -190,43 +207,47 @@ impl ProjectStore {
         let cleaned = description
             .map(|s| s.trim().chars().take(240).collect::<String>())
             .filter(|s| !s.is_empty());
-        let mut projects = self.load_projects();
+        let _guard = lock_store();
+        let mut projects = self.read_projects_unlocked();
         if let Some(p) = projects.iter_mut().find(|p| p.id == project_id) {
             p.description = cleaned;
         }
-        self.save_projects(&projects)
+        self.write_projects_unlocked(&projects)
     }
 
     pub fn toggle_favorite(&self, project_id: &str) -> Result<bool> {
-        let mut projects = self.load_projects();
+        let _guard = lock_store();
+        let mut projects = self.read_projects_unlocked();
         let mut new_val = false;
         if let Some(p) = projects.iter_mut().find(|p| p.id == project_id) {
             p.favorite = !p.favorite;
             new_val = p.favorite;
         }
-        self.save_projects(&projects)?;
+        self.write_projects_unlocked(&projects)?;
         Ok(new_val)
     }
 
     pub fn set_project_trust(&self, project_id: &str, trusted: bool) -> Result<bool> {
-        let mut projects = self.load_projects();
+        let _guard = lock_store();
+        let mut projects = self.read_projects_unlocked();
         let Some(project) = projects.iter_mut().find(|p| p.id == project_id) else {
             bail!("Project not found: {project_id}");
         };
         project.trusted = trusted;
         let value = project.trusted;
-        self.save_projects(&projects)?;
+        self.write_projects_unlocked(&projects)?;
         Ok(value)
     }
 
     pub fn toggle_archive(&self, project_id: &str) -> Result<bool> {
-        let mut projects = self.load_projects();
+        let _guard = lock_store();
+        let mut projects = self.read_projects_unlocked();
         let mut new_val = false;
         if let Some(p) = projects.iter_mut().find(|p| p.id == project_id) {
             p.archived = !p.archived;
             new_val = p.archived;
         }
-        self.save_projects(&projects)?;
+        self.write_projects_unlocked(&projects)?;
         Ok(new_val)
     }
 
@@ -456,5 +477,52 @@ mod tests {
 
         let empty_path_bundle = br#"{"version": 1, "exportedAt": "2026-01-01T00:00:00Z", "settings": {"refreshInterval":60,"scanDirectories":[],"defaultTerminal":"default","theme":"system"}, "projects": [{"id":"x","name":"x","localPath":"  ","remoteUrl":null,"remoteHost":"local","projectStatus":"ready","gitStatus":null,"createdAt":"2026-01-01T00:00:00Z","lastSynced":null,"lastActivity":null,"favorite":false,"archived":false,"labels":[]}]}"#;
         assert!(store.import_backup_bytes(empty_path_bundle).is_err());
+    }
+
+    #[test]
+    fn concurrent_project_updates_keep_both_fields() {
+        let dir = tempdir().expect("tempdir");
+        let store = std::sync::Arc::new(ProjectStore::new(dir.path().to_path_buf()));
+        store
+            .save_projects(&[Project {
+                id: "repo1".to_string(),
+                name: "Repo 1".to_string(),
+                local_path: "/tmp/repo1".to_string(),
+                remote_url: None,
+                remote_host: RemoteHost::Local,
+                project_status: ProjectStatus::Ready,
+                git_status: None,
+                created_at: "2026-01-01T00:00:00Z".to_string(),
+                last_synced: None,
+                last_activity: None,
+                favorite: false,
+                archived: false,
+                labels: Vec::new(),
+                description: None,
+                trusted: true,
+            }])
+            .expect("seed");
+
+        let favorite_store = std::sync::Arc::clone(&store);
+        let description_store = std::sync::Arc::clone(&store);
+        let favorite = std::thread::spawn(move || {
+            for _ in 0..40 {
+                favorite_store.toggle_favorite("repo1").expect("favorite");
+            }
+        });
+        let description = std::thread::spawn(move || {
+            for index in 0..40 {
+                description_store
+                    .set_project_description("repo1", Some(format!("note-{index}")))
+                    .expect("description");
+            }
+        });
+        favorite.join().expect("favorite thread");
+        description.join().expect("description thread");
+
+        let loaded = store.load_projects();
+        assert_eq!(loaded.len(), 1);
+        assert!(!loaded[0].favorite);
+        assert_eq!(loaded[0].description.as_deref(), Some("note-39"));
     }
 }
