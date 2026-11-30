@@ -250,11 +250,10 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
           <button
             type="button"
             onClick={() => setMode('scan')}
-            className={`pb-2.5 flex items-center gap-1.5 border-b-2 transition-colors whitespace-nowrap ${
-              mode === 'scan'
-                ? 'border-teal-600 text-teal-600 dark:text-teal-400'
-                : 'border-transparent text-gray-500 hover:text-gray-800 dark:hover:text-gray-200'
-            }`}
+            className={`pb-2.5 flex items-center gap-1.5 border-b-2 transition-colors whitespace-nowrap ${mode === 'scan'
+              ? 'border-teal-600 text-teal-600 dark:text-teal-400'
+              : 'border-transparent text-gray-500 hover:text-gray-800 dark:hover:text-gray-200'
+              }`}
           >
             <FolderSearch className="w-4 h-4" />
             <span>{t('dashboard:addModal.tabs.scan')}</span>
@@ -263,11 +262,10 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
           <button
             type="button"
             onClick={() => setMode('local')}
-            className={`pb-2.5 flex items-center gap-1.5 border-b-2 transition-colors whitespace-nowrap ${
-              mode === 'local'
-                ? 'border-teal-600 text-teal-600 dark:text-teal-400'
-                : 'border-transparent text-gray-500 hover:text-gray-800 dark:hover:text-gray-200'
-            }`}
+            className={`pb-2.5 flex items-center gap-1.5 border-b-2 transition-colors whitespace-nowrap ${mode === 'local'
+              ? 'border-teal-600 text-teal-600 dark:text-teal-400'
+              : 'border-transparent text-gray-500 hover:text-gray-800 dark:hover:text-gray-200'
+              }`}
           >
             <FolderPlus className="w-4 h-4" />
             <span>{t('dashboard:addModal.tabs.local')}</span>
@@ -276,11 +274,10 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
           <button
             type="button"
             onClick={() => setMode('clone')}
-            className={`pb-2.5 flex items-center gap-1.5 border-b-2 transition-colors whitespace-nowrap ${
-              mode === 'clone'
-                ? 'border-teal-600 text-teal-600 dark:text-teal-400'
-                : 'border-transparent text-gray-500 hover:text-gray-800 dark:hover:text-gray-200'
-            }`}
+            className={`pb-2.5 flex items-center gap-1.5 border-b-2 transition-colors whitespace-nowrap ${mode === 'clone'
+              ? 'border-teal-600 text-teal-600 dark:text-teal-400'
+              : 'border-transparent text-gray-500 hover:text-gray-800 dark:hover:text-gray-200'
+              }`}
           >
             <Globe className="w-4 h-4" />
             <span>{t('dashboard:addModal.tabs.clone')}</span>
@@ -289,11 +286,10 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
           <button
             type="button"
             onClick={() => setMode('sourcetree')}
-            className={`pb-2.5 flex items-center gap-1.5 border-b-2 transition-colors whitespace-nowrap ${
-              mode === 'sourcetree'
-                ? 'border-teal-600 text-teal-600 dark:text-teal-400'
-                : 'border-transparent text-gray-500 hover:text-gray-800 dark:hover:text-gray-200'
-            }`}
+            className={`pb-2.5 flex items-center gap-1.5 border-b-2 transition-colors whitespace-nowrap ${mode === 'sourcetree'
+              ? 'border-teal-600 text-teal-600 dark:text-teal-400'
+              : 'border-transparent text-gray-500 hover:text-gray-800 dark:hover:text-gray-200'
+              }`}
           >
             <GitBranch className="w-4 h-4" />
             <span>{t('dashboard:addModal.tabs.sourcetree')}</span>
@@ -302,11 +298,10 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
           <button
             type="button"
             onClick={() => setMode('bitgit')}
-            className={`pb-2.5 flex items-center gap-1.5 border-b-2 transition-colors whitespace-nowrap ${
-              mode === 'bitgit'
-                ? 'border-teal-600 text-teal-600 dark:text-teal-400'
-                : 'border-transparent text-gray-500 hover:text-gray-800 dark:hover:text-gray-200'
-            }`}
+            className={`pb-2.5 flex items-center gap-1.5 border-b-2 transition-colors whitespace-nowrap ${mode === 'bitgit'
+              ? 'border-teal-600 text-teal-600 dark:text-teal-400'
+              : 'border-transparent text-gray-500 hover:text-gray-800 dark:hover:text-gray-200'
+              }`}
           >
             <Share2 className="w-4 h-4" />
             <span>{t('dashboard:addModal.tabs.bitgit')}</span>
@@ -642,8 +637,8 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
                         {isImportingSt
                           ? t('dashboard:addModal.sourcetree.importing')
                           : t('dashboard:addModal.sourcetree.submit', {
-                              count: stSelectedPaths.size,
-                            })}
+                            count: stSelectedPaths.size,
+                          })}
                       </span>
                     </button>
                   </div>
