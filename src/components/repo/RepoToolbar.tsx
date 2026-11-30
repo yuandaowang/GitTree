@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useRepoStore } from '../../stores/useRepoStore';
+import { confirmDialog } from '../../stores/useConfirmStore';
 import type { Project } from '../../types';
 import { tauriApi } from '../../lib/tauri';
 import toast from 'react-hot-toast';
@@ -19,6 +20,7 @@ import {
   ArrowUp,
   ArrowDown,
   RotateCcw,
+  Undo2,
   BarChart3,
   GitCompare,
   SearchCode,
@@ -32,21 +34,27 @@ export function RepoToolbar({ project }: RepoToolbarProps) {
   const { t } = useTranslation(['repo', 'dashboard']);
   const {
     files,
+    branches,
+    quickUndoCandidate,
     doFetch,
     executingCmd,
     loadRepoData,
     setActiveModal,
     setViewMode,
     viewMode,
+    createBranch,
   } = useRepoStore(
     useShallow((s) => ({
       files: s.files,
+      branches: s.branches,
+      quickUndoCandidate: s.quickUndoCandidate,
       doFetch: s.doFetch,
       executingCmd: s.executingCmd,
       loadRepoData: s.loadRepoData,
       setActiveModal: s.setActiveModal,
       setViewMode: s.setViewMode,
       viewMode: s.viewMode,
+      createBranch: s.createBranch,
     }))
   );
 
@@ -64,6 +72,35 @@ export function RepoToolbar({ project }: RepoToolbarProps) {
     tauriApi.openInEditor(project.localPath).catch((err) => {
       toast.error(t('dashboard:toast.editorFailed', { error: String(err) }));
     });
+  };
+
+  const handleQuickUndo = async () => {
+    if (!quickUndoCandidate) {
+      setActiveModal('reflog');
+      return;
+    }
+    const baseName = `rescue/${quickUndoCandidate.previous.shortId}`;
+    const existingNames = new Set(branches.filter((b) => !b.isRemote).map((b) => b.name));
+    let targetBranch = baseName;
+    if (existingNames.has(targetBranch)) {
+      let idx = 2;
+      while (existingNames.has(`${baseName}-${idx}`)) {
+        idx += 1;
+      }
+      targetBranch = `${baseName}-${idx}`;
+    }
+
+    const ok = await confirmDialog({
+      title: t('repo:toolbar.undoConfirmTitle'),
+      message: t('repo:toolbar.undoConfirmMsg', {
+        action: quickUndoCandidate.latest.action,
+        sha: quickUndoCandidate.previous.shortId,
+        selector: quickUndoCandidate.previous.selector,
+        branch: targetBranch,
+      }),
+    });
+    if (!ok) return;
+    await createBranch(targetBranch, true, quickUndoCandidate.previous.commitId);
   };
 
   return (
@@ -230,6 +267,29 @@ export function RepoToolbar({ project }: RepoToolbarProps) {
         >
           <RotateCcw className="w-4 h-4 mb-0.5" />
           <span>{t('repo:toolbar.reflog')}</span>
+        </button>
+
+        {/* Quick Undo Last Dangerous Action */}
+        <button
+          type="button"
+          onClick={() => void handleQuickUndo()}
+          className={`flex flex-col items-center justify-center px-3 py-1 rounded-md text-[11px] font-medium transition-colors ${
+            quickUndoCandidate
+              ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/35 hover:bg-amber-500/25'
+              : 'text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/50 dark:hover:bg-gray-800/50'
+          }`}
+          title={
+            quickUndoCandidate
+              ? t('repo:toolbar.undoActiveTooltip', {
+                  action: quickUndoCandidate.latest.action,
+                  sha: quickUndoCandidate.previous.shortId,
+                  selector: quickUndoCandidate.previous.selector,
+                })
+              : t('repo:toolbar.undoIdleTooltip')
+          }
+        >
+          <Undo2 className="w-4 h-4 mb-0.5" />
+          <span>{t('repo:toolbar.undo')}</span>
         </button>
 
         {/* Compare & Changelog */}

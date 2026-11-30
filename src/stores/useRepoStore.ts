@@ -8,6 +8,7 @@ import type {
   FileChange,
   GitExecResult,
   GraphNode,
+  ReflogEntry,
   RemoteInfo,
   StashInfo,
   TagInfo,
@@ -19,6 +20,19 @@ import i18n from '../i18n';
 import toast from 'react-hot-toast';
 
 export type RepoViewMode = 'status' | 'history' | 'insights';
+
+export interface QuickUndoCandidate {
+  latest: ReflogEntry;
+  previous: ReflogEntry;
+}
+
+/** Detect if the latest HEAD movement was a dangerous operation whose prior state sits at HEAD@{1}. */
+export function findQuickUndoCandidate(entries: ReflogEntry[]): QuickUndoCandidate | null {
+  if (entries.length >= 2 && entries[0].isDangerous) {
+    return { latest: entries[0], previous: entries[1] };
+  }
+  return null;
+}
 
 const INITIAL_GRAPH_LIMIT = 150;
 const SESSION_STALE_MS = 15_000;
@@ -40,6 +54,7 @@ export interface RepoSessionSnapshot {
   stashes: StashInfo[];
   worktrees: WorktreeInfo[];
   bisectState: BisectStateInfo | null;
+  quickUndoCandidate: QuickUndoCandidate | null;
   graphNodes: GraphNode[];
   graphLimit: number;
   hasMoreGraph: boolean;
@@ -67,6 +82,7 @@ const DEFAULT_SESSION: RepoSessionSnapshot = {
   stashes: [],
   worktrees: [],
   bisectState: null,
+  quickUndoCandidate: null,
   graphNodes: [],
   graphLimit: INITIAL_GRAPH_LIMIT,
   hasMoreGraph: false,
@@ -102,6 +118,7 @@ interface RepoState {
   stashes: StashInfo[];
   worktrees: WorktreeInfo[];
   bisectState: BisectStateInfo | null;
+  quickUndoCandidate: QuickUndoCandidate | null;
   graphNodes: GraphNode[];
   graphLimit: number;
   hasMoreGraph: boolean;
@@ -251,6 +268,7 @@ function saveCurrentSession(state: RepoState): Record<string, RepoSessionSnapsho
       stashes: state.stashes,
       worktrees: state.worktrees,
       bisectState: state.bisectState,
+      quickUndoCandidate: state.quickUndoCandidate,
       graphNodes: state.graphNodes,
       graphLimit: state.graphLimit,
       hasMoreGraph: state.hasMoreGraph,
@@ -311,6 +329,7 @@ export const useRepoStore = create<RepoState>((set, get) => ({
       stashes: restored.stashes,
       worktrees: restored.worktrees,
       bisectState: restored.bisectState,
+      quickUndoCandidate: restored.quickUndoCandidate,
       graphNodes: restored.graphNodes,
       graphLimit: restored.graphLimit,
       hasMoreGraph: restored.hasMoreGraph,
@@ -410,6 +429,7 @@ export const useRepoStore = create<RepoState>((set, get) => ({
   stashes: [],
   worktrees: [],
   bisectState: null,
+  quickUndoCandidate: null,
   graphNodes: [],
   graphLimit: INITIAL_GRAPH_LIMIT,
   hasMoreGraph: false,
@@ -1195,11 +1215,20 @@ export const useRepoStore = create<RepoState>((set, get) => ({
         tauriApi.getStashes(currentRepoPath),
         tauriApi.getWorktrees(currentRepoPath),
         tauriApi.getBisectState(currentRepoPath),
+        tauriApi.getReflog(currentRepoPath, 5),
       ]);
       const graphPromise = tauriApi.getCommitGraph(currentRepoPath, graphLimit, 0);
 
-      const [filesRes, branchesRes, remotesRes, tagsRes, stashesRes, worktreesRes, bisectRes] =
-        await fastPromise;
+      const [
+        filesRes,
+        branchesRes,
+        remotesRes,
+        tagsRes,
+        stashesRes,
+        worktreesRes,
+        bisectRes,
+        reflogRes,
+      ] = await fastPromise;
       if (get().currentRepoPath !== currentRepoPath) return;
 
       const files =
@@ -1216,6 +1245,10 @@ export const useRepoStore = create<RepoState>((set, get) => ({
         worktreesRes.status === 'fulfilled' ? worktreesRes.value : get().worktrees;
       const bisectState =
         bisectRes.status === 'fulfilled' ? bisectRes.value : get().bisectState;
+      const quickUndoCandidate =
+        reflogRes.status === 'fulfilled'
+          ? findQuickUndoCandidate(reflogRes.value)
+          : get().quickUndoCandidate;
 
       if (filesRes.status === 'rejected' && !silent) {
         toast.error(i18n.t('repo:toast.loadStatusError', { error: String(filesRes.reason) }));
@@ -1229,6 +1262,7 @@ export const useRepoStore = create<RepoState>((set, get) => ({
         stashes,
         worktrees,
         bisectState,
+        quickUndoCandidate,
       });
 
       const currentStateBeforeGraph = get();

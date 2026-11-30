@@ -13,7 +13,7 @@ import {
   GitPullRequest,
   Undo2,
 } from 'lucide-react';
-import { useRepoStore } from '../../../stores/useRepoStore';
+import { findQuickUndoCandidate, useRepoStore } from '../../../stores/useRepoStore';
 import { confirmDialog } from '../../../stores/useConfirmStore';
 import { useEscapeKey } from '../../../hooks/useEscapeKey';
 import { tauriApi } from '../../../lib/tauri';
@@ -158,12 +158,7 @@ export function ReflogModal() {
 
   // Detect if the very latest action was a dangerous operation (reset / rebase / amend)
   // whose pre-operation state lives at HEAD@{1}.
-  const undoCandidate = useMemo(() => {
-    if (entries.length >= 2 && entries[0].isDangerous) {
-      return { latest: entries[0], previous: entries[1] };
-    }
-    return null;
-  }, [entries]);
+  const undoCandidate = useMemo(() => findQuickUndoCandidate(entries), [entries]);
 
   if (!isOpen) return null;
 
