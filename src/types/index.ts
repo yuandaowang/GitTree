@@ -140,6 +140,11 @@ export interface DiffFile {
   deletedLines: number;
 }
 
+export interface GlobalGitIdentity {
+  name: string;
+  email: string;
+}
+
 export interface GitExecResult {
   success: boolean;
   code: number;

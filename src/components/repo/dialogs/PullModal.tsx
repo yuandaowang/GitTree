@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useRepoStore } from '../../../stores/useRepoStore';
+import { useWorkspaceStore } from '../../../stores/useWorkspaceStore';
 import { useEscapeKey } from '../../../hooks/useEscapeKey';
 import { Download, X } from 'lucide-react';
 
@@ -17,19 +18,21 @@ export function PullModal() {
       remotes: s.remotes,
     }))
   );
+  const defaultPullRebase = useWorkspaceStore((s) => s.settings.defaultPullRebase);
   const currentBranch = branches.find((b) => b.isCurrent && !b.isRemote)?.name || '';
   const defaultRemote =
     remotes.find((r) => r.name === 'origin')?.name ?? remotes[0]?.name ?? 'origin';
 
   const [remote, setRemote] = useState(defaultRemote);
   const [branch, setBranch] = useState(currentBranch);
-  const [rebase, setRebase] = useState(false);
+  const [rebase, setRebase] = useState(defaultPullRebase);
 
   useEffect(() => {
     if (activeModal !== 'pull') return;
     setRemote(defaultRemote);
     setBranch(currentBranch);
-  }, [activeModal, defaultRemote, currentBranch]);
+    setRebase(defaultPullRebase);
+  }, [activeModal, defaultRemote, currentBranch, defaultPullRebase]);
 
   useEscapeKey(activeModal === 'pull', () => setActiveModal(null));
 

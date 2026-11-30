@@ -51,8 +51,10 @@ interface WorkspaceState {
   projects: Project[];
   loading: boolean;
   isRefreshingAll: boolean;
+  isAutoFetching: boolean;
   loadProjects: () => Promise<void>;
   refreshAllProjects: (silent?: boolean) => Promise<void>;
+  autoFetchProjects: () => Promise<void>;
   refreshSingleProject: (projectId: string, silent?: boolean) => Promise<void>;
   refreshSingleProjectByPath: (localPath: string) => Promise<void>;
 
@@ -176,6 +178,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   projects: [],
   loading: false,
   isRefreshingAll: false,
+  isAutoFetching: false,
 
   loadProjects: async () => {
     set({ loading: true });
@@ -201,6 +204,17 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         toast.error(i18n.t('dashboard:toast.refreshFailed', { error: String(e) }));
       }
       set({ isRefreshingAll: false });
+    }
+  },
+
+  autoFetchProjects: async () => {
+    if (get().isAutoFetching || get().bulkRunning) return;
+    set({ isAutoFetching: true });
+    try {
+      const updated = await tauriApi.autoFetchProjects();
+      set({ projects: updated, isAutoFetching: false });
+    } catch {
+      set({ isAutoFetching: false });
     }
   },
 

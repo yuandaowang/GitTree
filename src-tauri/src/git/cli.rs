@@ -1,4 +1,4 @@
-use crate::models::GitExecResult;
+use crate::models::{GitExecResult, GlobalGitIdentity};
 use regex::Regex;
 use std::io::Read;
 use std::path::Path;
@@ -117,6 +117,14 @@ impl GitCli {
     }
 
     pub fn clone_repo(url: &str, target_dir: &Path) -> GitExecResult {
+        Self::clone_repo_with_timeout(url, target_dir, Duration::from_secs(180))
+    }
+
+    pub fn clone_repo_with_timeout(
+        url: &str,
+        target_dir: &Path,
+        timeout: Duration,
+    ) -> GitExecResult {
         let Some(parent) = target_dir.parent() else {
             return GitExecResult {
                 success: false,
@@ -134,19 +142,25 @@ impl GitCli {
             };
         }
         let target_str = target_dir.to_string_lossy();
-        Self::run_git(
-            parent,
-            &["clone", url, target_str.as_ref()],
-            Duration::from_secs(180),
-        )
+        Self::run_git(parent, &["clone", url, target_str.as_ref()], timeout)
     }
 
     pub fn fetch(repo_path: &Path, remote: &str) -> GitExecResult {
-        Self::run_git(
-            repo_path,
-            &["fetch", "--prune", remote],
-            Duration::from_secs(30),
-        )
+        Self::fetch_with_options(repo_path, remote, true, Duration::from_secs(30))
+    }
+
+    pub fn fetch_with_options(
+        repo_path: &Path,
+        remote: &str,
+        prune: bool,
+        timeout: Duration,
+    ) -> GitExecResult {
+        let mut args = vec!["fetch"];
+        if prune {
+            args.push("--prune");
+        }
+        args.push(remote);
+        Self::run_git(repo_path, &args, timeout)
     }
 
     pub fn pull(
@@ -154,6 +168,16 @@ impl GitCli {
         remote: &str,
         branch: Option<&str>,
         rebase: bool,
+    ) -> GitExecResult {
+        Self::pull_with_timeout(repo_path, remote, branch, rebase, Duration::from_secs(60))
+    }
+
+    pub fn pull_with_timeout(
+        repo_path: &Path,
+        remote: &str,
+        branch: Option<&str>,
+        rebase: bool,
+        timeout: Duration,
     ) -> GitExecResult {
         let mut args = vec!["pull"];
         if rebase {
@@ -163,7 +187,7 @@ impl GitCli {
         if let Some(b) = branch.filter(|b| !b.is_empty()) {
             args.push(b);
         }
-        Self::run_git(repo_path, &args, Duration::from_secs(60))
+        Self::run_git(repo_path, &args, timeout)
     }
 
     pub fn push(
@@ -171,6 +195,22 @@ impl GitCli {
         remote: &str,
         branch: Option<&str>,
         set_upstream: bool,
+    ) -> GitExecResult {
+        Self::push_with_timeout(
+            repo_path,
+            remote,
+            branch,
+            set_upstream,
+            Duration::from_secs(120),
+        )
+    }
+
+    pub fn push_with_timeout(
+        repo_path: &Path,
+        remote: &str,
+        branch: Option<&str>,
+        set_upstream: bool,
+        timeout: Duration,
     ) -> GitExecResult {
         let mut args = vec!["push"];
         if set_upstream {
@@ -180,7 +220,7 @@ impl GitCli {
         if let Some(b) = branch.filter(|b| !b.is_empty()) {
             args.push(b);
         }
-        Self::run_git(repo_path, &args, Duration::from_secs(120))
+        Self::run_git(repo_path, &args, timeout)
     }
 
     pub fn stage_file(repo_path: &Path, file_path: &str) -> GitExecResult {
@@ -353,10 +393,19 @@ impl GitCli {
         remote: &str,
         tag_name: Option<&str>,
     ) -> GitExecResult {
+        Self::push_tag_with_timeout(repo_path, remote, tag_name, Duration::from_secs(60))
+    }
+
+    pub fn push_tag_with_timeout(
+        repo_path: &Path,
+        remote: &str,
+        tag_name: Option<&str>,
+        timeout: Duration,
+    ) -> GitExecResult {
         if let Some(name) = tag_name.filter(|n| !n.trim().is_empty()) {
-            Self::run_git(repo_path, &["push", remote, name], Duration::from_secs(60))
+            Self::run_git(repo_path, &["push", remote, name], timeout)
         } else {
-            Self::run_git(repo_path, &["push", remote, "--tags"], Duration::from_secs(60))
+            Self::run_git(repo_path, &["push", remote, "--tags"], timeout)
         }
     }
 
@@ -590,12 +639,87 @@ impl GitCli {
                     Duration::from_secs(10),
                 )
             }
-            None => Self::run_git(
-                repo_path,
-                &["branch", "--unset-upstream", trimmed_branch],
-                Duration::from_secs(10),
-            ),
+            None => {
+                Self::run_git(
+                    repo_path,
+                    &["branch", "--unset-upstream", trimmed_branch],
+                    Duration::from_secs(10),
+                )
+            }
         }
+    }
+
+    pub fn validate_identity_field(value: &str, field_name: &str) -> Result<String, String> {
+        let trimmed = value.trim();
+        if trimmed.is_empty() {
+            return Err(format!("{field_name} cannot be empty"));
+        }
+        if trimmed.len() > 200 {
+            return Err(format!("{field_name} exceeds 200 characters"));
+        }
+        if trimmed.chars().any(|c| c == '\0' || c == '\n' || c == '\r') {
+            return Err(format!("{field_name} contains invalid control characters"));
+        }
+        Ok(trimmed.to_string())
+    }
+
+    pub fn get_global_identity() -> Result<GlobalGitIdentity, String> {
+        let cwd = std::env::temp_dir();
+        let name_res = Self::run_git(&cwd, &["config", "--global", "--get", "user.name"], Duration::from_secs(5));
+        let email_res = Self::run_git(&cwd, &["config", "--global", "--get", "user.email"], Duration::from_secs(5));
+
+        // `git config --get` exits with code 1 when a key is simply unset.
+        let name = if name_res.success {
+            name_res.stdout.trim().to_string()
+        } else if name_res.code == 1 {
+            String::new()
+        } else {
+            return Err(name_res.stderr);
+        };
+
+        let email = if email_res.success {
+            email_res.stdout.trim().to_string()
+        } else if email_res.code == 1 {
+            String::new()
+        } else {
+            return Err(email_res.stderr);
+        };
+
+        Ok(GlobalGitIdentity { name, email })
+    }
+
+    pub fn set_global_identity(name: &str, email: &str) -> Result<(), String> {
+        let valid_name = Self::validate_identity_field(name, "user.name")?;
+        let valid_email = Self::validate_identity_field(email, "user.email")?;
+        let cwd = std::env::temp_dir();
+
+        let name_res = Self::run_git(
+            &cwd,
+            &["config", "--global", "user.name", &valid_name],
+            Duration::from_secs(5),
+        );
+        if !name_res.success {
+            return Err(if name_res.stderr.is_empty() {
+                "Failed to update global user.name".to_string()
+            } else {
+                name_res.stderr
+            });
+        }
+
+        let email_res = Self::run_git(
+            &cwd,
+            &["config", "--global", "user.email", &valid_email],
+            Duration::from_secs(5),
+        );
+        if !email_res.success {
+            return Err(if email_res.stderr.is_empty() {
+                "Failed to update global user.email".to_string()
+            } else {
+                email_res.stderr
+            });
+        }
+
+        Ok(())
     }
 }
 
@@ -603,6 +727,16 @@ impl GitCli {
 mod tests {
     use super::*;
     use tempfile::tempdir;
+
+    #[test]
+    fn test_validate_identity_field() {
+        assert_eq!(
+            GitCli::validate_identity_field("  Alice  ", "user.name").unwrap(),
+            "Alice"
+        );
+        assert!(GitCli::validate_identity_field("   ", "user.name").is_err());
+        assert!(GitCli::validate_identity_field("bad\nline", "user.name").is_err());
+    }
 
     #[test]
     fn test_redact_secrets_removes_credentials() {

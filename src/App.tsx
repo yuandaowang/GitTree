@@ -30,6 +30,7 @@ export default function App() {
     settings,
     settingsLoaded,
     refreshAllProjects,
+    autoFetchProjects,
     refreshSingleProjectByPath,
     scanConfiguredDirectories,
     toggleTheme,
@@ -48,6 +49,7 @@ export default function App() {
       settings: s.settings,
       settingsLoaded: s.settingsLoaded,
       refreshAllProjects: s.refreshAllProjects,
+      autoFetchProjects: s.autoFetchProjects,
       refreshSingleProjectByPath: s.refreshSingleProjectByPath,
       scanConfiguredDirectories: s.scanConfiguredDirectories,
       toggleTheme: s.toggleTheme,
@@ -120,6 +122,15 @@ export default function App() {
     }, settings.refreshInterval * 1000);
     return () => window.clearInterval(timer);
   }, [settings.refreshInterval, refreshAllProjects]);
+
+  // Periodic background remote fetch based on settings.autoFetchInterval
+  useEffect(() => {
+    if (!settings.autoFetchInterval || settings.autoFetchInterval <= 0) return;
+    const timer = window.setInterval(() => {
+      void autoFetchProjects();
+    }, settings.autoFetchInterval * 1000);
+    return () => window.clearInterval(timer);
+  }, [settings.autoFetchInterval, autoFetchProjects]);
 
   // Global Keyboard Shortcuts
   useEffect(() => {

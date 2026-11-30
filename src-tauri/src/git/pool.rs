@@ -1,4 +1,4 @@
-use crate::git::GitReader;
+use crate::git::{GitCli, GitReader};
 use crate::models::{
     AuthorActivityStat, DailyCommitBucket, GitStatus, Project, ProjectActivityRank,
     ProjectCommitEvent, ProjectStatus, RemoteHost, WorkspaceActivitySummary,
@@ -6,16 +6,19 @@ use crate::models::{
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::sync::Semaphore;
 
 pub struct GitPool {
     semaphore: Arc<Semaphore>,
+    fetch_semaphore: Arc<Semaphore>,
 }
 
 impl GitPool {
     pub fn new(concurrency: usize) -> Self {
         Self {
             semaphore: Arc::new(Semaphore::new(concurrency)),
+            fetch_semaphore: Arc::new(Semaphore::new(3)),
         }
     }
 
@@ -81,6 +84,66 @@ impl GitPool {
                     Ok((Err(_), _)) | Err(_) => {
                         updated.project_status = ProjectStatus::Error;
                     }
+                }
+                updated
+            });
+            handles.push(handle);
+        }
+
+        let mut results = Vec::new();
+        for h in handles {
+            if let Ok(p) = h.await {
+                results.push(p);
+            }
+        }
+        results
+    }
+
+    pub async fn auto_fetch_batch(
+        &self,
+        projects: Vec<Project>,
+        prune: bool,
+        timeout: Duration,
+    ) -> Vec<Project> {
+        let mut handles = Vec::new();
+        for p in projects {
+            let should_skip = p.archived
+                || matches!(
+                    p.project_status,
+                    ProjectStatus::NotConfigured | ProjectStatus::LocalOnly
+                )
+                || p.git_status.as_ref().is_some_and(|s| !s.has_remote);
+
+            if should_skip {
+                handles.push(tokio::spawn(async move { p }));
+                continue;
+            }
+
+            let sem = self.fetch_semaphore.clone();
+            let handle = tokio::spawn(async move {
+                let path = PathBuf::from(&p.local_path);
+                let _permit = sem.acquire().await.ok();
+                let res = tokio::task::spawn_blocking(move || {
+                    let remotes = GitReader::get_remotes(&path).unwrap_or_default();
+                    let first_remote = remotes.first()?;
+                    let _ = GitCli::fetch_with_options(&path, &first_remote.name, prune, timeout);
+                    let status = GitReader::get_repo_status(&path);
+                    let activity = GitReader::get_last_activity_iso(&path);
+                    Some((status, activity))
+                })
+                .await;
+
+                let mut updated = p;
+                if let Ok(Some((Ok(status), activity))) = res {
+                    if status.remote_url.is_some() {
+                        updated.remote_url = status.remote_url.clone();
+                        updated.remote_host = RemoteHost::from_url(updated.remote_url.as_deref());
+                    }
+                    if activity.is_some() {
+                        updated.last_activity = activity;
+                    }
+                    updated.project_status = compute_project_status(&status);
+                    updated.git_status = Some(status);
                 }
                 updated
             });

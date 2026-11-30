@@ -2,14 +2,15 @@ use crate::git::{graph::GraphNode, GitCli, GitGraph, GitPool, GitReader};
 use crate::importer::{BitGitImporter, SourceTreeImporter};
 use crate::models::{
     normalize_labels, AppSettings, BranchInfo, CommitFileChange, CommitInfo, DiffFile, FileChange,
-    GitExecResult, Project, ProjectStatus, RemoteHost, RemoteInfo, StashInfo, TagInfo,
-    WorkspaceActivitySummary,
+    GitExecResult, GlobalGitIdentity, Project, ProjectStatus, RemoteHost, RemoteInfo, StashInfo,
+    TagInfo, WorkspaceActivitySummary,
 };
 use crate::scanner::RepositoryScanner;
 use crate::store::ProjectStore;
 use crate::watcher::RepoWatcher;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
 
@@ -204,9 +205,13 @@ pub async fn git_clone(
     let target = PathBuf::from(&target_dir);
     let url_clone = url.clone();
     let target_clone = target.clone();
-    let exec = tokio::task::spawn_blocking(move || GitCli::clone_repo(&url_clone, &target_clone))
-        .await
-        .map_err(|e| e.to_string())?;
+    let settings = state.store.load_settings();
+    let clone_timeout = Duration::from_secs(settings.git_command_timeout_secs.max(120));
+    let exec = tokio::task::spawn_blocking(move || {
+        GitCli::clone_repo_with_timeout(&url_clone, &target_clone, clone_timeout)
+    })
+    .await
+    .map_err(|e| e.to_string())?;
 
     if !exec.success {
         return Err(if exec.stderr.is_empty() {
@@ -282,6 +287,37 @@ pub async fn refresh_all_projects(state: State<'_, AppState>) -> Result<Vec<Proj
         .save_projects(&updated)
         .map_err(|e| e.to_string())?;
     Ok(updated)
+}
+
+#[tauri::command]
+pub async fn auto_fetch_projects(state: State<'_, AppState>) -> Result<Vec<Project>, String> {
+    let settings = state.store.load_settings();
+    let timeout = Duration::from_secs(settings.git_command_timeout_secs);
+    let projects = state.store.load_projects();
+    let fetched = state
+        .git_pool
+        .auto_fetch_batch(projects, settings.fetch_prune, timeout)
+        .await;
+
+    // Merge fetched git fields back into the latest stored list to preserve concurrent UI edits
+    // (such as favorites, archives, or labels modified while background fetch was running).
+    let by_id: std::collections::HashMap<String, Project> =
+        fetched.into_iter().map(|p| (p.id.clone(), p)).collect();
+    let mut latest = state.store.load_projects();
+    for p in &mut latest {
+        if let Some(updated) = by_id.get(&p.id) {
+            p.remote_url = updated.remote_url.clone();
+            p.remote_host = updated.remote_host.clone();
+            p.last_activity = updated.last_activity.clone();
+            p.project_status = updated.project_status.clone();
+            p.git_status = updated.git_status.clone();
+        }
+    }
+    state
+        .store
+        .save_projects(&latest)
+        .map_err(|e| e.to_string())?;
+    Ok(latest)
 }
 
 #[tauri::command]
@@ -405,36 +441,52 @@ pub async fn get_file_diff(
 }
 
 #[tauri::command]
-pub async fn git_fetch(repo_path: String, remote: String) -> Result<GitExecResult, String> {
+pub async fn git_fetch(
+    state: State<'_, AppState>,
+    repo_path: String,
+    remote: String,
+    prune: Option<bool>,
+) -> Result<GitExecResult, String> {
+    let settings = state.store.load_settings();
+    let use_prune = prune.unwrap_or(settings.fetch_prune);
+    let timeout = Duration::from_secs(settings.git_command_timeout_secs);
     let path = PathBuf::from(repo_path);
-    tokio::task::spawn_blocking(move || GitCli::fetch(&path, &remote))
+    tokio::task::spawn_blocking(move || GitCli::fetch_with_options(&path, &remote, use_prune, timeout))
         .await
         .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub async fn git_pull(
+    state: State<'_, AppState>,
     repo_path: String,
     remote: String,
     branch: Option<String>,
     rebase: bool,
 ) -> Result<GitExecResult, String> {
+    let settings = state.store.load_settings();
+    let timeout = Duration::from_secs(settings.git_command_timeout_secs);
     let path = PathBuf::from(repo_path);
-    tokio::task::spawn_blocking(move || GitCli::pull(&path, &remote, branch.as_deref(), rebase))
-        .await
-        .map_err(|e| e.to_string())
+    tokio::task::spawn_blocking(move || {
+        GitCli::pull_with_timeout(&path, &remote, branch.as_deref(), rebase, timeout)
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub async fn git_push(
+    state: State<'_, AppState>,
     repo_path: String,
     remote: String,
     branch: Option<String>,
     set_upstream: bool,
 ) -> Result<GitExecResult, String> {
+    let settings = state.store.load_settings();
+    let timeout = Duration::from_secs(settings.git_command_timeout_secs);
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || {
-        GitCli::push(&path, &remote, branch.as_deref(), set_upstream)
+        GitCli::push_with_timeout(&path, &remote, branch.as_deref(), set_upstream, timeout)
     })
     .await
     .map_err(|e| e.to_string())
@@ -586,14 +638,19 @@ pub async fn git_create_tag(
 
 #[tauri::command]
 pub async fn git_push_tag(
+    state: State<'_, AppState>,
     repo_path: String,
     remote: String,
     tag_name: Option<String>,
 ) -> Result<GitExecResult, String> {
+    let settings = state.store.load_settings();
+    let timeout = Duration::from_secs(settings.git_command_timeout_secs);
     let path = PathBuf::from(repo_path);
-    tokio::task::spawn_blocking(move || GitCli::push_tag(&path, &remote, tag_name.as_deref()))
-        .await
-        .map_err(|e| e.to_string())
+    tokio::task::spawn_blocking(move || {
+        GitCli::push_tag_with_timeout(&path, &remote, tag_name.as_deref(), timeout)
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -742,6 +799,20 @@ pub async fn save_settings(
     settings: AppSettings,
 ) -> Result<(), String> {
     state.store.save_settings(&settings).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn get_global_git_identity() -> Result<GlobalGitIdentity, String> {
+    tokio::task::spawn_blocking(GitCli::get_global_identity)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn set_global_git_identity(name: String, email: String) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || GitCli::set_global_identity(&name, &email))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FolderPlus, FolderSearch, Trash2, FolderOpen } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { FolderPlus, FolderSearch, Trash2, FolderOpen, UserCheck } from 'lucide-react';
 import type { AppSettings, DiffViewMode, LanguagePreference } from '../../types';
 import { tauriApi } from '../../lib/tauri';
 
@@ -108,9 +109,89 @@ export function GeneralTab({ draft, updateDraft }: TabProps) {
 
 export function GitSyncTab({ draft, updateDraft }: TabProps) {
   const { t } = useTranslation('settings');
+  const [identityName, setIdentityName] = useState('');
+  const [identityEmail, setIdentityEmail] = useState('');
+  const [loadingIdentity, setLoadingIdentity] = useState(true);
+  const [savingIdentity, setSavingIdentity] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoadingIdentity(true);
+    void tauriApi
+      .getGlobalGitIdentity()
+      .then((res) => {
+        if (cancelled) return;
+        setIdentityName(res.name);
+        setIdentityEmail(res.email);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) setLoadingIdentity(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleSaveIdentity = async () => {
+    setSavingIdentity(true);
+    try {
+      await tauriApi.setGlobalGitIdentity(identityName, identityEmail);
+      toast.success(t('toast.identitySaved'));
+    } catch (e: unknown) {
+      toast.error(t('toast.identityFailed', { error: String(e) }));
+    } finally {
+      setSavingIdentity(false);
+    }
+  };
 
   return (
     <div className="space-y-4">
+      <div className="p-3.5 rounded-xl bg-gray-50/80 dark:bg-gray-800/40 border border-gray-200/80 dark:border-gray-800 space-y-3">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <div className="font-semibold text-gray-800 dark:text-gray-200 flex items-center gap-1.5">
+              <UserCheck className="w-3.5 h-3.5 text-teal-600" />
+              <span>{t('globalIdentityTitle')}</span>
+            </div>
+            <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">
+              {t('globalIdentityDesc')}
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={loadingIdentity || savingIdentity || !identityName.trim() || !identityEmail.trim()}
+            onClick={() => void handleSaveIdentity()}
+            className="px-2.5 py-1 rounded-md bg-teal-600 hover:bg-teal-700 text-white font-medium text-[11px] shrink-0 disabled:opacity-50"
+          >
+            {savingIdentity ? t('savingIdentity') : t('saveIdentity')}
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <SettingsField label={t('globalIdentityName')}>
+            <input
+              type="text"
+              value={identityName}
+              disabled={loadingIdentity}
+              onChange={(e) => setIdentityName(e.target.value)}
+              placeholder={t('globalIdentityNamePlaceholder')}
+              className={INPUT_CLASS}
+            />
+          </SettingsField>
+          <SettingsField label={t('globalIdentityEmail')}>
+            <input
+              type="email"
+              value={identityEmail}
+              disabled={loadingIdentity}
+              onChange={(e) => setIdentityEmail(e.target.value)}
+              placeholder={t('globalIdentityEmailPlaceholder')}
+              className={INPUT_CLASS}
+            />
+          </SettingsField>
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <SettingsField label={t('refreshInterval')}>
           <select

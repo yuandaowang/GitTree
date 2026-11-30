@@ -11,6 +11,7 @@ import type {
   FileChange,
   DiffFile,
   GitExecResult,
+  GlobalGitIdentity,
   AppSettings,
   WorkspaceActivitySummary,
 } from '../types';
@@ -78,8 +79,9 @@ export const tauriApi = {
     }),
 
   // Git Write/Network Operations (via controlled git CLI)
-  gitFetch: (repoPath: string, remote?: string) =>
-    invoke<GitExecResult>('git_fetch', { repoPath, remote: remote ?? 'origin' }),
+  autoFetchProjects: () => invoke<Project[]>('auto_fetch_projects'),
+  gitFetch: (repoPath: string, remote?: string, prune?: boolean) =>
+    invoke<GitExecResult>('git_fetch', { repoPath, remote: remote ?? 'origin', prune }),
   gitPull: (repoPath: string, remote?: string, branch?: string, rebase?: boolean) =>
     invoke<GitExecResult>('git_pull', {
       repoPath,
@@ -193,6 +195,9 @@ export const tauriApi = {
   // Settings & OS
   getSettings: () => invoke<AppSettings>('get_settings'),
   saveSettings: (settings: AppSettings) => invoke<void>('save_settings', { settings }),
+  getGlobalGitIdentity: () => invoke<GlobalGitIdentity>('get_global_git_identity'),
+  setGlobalGitIdentity: (name: string, email: string) =>
+    invoke<void>('set_global_git_identity', { name, email }),
   pickDirectory: () => invoke<string | null>('pick_directory'),
   openInTerminal: (path: string) => invoke<void>('open_in_terminal', { path }),
   openInFinder: (path: string) => invoke<void>('open_in_finder', { path }),
