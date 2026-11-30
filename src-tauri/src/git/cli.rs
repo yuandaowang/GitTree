@@ -788,10 +788,29 @@ impl GitCli {
     }
 
     pub fn resolve_conflict(repo_path: &Path, file_path: &str, strategy: &str) -> GitExecResult {
-        let checkout_flag = match strategy {
-            "ours" => "--ours",
-            "theirs" => "--theirs",
-            other => {
+        // Git swaps conflict stage meanings during replay operations:
+        // - During merge: `--ours` (stage 2) is current HEAD, `--theirs` (stage 3) is merged-in branch.
+        // - During rebase / cherry-pick / revert: HEAD is first moved onto the target/upstream commit
+        //   (stage 2 = `--ours`), while the user's replayed commit sits in stage 3 (`--theirs`).
+        let is_replay_state = git2::Repository::open(repo_path)
+            .map(|repo| {
+                matches!(
+                    repo.state(),
+                    git2::RepositoryState::Rebase
+                        | git2::RepositoryState::RebaseInteractive
+                        | git2::RepositoryState::RebaseMerge
+                        | git2::RepositoryState::CherryPick
+                        | git2::RepositoryState::CherryPickSequence
+                        | git2::RepositoryState::Revert
+                        | git2::RepositoryState::RevertSequence
+                )
+            })
+            .unwrap_or(false);
+
+        let checkout_flag = match (strategy, is_replay_state) {
+            ("ours", false) | ("theirs", true) => "--ours",
+            ("theirs", false) | ("ours", true) => "--theirs",
+            (other, _) => {
                 return GitExecResult {
                     success: false,
                     code: -1,
@@ -1503,9 +1522,15 @@ impl GitCli {
         let _ = revwalk.hide(base_oid);
         let _ = revwalk.set_sorting(git2::Sort::TOPOLOGICAL | git2::Sort::REVERSE);
 
+        const MAX_REBASE_COMMITS: usize = 500;
         let mut commits = Vec::new();
-        for oid_res in revwalk.take(100) {
+        for oid_res in revwalk.take(MAX_REBASE_COMMITS + 1) {
             let Ok(oid) = oid_res else { continue };
+            if commits.len() >= MAX_REBASE_COMMITS {
+                return Err(format!(
+                    "Commit range exceeds {MAX_REBASE_COMMITS} commits; pick a closer base commit to prevent truncated interactive rebase plans."
+                ));
+            }
             let Ok(c) = repo.find_commit(oid) else {
                 continue;
             };
@@ -2240,5 +2265,78 @@ mod tests {
         assert!(reset_res.success, "bisect_reset failed: {}", reset_res.stderr);
         let after_reset = GitCli::get_bisect_state(temp.path()).expect("after reset");
         assert!(!after_reset.active);
+    }
+
+    #[test]
+    fn test_resolve_conflict_rebase_swaps_ours_and_theirs() {
+        let temp = tempdir().expect("tempdir");
+        let repo = git2::Repository::init(temp.path()).expect("init");
+        let mut config = repo.config().expect("config");
+        config.set_str("user.name", "Tester").expect("name");
+        config.set_str("user.email", "tester@example.com").expect("email");
+
+        // Base commit
+        std::fs::write(temp.path().join("conflict.txt"), "base\n").expect("write base");
+        assert!(GitCli::stage_file(temp.path(), "conflict.txt").success);
+        assert!(GitCli::commit(temp.path(), "base", false).success);
+
+        let base_branch = GitCli::run_git(
+            temp.path(),
+            &["rev-parse", "--abbrev-ref", "HEAD"],
+            Duration::from_secs(5),
+        )
+        .stdout
+        .trim()
+        .to_string();
+
+        // Create feature branch with local change ("my change")
+        assert!(GitCli::checkout(temp.path(), "feature/local", true).success);
+        std::fs::write(temp.path().join("conflict.txt"), "my local change\n").expect("write local");
+        assert!(GitCli::stage_file(temp.path(), "conflict.txt").success);
+        assert!(GitCli::commit(temp.path(), "local work", false).success);
+
+        // Advance base branch with conflicting upstream change
+        assert!(GitCli::checkout(temp.path(), &base_branch, false).success);
+        std::fs::write(temp.path().join("conflict.txt"), "upstream change\n").expect("write upstream");
+        assert!(GitCli::stage_file(temp.path(), "conflict.txt").success);
+        assert!(GitCli::commit(temp.path(), "upstream work", false).success);
+
+        // Switch back to feature branch and trigger rebase conflict onto base_branch
+        assert!(GitCli::checkout(temp.path(), "feature/local", false).success);
+        let rebase_res = GitCli::run_git(
+            temp.path(),
+            &["rebase", &base_branch],
+            Duration::from_secs(10),
+        );
+        assert!(!rebase_res.success, "expected rebase conflict");
+
+        // Resolving with "ours" during rebase must keep "my local change\n", NOT "upstream change\n"!
+        let resolved = GitCli::resolve_conflict(temp.path(), "conflict.txt", "ours");
+        assert!(resolved.success, "resolve_conflict failed: {}", resolved.stderr);
+        let content = std::fs::read_to_string(temp.path().join("conflict.txt")).expect("read");
+        assert_eq!(content, "my local change\n");
+    }
+
+    #[test]
+    fn test_get_rebase_commits_handles_over_100_without_truncation() {
+        let temp = tempdir().expect("tempdir");
+        let repo = git2::Repository::init(temp.path()).expect("init");
+        let mut config = repo.config().expect("config");
+        config.set_str("user.name", "Tester").expect("name");
+        config.set_str("user.email", "tester@example.com").expect("email");
+
+        std::fs::write(temp.path().join("c.txt"), "0\n").expect("write");
+        assert!(GitCli::stage_file(temp.path(), "c.txt").success);
+        assert!(GitCli::commit(temp.path(), "base", false).success);
+        let base_oid = repo.head().expect("head").target().expect("oid").to_string();
+
+        for i in 1..=105 {
+            std::fs::write(temp.path().join("c.txt"), format!("{i}\n")).expect("write");
+            assert!(GitCli::stage_file(temp.path(), "c.txt").success);
+            assert!(GitCli::commit(temp.path(), &format!("commit {i}"), false).success);
+        }
+
+        let list = GitCli::get_rebase_commits(temp.path(), &base_oid).expect("rebase commits");
+        assert_eq!(list.len(), 105);
     }
 }

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useRepoStore } from '../../stores/useRepoStore';
+import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { confirmDialog } from '../../stores/useConfirmStore';
 import { BranchContextMenu, type BranchContextTarget } from './BranchContextMenu';
 import {
@@ -366,10 +367,35 @@ export function RepoSidebar({ width = 240 }: RepoSidebarProps) {
             )}
             {worktrees.map((wt) => {
               const isCurrent = wt.path === currentRepoPath;
+              const handleSwitchWorktree = () => {
+                if (wt.isPrunable) {
+                  setActiveModal('worktree');
+                  return;
+                }
+                if (isCurrent) return;
+                const ws = useWorkspaceStore.getState();
+                const currentTab = ws.tabs.find((tab) => tab.id === ws.activeTabId);
+                const parentProject =
+                  (currentTab?.projectId
+                    ? ws.projects.find((p) => p.id === currentTab.projectId)
+                    : undefined) ??
+                  ws.projects.find((p) =>
+                    worktrees.some((item) => item.path === p.localPath)
+                  );
+                if (!parentProject) {
+                  setActiveModal('worktree');
+                  return;
+                }
+                if (wt.isMain) {
+                  ws.openRepoTab(parentProject);
+                } else {
+                  ws.openWorktreeTab(parentProject, wt);
+                }
+              };
               return (
                 <div
                   key={wt.path}
-                  onClick={() => setActiveModal('worktree')}
+                  onClick={handleSwitchWorktree}
                   className={`group flex items-center justify-between gap-1 px-2 py-1 rounded-md text-[11px] cursor-pointer ${
                     isCurrent
                       ? 'bg-teal-100/50 dark:bg-teal-900/30 text-teal-800 dark:text-teal-200 font-medium'

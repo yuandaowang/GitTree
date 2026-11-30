@@ -3,7 +3,7 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
-import { sortProjects } from '../../lib/dashboardView';
+import { filterProjects, sortProjects } from '../../lib/dashboardView';
 import { playCardFlipAnimation, registerFloatingDragEl } from '../../lib/cardDragFlip';
 import { FilterToolbar } from './FilterToolbar';
 import { ProjectCard } from './ProjectCard';
@@ -89,48 +89,17 @@ export function Dashboard({
   }, []);
 
   // 1. Filter
-  const filtered = useMemo(() => {
-    return projects.filter((p) => {
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        const matchesName = p.name.toLowerCase().includes(q);
-        const matchesPath = p.localPath.toLowerCase().includes(q);
-        const matchesRemote = (p.remoteUrl || '').toLowerCase().includes(q);
-        const matchesBranch = (p.gitStatus?.currentBranch || '').toLowerCase().includes(q);
-        const matchesLabel = (p.labels || []).some((l) => l.toLowerCase().includes(q));
-        if (!matchesName && !matchesPath && !matchesRemote && !matchesBranch && !matchesLabel) {
-          return false;
-        }
-      }
-
-      if (statusFilter !== 'all') {
-        if (statusFilter === 'dirty') {
-          const hasDirty =
-            p.projectStatus === 'dirty' ||
-            p.projectStatus === 'needs_sync' ||
-            (p.gitStatus?.uncommittedFiles ?? 0) > 0;
-          if (!hasDirty) return false;
-        } else if (statusFilter === 'local_only') {
-          const isLocal = p.projectStatus === 'local_only' || !p.gitStatus?.hasRemote;
-          if (!isLocal) return false;
-        } else if (p.projectStatus !== statusFilter) {
-          return false;
-        }
-      }
-
-      if (favoritesOnly && !p.favorite) return false;
-      if (!showArchived && p.archived) return false;
-
-      if (selectedLabels.length > 0) {
-        const hasAll = selectedLabels.every((sel) =>
-          (p.labels || []).some((l) => l.toLowerCase() === sel.toLowerCase())
-        );
-        if (!hasAll) return false;
-      }
-
-      return true;
-    });
-  }, [projects, searchQuery, statusFilter, favoritesOnly, showArchived, selectedLabels]);
+  const filtered = useMemo(
+    () =>
+      filterProjects(projects, {
+        searchQuery,
+        statusFilter,
+        selectedLabels,
+        favoritesOnly,
+        showArchived,
+      }),
+    [projects, searchQuery, statusFilter, favoritesOnly, showArchived, selectedLabels]
+  );
 
   // 2. Sort
   const sorted = useMemo(() => sortProjects(filtered, sortBy), [filtered, sortBy]);

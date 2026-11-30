@@ -24,9 +24,11 @@ import { Terminal, CheckCircle2, AlertCircle, X, ChevronUp, ChevronDown } from '
 
 interface RepoWorkspaceProps {
   project: Project;
+  repoPath?: string;
 }
 
-export function RepoWorkspace({ project }: RepoWorkspaceProps) {
+export function RepoWorkspace({ project, repoPath }: RepoWorkspaceProps) {
+  const effectiveRepoPath = repoPath || project.localPath;
   const { t } = useTranslation('repo');
   const { currentRepoPath, setRepoPath, viewMode, lastCmdResult, clearCmdResult } = useRepoStore(
     useShallow((s) => ({
@@ -50,15 +52,15 @@ export function RepoWorkspace({ project }: RepoWorkspaceProps) {
   });
 
   useLayoutEffect(() => {
-    if (currentRepoPath !== project.localPath) {
-      setRepoPath(project.localPath);
+    if (currentRepoPath !== effectiveRepoPath) {
+      setRepoPath(effectiveRepoPath);
     }
-  }, [project.localPath, currentRepoPath, setRepoPath]);
+  }, [effectiveRepoPath, currentRepoPath, setRepoPath]);
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden bg-white dark:bg-gray-900 select-none">
       {/* Top SourceTree-style Toolbar */}
-      <RepoToolbar project={project} />
+      <RepoToolbar project={project} repoPath={effectiveRepoPath} />
 
       {/* Active Git Bisect Wizard Bar */}
       <BisectWizardBar />

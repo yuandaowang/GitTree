@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
+import { filterProjects } from '../../lib/dashboardView';
 import {
   Upload,
   Download,
@@ -17,6 +18,11 @@ export function BulkDock() {
   const {
     selectedProjectIds,
     projects,
+    searchQuery,
+    statusFilter,
+    selectedLabels,
+    favoritesOnly,
+    showArchived,
     selectAll,
     clearSelection,
     bulkRunning,
@@ -29,6 +35,11 @@ export function BulkDock() {
     useShallow((s) => ({
       selectedProjectIds: s.selectedProjectIds,
       projects: s.projects,
+      searchQuery: s.searchQuery,
+      statusFilter: s.statusFilter,
+      selectedLabels: s.selectedLabels,
+      favoritesOnly: s.favoritesOnly,
+      showArchived: s.showArchived,
       selectAll: s.selectAll,
       clearSelection: s.clearSelection,
       bulkRunning: s.bulkRunning,
@@ -94,7 +105,17 @@ export function BulkDock() {
           <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={() => selectAll(projects.map((p) => p.id))}
+              onClick={() =>
+                selectAll(
+                  filterProjects(projects, {
+                    searchQuery,
+                    statusFilter,
+                    selectedLabels,
+                    favoritesOnly,
+                    showArchived,
+                  }).map((p) => p.id)
+                )
+              }
               className="p-1 hover:text-teal-300 flex items-center gap-1 text-[11px] text-gray-300 transition-colors"
             >
               <CheckSquare className="w-3 h-3" />

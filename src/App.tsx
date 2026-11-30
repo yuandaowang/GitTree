@@ -5,6 +5,7 @@ import { X, Copy, Check } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { useWorkspaceStore } from './stores/useWorkspaceStore';
 import { useRepoStore } from './stores/useRepoStore';
+import { filterProjects } from './lib/dashboardView';
 import { TabBar } from './components/layout/TabBar';
 import { Dashboard } from './components/dashboard/Dashboard';
 import { RepoWorkspace } from './components/repo/RepoWorkspace';
@@ -225,10 +226,18 @@ export default function App() {
         return;
       }
 
-      // ⌘A: Select All
+      // ⌘A: Select All visible filtered projects
       if (mod && e.key === 'a' && !isInput && activeTabId === 'home') {
         e.preventDefault();
-        selectAll(projects.map((p) => p.id));
+        const wsState = useWorkspaceStore.getState();
+        const visibleIds = filterProjects(wsState.projects, {
+          searchQuery: wsState.searchQuery,
+          statusFilter: wsState.statusFilter,
+          selectedLabels: wsState.selectedLabels,
+          favoritesOnly: wsState.favoritesOnly,
+          showArchived: wsState.showArchived,
+        }).map((p) => p.id);
+        selectAll(visibleIds);
         return;
       }
 
@@ -365,7 +374,12 @@ export default function App() {
         />
       </div>
 
-      {!isHomeActive && activeProject && <RepoWorkspace project={activeProject} />}
+      {!isHomeActive && activeProject && (
+        <RepoWorkspace
+          project={activeProject}
+          repoPath={activeTab?.repoPath || activeProject.localPath}
+        />
+      )}
 
       {/* Global Command Palette (⌘K) */}
       <CommandPalette

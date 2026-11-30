@@ -28,9 +28,11 @@ import {
 
 interface RepoToolbarProps {
   project: Project;
+  repoPath?: string;
 }
 
-export function RepoToolbar({ project }: RepoToolbarProps) {
+export function RepoToolbar({ project, repoPath }: RepoToolbarProps) {
+  const effectiveRepoPath = repoPath || project.localPath;
   const { t } = useTranslation(['repo', 'dashboard']);
   const {
     files,
@@ -63,13 +65,13 @@ export function RepoToolbar({ project }: RepoToolbarProps) {
   const dirtyCount = files.length;
 
   const handleOpenTerminal = () => {
-    tauriApi.openInTerminal(project.localPath).catch((err) => {
+    tauriApi.openInTerminal(effectiveRepoPath).catch((err) => {
       toast.error(t('dashboard:toast.terminalFailed', { error: String(err) }));
     });
   };
 
   const handleOpenEditor = () => {
-    tauriApi.openInEditor(project.localPath).catch((err) => {
+    tauriApi.openInEditor(effectiveRepoPath).catch((err) => {
       toast.error(t('dashboard:toast.editorFailed', { error: String(err) }));
     });
   };
