@@ -1,8 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
-import { FolderPlus, FolderSearch, Trash2, FolderOpen, UserCheck } from 'lucide-react';
-import type { AppSettings, DiffViewMode, LanguagePreference } from '../../types';
+import {
+  FolderPlus,
+  FolderSearch,
+  Trash2,
+  FolderOpen,
+  UserCheck,
+  Download,
+  Upload,
+  Activity,
+} from 'lucide-react';
+import type { AppSettings, DiagnosticsInfo, DiffViewMode, LanguagePreference } from '../../types';
 import { tauriApi } from '../../lib/tauri';
 
 interface TabProps {
@@ -420,8 +429,65 @@ export function ToolsDirsTab({
   );
 }
 
-export function WorkspaceDataTab({ draft, updateDraft }: TabProps) {
+interface WorkspaceDataTabProps extends TabProps {
+  onWorkspaceImported: () => Promise<void>;
+}
+
+export function WorkspaceDataTab({
+  draft,
+  updateDraft,
+  onWorkspaceImported,
+}: WorkspaceDataTabProps) {
   const { t } = useTranslation('settings');
+  const [diag, setDiag] = useState<DiagnosticsInfo | null>(null);
+  const [isExporting, setIsExporting] = useState(false);
+  const [isImporting, setIsImporting] = useState(false);
+
+  const loadDiagnostics = () => {
+    void tauriApi
+      .getDiagnosticsInfo()
+      .then(setDiag)
+      .catch(() => undefined);
+  };
+
+  useEffect(() => {
+    loadDiagnostics();
+  }, []);
+
+  const handleExportBackup = async () => {
+    setIsExporting(true);
+    try {
+      const path = await tauriApi.exportWorkspaceBundle();
+      if (path) {
+        toast.success(t('toast.backupExported', { path }));
+      }
+    } catch (e: unknown) {
+      toast.error(t('toast.backupExportFailed', { error: String(e) }));
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const handleImportBackup = async () => {
+    setIsImporting(true);
+    try {
+      const res = await tauriApi.importWorkspaceBundle();
+      if (res) {
+        await onWorkspaceImported();
+        loadDiagnostics();
+        toast.success(
+          t('toast.backupImported', {
+            imported: res.importedCount,
+            total: res.totalProjects,
+          })
+        );
+      }
+    } catch (e: unknown) {
+      toast.error(t('toast.backupImportFailed', { error: String(e) }));
+    } finally {
+      setIsImporting(false);
+    }
+  };
 
   return (
     <div className="space-y-4">
@@ -480,6 +546,84 @@ export function WorkspaceDataTab({ draft, updateDraft }: TabProps) {
             ))}
           </select>
         </SettingsField>
+      </div>
+
+      {/* Workspace Backup & Restore */}
+      <div className="p-3.5 rounded-xl bg-gray-50/80 dark:bg-gray-800/40 border border-gray-200/80 dark:border-gray-800 space-y-2.5">
+        <div>
+          <div className="font-semibold text-gray-800 dark:text-gray-200">
+            {t('backupTitle')}
+          </div>
+          <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">{t('backupDesc')}</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={isExporting}
+            onClick={() => void handleExportBackup()}
+            className="px-3 py-1.5 rounded-lg bg-white dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 font-medium inline-flex items-center gap-1.5 disabled:opacity-50"
+          >
+            <Download className="w-3.5 h-3.5 text-teal-600" />
+            <span>{isExporting ? t('exportingBackup') : t('exportBackup')}</span>
+          </button>
+          <button
+            type="button"
+            disabled={isImporting}
+            onClick={() => void handleImportBackup()}
+            className="px-3 py-1.5 rounded-lg bg-white dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 font-medium inline-flex items-center gap-1.5 disabled:opacity-50"
+          >
+            <Upload className="w-3.5 h-3.5 text-blue-600" />
+            <span>{isImporting ? t('importingBackup') : t('importBackup')}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Environment Diagnostics */}
+      <div className="p-3.5 rounded-xl bg-gray-50/80 dark:bg-gray-800/40 border border-gray-200/80 dark:border-gray-800 space-y-2.5">
+        <div className="font-semibold text-gray-800 dark:text-gray-200 flex items-center gap-1.5">
+          <Activity className="w-3.5 h-3.5 text-teal-600" />
+          <span>{t('diagnosticsTitle')}</span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+          <div className="px-2.5 py-2 rounded-lg bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800">
+            <div className="text-gray-400">{t('diagnosticsGitVersion')}</div>
+            <div className="font-mono text-gray-800 dark:text-gray-200 mt-0.5 truncate">
+              {diag?.gitVersion ?? '...'}
+            </div>
+          </div>
+          <div className="px-2.5 py-2 rounded-lg bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800">
+            <div className="text-gray-400">{t('diagnosticsSshAgent')}</div>
+            <div className="text-gray-800 dark:text-gray-200 mt-0.5">
+              {diag
+                ? diag.sshAgentActive
+                  ? t('diagnosticsSshActive')
+                  : t('diagnosticsSshInactive')
+                : '...'}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 text-[11px]">
+          <div className="min-w-0">
+            <div className="text-gray-400">
+              {t('diagnosticsDataDir')} ({diag?.projectCount ?? 0} {t('diagnosticsProjectCount')})
+            </div>
+            <div className="font-mono text-gray-700 dark:text-gray-300 truncate mt-0.5">
+              {diag?.dataDir ?? '...'}
+            </div>
+          </div>
+          {diag?.dataDir && (
+            <button
+              type="button"
+              onClick={() => void tauriApi.openInFinder(diag.dataDir)}
+              className="px-2.5 py-1 rounded-md bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200 font-medium inline-flex items-center gap-1 shrink-0"
+            >
+              <FolderOpen className="w-3 h-3" />
+              <span>{t('openDataDir')}</span>
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

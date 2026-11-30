@@ -1,7 +1,9 @@
-use crate::models::{AppSettings, Project};
-use anyhow::{Context, Result};
+use crate::models::{
+    normalize_labels, AppSettings, Project, WorkspaceBackupBundle, WorkspaceImportResult,
+};
+use anyhow::{bail, Context, Result};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 static STORE_LOCK: Mutex<()> = Mutex::new(());
@@ -28,6 +30,10 @@ impl ProjectStore {
             fs::create_dir_all(&dir)?;
         }
         Ok(Self::new(dir))
+    }
+
+    pub fn data_dir(&self) -> &Path {
+        &self.data_dir
     }
 
     fn projects_path(&self) -> PathBuf {
@@ -224,6 +230,41 @@ impl ProjectStore {
         fs::rename(&tmp, self.settings_path())?;
         Ok(())
     }
+
+    pub fn export_backup_json(&self) -> Result<String> {
+        let bundle = WorkspaceBackupBundle {
+            version: 1,
+            exported_at: chrono::Utc::now().to_rfc3339(),
+            settings: self.load_settings(),
+            projects: self.load_projects(),
+        };
+        Ok(serde_json::to_string_pretty(&bundle)?)
+    }
+
+    pub fn import_backup_bytes(&self, bytes: &[u8]) -> Result<WorkspaceImportResult> {
+        const MAX_BACKUP_BYTES: usize = 10 * 1024 * 1024;
+        if bytes.len() > MAX_BACKUP_BYTES {
+            bail!("Backup file exceeds 10MB limit");
+        }
+        let mut bundle: WorkspaceBackupBundle =
+            serde_json::from_slice(bytes).context("Invalid backup JSON format")?;
+        if bundle.version != 1 {
+            bail!("Unsupported backup version: {}", bundle.version);
+        }
+
+        for project in &mut bundle.projects {
+            project.labels = normalize_labels(&project.labels).map_err(anyhow::Error::msg)?;
+        }
+
+        let imported_count = bundle.projects.len();
+        self.save_settings(&bundle.settings.normalized())?;
+        let merged = self.merge_imported_projects(bundle.projects)?;
+
+        Ok(WorkspaceImportResult {
+            imported_count,
+            total_projects: merged.len(),
+        })
+    }
 }
 
 #[cfg(test)]
@@ -298,5 +339,52 @@ mod tests {
 
         let ids: Vec<&str> = res.iter().map(|p| p.id.as_str()).collect();
         assert_eq!(ids, vec!["c", "a", "b"]);
+    }
+
+    #[test]
+    fn test_export_and_import_workspace_bundle() {
+        let dir_a = tempdir().expect("tempdir a");
+        let store_a = ProjectStore::new(dir_a.path().to_path_buf());
+        let project = Project {
+            id: "p1".to_string(),
+            name: "RepoOne".to_string(),
+            local_path: "/tmp/repo-one".to_string(),
+            remote_url: None,
+            remote_host: RemoteHost::Local,
+            project_status: ProjectStatus::Ready,
+            git_status: None,
+            created_at: "2026-01-01T00:00:00Z".to_string(),
+            last_synced: None,
+            last_activity: None,
+            favorite: true,
+            archived: false,
+            labels: vec!["Backend".to_string()],
+            description: None,
+        };
+        store_a.save_projects(&[project]).expect("save projects");
+        let custom_settings = AppSettings {
+            scan_depth: 4,
+            fetch_prune: false,
+            ..AppSettings::default()
+        };
+        store_a
+            .save_settings(&custom_settings)
+            .expect("save settings");
+
+        let exported = store_a.export_backup_json().expect("export json");
+
+        let dir_b = tempdir().expect("tempdir b");
+        let store_b = ProjectStore::new(dir_b.path().to_path_buf());
+        let import_res = store_b
+            .import_backup_bytes(exported.as_bytes())
+            .expect("import backup");
+
+        assert_eq!(import_res.imported_count, 1);
+        assert_eq!(import_res.total_projects, 1);
+        assert_eq!(store_b.load_settings().scan_depth, 4);
+        assert!(!store_b.load_settings().fetch_prune);
+        let loaded = store_b.load_projects();
+        assert_eq!(loaded[0].labels, vec!["Backend"]);
+        assert!(loaded[0].favorite);
     }
 }

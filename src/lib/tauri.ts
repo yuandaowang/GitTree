@@ -12,6 +12,8 @@ import type {
   DiffFile,
   GitExecResult,
   GlobalGitIdentity,
+  DiagnosticsInfo,
+  WorkspaceImportResult,
   AppSettings,
   WorkspaceActivitySummary,
 } from '../types';
@@ -198,6 +200,9 @@ export const tauriApi = {
   getGlobalGitIdentity: () => invoke<GlobalGitIdentity>('get_global_git_identity'),
   setGlobalGitIdentity: (name: string, email: string) =>
     invoke<void>('set_global_git_identity', { name, email }),
+  getDiagnosticsInfo: () => invoke<DiagnosticsInfo>('get_diagnostics_info'),
+  exportWorkspaceBundle: () => invoke<string | null>('export_workspace_bundle'),
+  importWorkspaceBundle: () => invoke<WorkspaceImportResult | null>('import_workspace_bundle'),
   pickDirectory: () => invoke<string | null>('pick_directory'),
   openInTerminal: (path: string) => invoke<void>('open_in_terminal', { path }),
   openInEditor: (path: string) => invoke<void>('open_in_editor', { path }),

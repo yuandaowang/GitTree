@@ -145,6 +145,18 @@ export interface GlobalGitIdentity {
   email: string;
 }
 
+export interface DiagnosticsInfo {
+  gitVersion: string;
+  sshAgentActive: boolean;
+  dataDir: string;
+  projectCount: number;
+}
+
+export interface WorkspaceImportResult {
+  importedCount: number;
+  totalProjects: number;
+}
+
 export interface GitExecResult {
   success: boolean;
   code: number;

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { confirmDialog } from '../../stores/useConfirmStore';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { DEFAULT_APP_SETTINGS, normalizeAppSettings } from '../../lib/settings';
 import { tauriApi } from '../../lib/tauri';
 import toast from 'react-hot-toast';
@@ -33,13 +34,17 @@ type SettingsTabId = 'general' | 'git' | 'tools' | 'workspace';
 
 export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
   const { t } = useTranslation(['settings', 'common']);
-  const { settings, saveSettings, scanConfiguredDirectories } = useWorkspaceStore(
-    useShallow((s) => ({
-      settings: s.settings,
-      saveSettings: s.saveSettings,
-      scanConfiguredDirectories: s.scanConfiguredDirectories,
-    }))
-  );
+  const { settings, saveSettings, scanConfiguredDirectories, loadSettings, loadProjects, refreshAllProjects } =
+    useWorkspaceStore(
+      useShallow((s) => ({
+        settings: s.settings,
+        saveSettings: s.saveSettings,
+        scanConfiguredDirectories: s.scanConfiguredDirectories,
+        loadSettings: s.loadSettings,
+        loadProjects: s.loadProjects,
+        refreshAllProjects: s.refreshAllProjects,
+      }))
+    );
 
   const [activeTab, setActiveTab] = useState<SettingsTabId>('general');
   const [draft, setDraft] = useState<AppSettings>(() => normalizeAppSettings(settings));
@@ -58,6 +63,8 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
     const normalizedDraft = normalizeAppSettings(draft);
     return JSON.stringify(normalizedSettings) !== JSON.stringify(normalizedDraft);
   }, [settings, draft]);
+
+  useEscapeKey(isOpen, onClose);
 
   if (!isOpen) return null;
 
@@ -189,7 +196,15 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                 />
               )}
               {activeTab === 'workspace' && (
-                <WorkspaceDataTab draft={draft} updateDraft={updateDraft} />
+                <WorkspaceDataTab
+                  draft={draft}
+                  updateDraft={updateDraft}
+                  onWorkspaceImported={async () => {
+                    await loadSettings();
+                    await loadProjects();
+                    void refreshAllProjects(true);
+                  }}
+                />
               )}
             </div>
           </div>

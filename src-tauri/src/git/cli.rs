@@ -721,6 +721,18 @@ impl GitCli {
 
         Ok(())
     }
+
+    pub fn git_version() -> String {
+        let cwd = std::env::temp_dir();
+        let res = Self::run_git(&cwd, &["--version"], Duration::from_secs(5));
+        if res.success {
+            let trimmed = res.stdout.trim();
+            if !trimmed.is_empty() {
+                return trimmed.to_string();
+            }
+        }
+        "Not found".to_string()
+    }
 }
 
 #[cfg(test)]

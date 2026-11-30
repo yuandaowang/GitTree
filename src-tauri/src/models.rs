@@ -251,6 +251,31 @@ pub struct GlobalGitIdentity {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct DiagnosticsInfo {
+    pub git_version: String,
+    pub ssh_agent_active: bool,
+    pub data_dir: String,
+    pub project_count: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceBackupBundle {
+    pub version: u32,
+    pub exported_at: String,
+    pub settings: AppSettings,
+    pub projects: Vec<Project>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceImportResult {
+    pub imported_count: usize,
+    pub total_projects: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct GitExecResult {
     pub success: bool,
     pub code: i32,

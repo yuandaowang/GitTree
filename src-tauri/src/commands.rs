@@ -1,9 +1,9 @@
 use crate::git::{graph::GraphNode, GitCli, GitGraph, GitPool, GitReader};
 use crate::importer::{BitGitImporter, SourceTreeImporter};
 use crate::models::{
-    normalize_labels, AppSettings, BranchInfo, CommitFileChange, CommitInfo, DiffFile, FileChange,
-    GitExecResult, GlobalGitIdentity, Project, ProjectStatus, RemoteHost, RemoteInfo, StashInfo,
-    TagInfo, WorkspaceActivitySummary,
+    normalize_labels, AppSettings, BranchInfo, CommitFileChange, CommitInfo, DiagnosticsInfo,
+    DiffFile, FileChange, GitExecResult, GlobalGitIdentity, Project, ProjectStatus, RemoteHost,
+    RemoteInfo, StashInfo, TagInfo, WorkspaceActivitySummary, WorkspaceImportResult,
 };
 use crate::scanner::RepositoryScanner;
 use crate::store::ProjectStore;
@@ -831,6 +831,94 @@ pub async fn set_global_git_identity(name: String, email: String) -> Result<(), 
     tokio::task::spawn_blocking(move || GitCli::set_global_identity(&name, &email))
         .await
         .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn get_diagnostics_info(state: State<'_, AppState>) -> Result<DiagnosticsInfo, String> {
+    let data_dir = state.store.data_dir().to_string_lossy().to_string();
+    let project_count = state.store.load_projects().len();
+    let ssh_agent_active = std::env::var_os("SSH_AUTH_SOCK").is_some_and(|v| !v.is_empty());
+    let git_version = tokio::task::spawn_blocking(GitCli::git_version)
+        .await
+        .map_err(|e| e.to_string())?;
+
+    Ok(DiagnosticsInfo {
+        git_version,
+        ssh_agent_active,
+        data_dir,
+        project_count,
+    })
+}
+
+#[tauri::command]
+pub async fn export_workspace_bundle(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Option<String>, String> {
+    let default_name = format!(
+        "gittree-backup-{}.json",
+        chrono::Local::now().format("%Y-%m-%d")
+    );
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.dialog()
+        .file()
+        .add_filter("JSON", &["json"])
+        .set_file_name(&default_name)
+        .save_file(move |file| {
+            let path = file.and_then(|f| f.into_path().ok());
+            let _ = tx.send(path);
+        });
+
+    let Some(target_path) = rx.await.map_err(|e| e.to_string())? else {
+        return Ok(None);
+    };
+
+    let json = state
+        .store
+        .export_backup_json()
+        .map_err(|e| e.to_string())?;
+    std::fs::write(&target_path, json).map_err(|e| e.to_string())?;
+    Ok(Some(target_path.to_string_lossy().to_string()))
+}
+
+#[tauri::command]
+pub async fn import_workspace_bundle(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Option<WorkspaceImportResult>, String> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.dialog()
+        .file()
+        .add_filter("JSON", &["json"])
+        .pick_file(move |file| {
+            let path = file.and_then(|f| f.into_path().ok());
+            let _ = tx.send(path);
+        });
+
+    let Some(source_path) = rx.await.map_err(|e| e.to_string())? else {
+        return Ok(None);
+    };
+
+    let meta = std::fs::metadata(&source_path).map_err(|e| e.to_string())?;
+    if meta.len() > 10 * 1024 * 1024 {
+        return Err("Backup file exceeds 10MB limit".to_string());
+    }
+
+    let bytes = std::fs::read(&source_path).map_err(|e| e.to_string())?;
+    let result = state
+        .store
+        .import_backup_bytes(&bytes)
+        .map_err(|e| e.to_string())?;
+
+    let paths: Vec<PathBuf> = state
+        .store
+        .load_projects()
+        .into_iter()
+        .map(|p| PathBuf::from(&p.local_path))
+        .collect();
+    state.watcher.sync_paths(paths);
+
+    Ok(Some(result))
 }
 
 #[tauri::command]
