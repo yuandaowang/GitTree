@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useRepoStore } from '../../../stores/useRepoStore';
@@ -6,25 +6,35 @@ import { Download, X } from 'lucide-react';
 
 export function PullModal() {
   const { t } = useTranslation(['repo', 'common']);
-  const { activeModal, setActiveModal, doPull, executingCmd, branches } = useRepoStore(
+  const { activeModal, setActiveModal, doPull, executingCmd, branches, remotes } = useRepoStore(
     useShallow((s) => ({
       activeModal: s.activeModal,
       setActiveModal: s.setActiveModal,
       doPull: s.doPull,
       executingCmd: s.executingCmd,
       branches: s.branches,
+      remotes: s.remotes,
     }))
   );
-  const [remote] = useState('origin');
+  const currentBranch = branches.find((b) => b.isCurrent && !b.isRemote)?.name || '';
+  const defaultRemote =
+    remotes.find((r) => r.name === 'origin')?.name ?? remotes[0]?.name ?? 'origin';
+
+  const [remote, setRemote] = useState(defaultRemote);
+  const [branch, setBranch] = useState(currentBranch);
   const [rebase, setRebase] = useState(false);
+
+  useEffect(() => {
+    if (activeModal !== 'pull') return;
+    setRemote(defaultRemote);
+    setBranch(currentBranch);
+  }, [activeModal, defaultRemote, currentBranch]);
 
   if (activeModal !== 'pull') return null;
 
-  const currentBranch = branches.find((b) => b.isCurrent)?.name || '';
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const ok = await doPull(remote, currentBranch, rebase);
+    const ok = await doPull(remote, branch.trim() || undefined, rebase);
     if (ok) setActiveModal(null);
   };
 
@@ -49,12 +59,27 @@ export function PullModal() {
             <label className="font-semibold text-gray-700 dark:text-gray-300 block mb-1">
               {t('repo:dialogs.pull.remote')}
             </label>
-            <input
-              type="text"
-              readOnly
-              value={remote}
-              className="w-full h-8 px-3 bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-600 dark:text-gray-400"
-            />
+            {remotes.length > 0 ? (
+              <select
+                value={remote}
+                onChange={(e) => setRemote(e.target.value)}
+                className="w-full h-8 px-2.5 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-800 dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                {remotes.map((r) => (
+                  <option key={r.name} value={r.name}>
+                    {r.name}
+                    {r.url ? ` (${r.url})` : ''}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                type="text"
+                readOnly
+                value={remote}
+                className="w-full h-8 px-3 bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-600 dark:text-gray-400"
+              />
+            )}
           </div>
 
           <div>
@@ -63,9 +88,9 @@ export function PullModal() {
             </label>
             <input
               type="text"
-              readOnly
-              value={currentBranch}
-              className="w-full h-8 px-3 bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-600 dark:text-gray-400 font-mono"
+              value={branch}
+              onChange={(e) => setBranch(e.target.value)}
+              className="w-full h-8 px-3 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-800 dark:text-gray-200 font-mono focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
 

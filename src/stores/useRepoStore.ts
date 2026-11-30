@@ -6,6 +6,7 @@ import type {
   FileChange,
   GitExecResult,
   GraphNode,
+  RemoteInfo,
   StashInfo,
   TagInfo,
 } from '../types';
@@ -31,6 +32,7 @@ export interface RepoSessionSnapshot {
   files: FileChange[];
   activeDiff: DiffFile | null;
   branches: BranchInfo[];
+  remotes: RemoteInfo[];
   tags: TagInfo[];
   stashes: StashInfo[];
   graphNodes: GraphNode[];
@@ -55,6 +57,7 @@ const DEFAULT_SESSION: RepoSessionSnapshot = {
   files: [],
   activeDiff: null,
   branches: [],
+  remotes: [],
   tags: [],
   stashes: [],
   graphNodes: [],
@@ -87,6 +90,7 @@ interface RepoState {
 
   // Branch & Log data
   branches: BranchInfo[];
+  remotes: RemoteInfo[];
   tags: TagInfo[];
   stashes: StashInfo[];
   graphNodes: GraphNode[];
@@ -116,14 +120,15 @@ interface RepoState {
   resetToCommit: (commitId: string, mode: 'soft' | 'mixed' | 'hard') => Promise<boolean>;
   rebaseOnto: (upstream: string) => Promise<boolean>;
   renameBranch: (oldName: string, newName: string) => Promise<boolean>;
+  setBranchUpstream: (branchName: string, upstream?: string) => Promise<boolean>;
   createTag: (
     tagName: string,
     message?: string,
     targetCommit?: string
   ) => Promise<boolean>;
-  pushTag: (tagName?: string) => Promise<boolean>;
+  pushTag: (tagName?: string, remote?: string) => Promise<boolean>;
   deleteTag: (tagName: string) => Promise<boolean>;
-  deleteRemoteTag: (tagName: string) => Promise<boolean>;
+  deleteRemoteTag: (tagName: string, remote?: string) => Promise<boolean>;
   applyStash: (index?: number) => Promise<boolean>;
   popStash: (index?: number) => Promise<boolean>;
   dropStash: (index: number) => Promise<boolean>;
@@ -158,6 +163,10 @@ interface RepoState {
   // Remote Dialogs & Operation logs
   activeModal: 'pull' | 'push' | 'branch' | 'tag' | 'stash' | null;
   setActiveModal: (m: 'pull' | 'push' | 'branch' | 'tag' | 'stash' | null) => void;
+  pushPreset: { remote?: string; branch?: string } | null;
+  openPushModal: (preset?: { remote?: string; branch?: string }) => void;
+  stashPresetIndex: number | null;
+  openStashModal: (index?: number) => void;
   executingCmd: boolean;
   lastCmdResult: (GitExecResult & { commandLabel: string; timestamp: string }) | null;
   clearCmdResult: () => void;
@@ -183,6 +192,7 @@ function saveCurrentSession(state: RepoState): Record<string, RepoSessionSnapsho
       files: state.files,
       activeDiff: state.activeDiff,
       branches: state.branches,
+      remotes: state.remotes,
       tags: state.tags,
       stashes: state.stashes,
       graphNodes: state.graphNodes,
@@ -195,6 +205,11 @@ function saveCurrentSession(state: RepoState): Record<string, RepoSessionSnapsho
       lastFetchedAt: state.lastFetchedAt,
     },
   };
+}
+
+function resolveRemoteName(remotes: RemoteInfo[], explicit?: string): string {
+  if (explicit && explicit.trim()) return explicit.trim();
+  return remotes.find((r) => r.name === 'origin')?.name ?? remotes[0]?.name ?? 'origin';
 }
 
 function syncDashboardCard(repoPath: string) {
@@ -226,6 +241,7 @@ export const useRepoStore = create<RepoState>((set, get) => ({
       files: restored.files,
       activeDiff: restored.activeDiff,
       branches: restored.branches,
+      remotes: restored.remotes,
       tags: restored.tags,
       stashes: restored.stashes,
       graphNodes: restored.graphNodes,
@@ -322,6 +338,7 @@ export const useRepoStore = create<RepoState>((set, get) => ({
   loadingDiff: false,
 
   branches: [],
+  remotes: [],
   tags: [],
   stashes: [],
   graphNodes: [],
@@ -703,17 +720,20 @@ export const useRepoStore = create<RepoState>((set, get) => ({
     }
   },
 
-  pushTag: async (tagName?: string) => {
-    const { currentRepoPath } = get();
+  pushTag: async (tagName?: string, remote?: string) => {
+    const { currentRepoPath, remotes } = get();
     if (!currentRepoPath) return false;
+    const targetRemote = resolveRemoteName(remotes, remote);
     set({ executingCmd: true });
     try {
-      const res = await tauriApi.gitPushTag(currentRepoPath, 'origin', tagName);
+      const res = await tauriApi.gitPushTag(currentRepoPath, targetRemote, tagName);
       set({
         executingCmd: false,
         lastCmdResult: {
           ...res,
-          commandLabel: tagName ? `git push origin ${tagName}` : 'git push origin --tags',
+          commandLabel: tagName
+            ? `git push ${targetRemote} ${tagName}`
+            : `git push ${targetRemote} --tags`,
           timestamp: new Date().toLocaleTimeString(),
         },
       });
@@ -752,17 +772,18 @@ export const useRepoStore = create<RepoState>((set, get) => ({
     }
   },
 
-  deleteRemoteTag: async (tagName: string) => {
-    const { currentRepoPath } = get();
+  deleteRemoteTag: async (tagName: string, remote?: string) => {
+    const { currentRepoPath, remotes } = get();
     if (!currentRepoPath) return false;
+    const targetRemote = resolveRemoteName(remotes, remote);
     set({ executingCmd: true });
     try {
-      const res = await tauriApi.gitDeleteRemoteTag(currentRepoPath, 'origin', tagName);
+      const res = await tauriApi.gitDeleteRemoteTag(currentRepoPath, targetRemote, tagName);
       set({
         executingCmd: false,
         lastCmdResult: {
           ...res,
-          commandLabel: `git push origin :refs/tags/${tagName}`,
+          commandLabel: `git push ${targetRemote} :refs/tags/${tagName}`,
           timestamp: new Date().toLocaleTimeString(),
         },
       });
@@ -775,6 +796,38 @@ export const useRepoStore = create<RepoState>((set, get) => ({
     } catch (e: unknown) {
       set({ executingCmd: false });
       toast.error(i18n.t('repo:toast.deleteRemoteTagError', { error: String(e) }));
+      return false;
+    }
+  },
+
+  setBranchUpstream: async (branchName: string, upstream?: string) => {
+    const { currentRepoPath } = get();
+    if (!currentRepoPath) return false;
+    try {
+      const res = await tauriApi.gitSetBranchUpstream(currentRepoPath, branchName, upstream);
+      set({
+        lastCmdResult: {
+          ...res,
+          commandLabel: upstream
+            ? `git branch --set-upstream-to=${upstream} ${branchName}`
+            : `git branch --unset-upstream ${branchName}`,
+          timestamp: new Date().toLocaleTimeString(),
+        },
+      });
+      await get().loadRepoData({ silent: true });
+      syncDashboardCard(currentRepoPath);
+      if (res.success) {
+        toast.success(
+          upstream
+            ? i18n.t('repo:toast.upstreamSet', { branch: branchName, upstream })
+            : i18n.t('repo:toast.upstreamUnset', { branch: branchName })
+        );
+        return true;
+      }
+      toast.error(i18n.t('repo:toast.setUpstreamFailed', { error: res.stderr || res.stdout }));
+      return false;
+    } catch (e: unknown) {
+      toast.error(i18n.t('repo:toast.setUpstreamFailed', { error: String(e) }));
       return false;
     }
   },
@@ -858,7 +911,24 @@ export const useRepoStore = create<RepoState>((set, get) => ({
   isCommitting: false,
 
   activeModal: null,
-  setActiveModal: (activeModal) => set({ activeModal }),
+  pushPreset: null,
+  stashPresetIndex: null,
+  setActiveModal: (activeModal) =>
+    set(
+      activeModal === null
+        ? { activeModal: null, pushPreset: null, stashPresetIndex: null }
+        : { activeModal }
+    ),
+  openPushModal: (preset) =>
+    set({
+      pushPreset: preset ?? null,
+      activeModal: 'push',
+    }),
+  openStashModal: (index) =>
+    set({
+      stashPresetIndex: typeof index === 'number' ? index : null,
+      activeModal: 'stash',
+    }),
   executingCmd: false,
   lastCmdResult: null,
   clearCmdResult: () => set({ lastCmdResult: null }),
@@ -876,18 +946,21 @@ export const useRepoStore = create<RepoState>((set, get) => ({
       const fastPromise = Promise.allSettled([
         tauriApi.getStatusFiles(currentRepoPath),
         tauriApi.getBranches(currentRepoPath),
+        tauriApi.getRemotes(currentRepoPath),
         tauriApi.getTags(currentRepoPath),
         tauriApi.getStashes(currentRepoPath),
       ]);
       const graphPromise = tauriApi.getCommitGraph(currentRepoPath, graphLimit, 0);
 
-      const [filesRes, branchesRes, tagsRes, stashesRes] = await fastPromise;
+      const [filesRes, branchesRes, remotesRes, tagsRes, stashesRes] = await fastPromise;
       if (get().currentRepoPath !== currentRepoPath) return;
 
       const files =
         filesRes.status === 'fulfilled' ? filesRes.value : get().files;
       const branches =
         branchesRes.status === 'fulfilled' ? branchesRes.value : get().branches;
+      const remotes =
+        remotesRes.status === 'fulfilled' ? remotesRes.value : get().remotes;
       const tags =
         tagsRes.status === 'fulfilled' ? tagsRes.value : get().tags;
       const stashes =
@@ -900,6 +973,7 @@ export const useRepoStore = create<RepoState>((set, get) => ({
       set({
         files,
         branches,
+        remotes,
         tags,
         stashes,
       });

@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import type {
   Project,
   BranchInfo,
+  RemoteInfo,
   TagInfo,
   StashInfo,
   CommitInfo,
@@ -44,6 +45,7 @@ export const tauriApi = {
   getWorkspaceActivity: (projectIds?: string[]) =>
     invoke<WorkspaceActivitySummary>('get_workspace_activity', { projectIds }),
   getBranches: (repoPath: string) => invoke<BranchInfo[]>('get_branches', { repoPath }),
+  getRemotes: (repoPath: string) => invoke<RemoteInfo[]>('get_remotes', { repoPath }),
   getTags: (repoPath: string) => invoke<TagInfo[]>('get_tags', { repoPath }),
   getStashes: (repoPath: string) => invoke<StashInfo[]>('get_stashes', { repoPath }),
   getStashDiff: (repoPath: string, index: number, allowLarge?: boolean) =>
@@ -139,6 +141,12 @@ export const tauriApi = {
       repoPath,
       remote,
       branchName,
+    }),
+  gitSetBranchUpstream: (repoPath: string, branchName: string, upstream?: string) =>
+    invoke<GitExecResult>('git_set_branch_upstream', {
+      repoPath,
+      branchName,
+      upstream,
     }),
   gitMerge: (repoPath: string, branchName: string, noFf?: boolean) =>
     invoke<GitExecResult>('git_merge', { repoPath, branchName, noFf: noFf ?? false }),

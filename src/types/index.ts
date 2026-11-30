@@ -64,6 +64,11 @@ export interface StashInfo {
   timestamp: number;
 }
 
+export interface RemoteInfo {
+  name: string;
+  url: string;
+}
+
 export interface CommitInfo {
   id: string;
   shortId: string;

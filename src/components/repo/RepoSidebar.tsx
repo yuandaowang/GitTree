@@ -4,6 +4,10 @@ import { useShallow } from 'zustand/react/shallow';
 import { useRepoStore } from '../../stores/useRepoStore';
 import { confirmDialog } from '../../stores/useConfirmStore';
 import { BranchContextMenu, type BranchContextTarget } from './BranchContextMenu';
+import {
+  SidebarItemContextMenu,
+  type SidebarItemContextTarget,
+} from './SidebarItemContextMenu';
 import type { BranchInfo } from '../../types';
 import {
   FileText,
@@ -79,10 +83,12 @@ export function RepoSidebar({ width = 240 }: RepoSidebarProps) {
   const [tagsExpanded, setTagsExpanded] = useState(false);
   const [stashesExpanded, setStashesExpanded] = useState(false);
   const [branchContextTarget, setBranchContextTarget] = useState<BranchContextTarget | null>(null);
+  const [itemContextTarget, setItemContextTarget] = useState<SidebarItemContextTarget | null>(null);
 
   const openBranchContext = (e: React.MouseEvent, branch: BranchInfo) => {
     e.preventDefault();
     e.stopPropagation();
+    setItemContextTarget(null);
     setBranchContextTarget({ branch, x: e.clientX, y: e.clientY });
   };
 
@@ -239,6 +245,12 @@ export function RepoSidebar({ width = 240 }: RepoSidebarProps) {
                     setViewMode('history');
                     void setSelectedCommitId(tg.commitId);
                   }}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setBranchContextTarget(null);
+                    setItemContextTarget({ kind: 'tag', tag: tg, x: e.clientX, y: e.clientY });
+                  }}
                   className="flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] text-gray-700 dark:text-gray-300 hover:bg-gray-200/50 dark:hover:bg-gray-800/50 truncate cursor-pointer"
                   title={t('sidebar.tagLocateTooltip', { name: tg.name })}
                 >
@@ -277,6 +289,12 @@ export function RepoSidebar({ width = 240 }: RepoSidebarProps) {
                 <div
                   key={s.index}
                   onClick={() => setActiveModal('stash')}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setBranchContextTarget(null);
+                    setItemContextTarget({ kind: 'stash', stash: s, x: e.clientX, y: e.clientY });
+                  }}
                   className="flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] text-gray-700 dark:text-gray-300 hover:bg-gray-200/50 dark:hover:bg-gray-800/50 truncate cursor-pointer"
                   title={s.message}
                 >
@@ -292,6 +310,10 @@ export function RepoSidebar({ width = 240 }: RepoSidebarProps) {
       <BranchContextMenu
         target={branchContextTarget}
         onClose={() => setBranchContextTarget(null)}
+      />
+      <SidebarItemContextMenu
+        target={itemContextTarget}
+        onClose={() => setItemContextTarget(null)}
       />
     </aside>
   );

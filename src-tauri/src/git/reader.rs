@@ -1,6 +1,6 @@
 use crate::models::{
     BranchInfo, CommitFileChange, CommitInfo, DiffFile, DiffHunk, DiffLine, FileChange,
-    FileStatusKind, GitStatus, Project, ProjectCommitEvent, StashInfo, TagInfo,
+    FileStatusKind, GitStatus, Project, ProjectCommitEvent, RemoteInfo, StashInfo, TagInfo,
 };
 use chrono::{Datelike, Timelike};
 use git2::{BranchType, Delta, Diff, DiffOptions, Oid, Repository, Sort, StatusOptions};
@@ -277,6 +277,26 @@ impl GitReader {
             }
         }
 
+        Ok(result)
+    }
+
+    pub fn get_remotes(repo_path: &Path) -> Result<Vec<RemoteInfo>, String> {
+        let repo = Repository::open(repo_path).map_err(|e| e.to_string())?;
+        let remotes = repo.remotes().map_err(|e| e.to_string())?;
+        let mut result = Vec::new();
+        for name in remotes.iter().flatten() {
+            if let Ok(remote) = repo.find_remote(name) {
+                result.push(RemoteInfo {
+                    name: name.to_string(),
+                    url: remote.url().unwrap_or_default().to_string(),
+                });
+            }
+        }
+        result.sort_by(|a, b| {
+            let a_origin = a.name == "origin";
+            let b_origin = b.name == "origin";
+            b_origin.cmp(&a_origin).then_with(|| a.name.cmp(&b.name))
+        });
         Ok(result)
     }
 
@@ -744,5 +764,22 @@ mod tests {
         let branches = GitReader::get_branches(temp.path()).expect("get branches");
         assert!(!branches.is_empty());
         assert!(branches[0].is_current);
+    }
+
+    #[test]
+    fn test_get_remotes_orders_origin_first() {
+        let temp = tempdir().expect("tempdir");
+        let repo = git2::Repository::init(temp.path()).expect("init");
+        repo.remote("upstream", "https://example.com/upstream.git")
+            .expect("upstream remote");
+        repo.remote("origin", "https://example.com/origin.git")
+            .expect("origin remote");
+        repo.remote("backup", "https://example.com/backup.git")
+            .expect("backup remote");
+
+        let remotes = GitReader::get_remotes(temp.path()).expect("get_remotes");
+        let names: Vec<&str> = remotes.iter().map(|r| r.name.as_str()).collect();
+        assert_eq!(names, vec!["origin", "backup", "upstream"]);
+        assert_eq!(remotes[0].url, "https://example.com/origin.git");
     }
 }

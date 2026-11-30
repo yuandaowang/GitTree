@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useRepoStore } from '../../../stores/useRepoStore';
@@ -20,6 +20,7 @@ export function StashModal() {
     executingCmd,
     currentRepoPath,
     loadRepoData,
+    stashPresetIndex,
   } = useRepoStore(
     useShallow((s) => ({
       activeModal: s.activeModal,
@@ -31,6 +32,7 @@ export function StashModal() {
       executingCmd: s.executingCmd,
       currentRepoPath: s.currentRepoPath,
       loadRepoData: s.loadRepoData,
+      stashPresetIndex: s.stashPresetIndex,
     }))
   );
 
@@ -40,6 +42,33 @@ export function StashModal() {
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [stashDiff, setStashDiff] = useState<DiffFile | null>(null);
   const [loadingDiff, setLoadingDiff] = useState(false);
+
+  useEffect(() => {
+    if (activeModal !== 'stash') {
+      setSelectedIndex(null);
+      setStashDiff(null);
+      return;
+    }
+    if (stashPresetIndex !== null && currentRepoPath) {
+      let cancelled = false;
+      setSelectedIndex(stashPresetIndex);
+      setLoadingDiff(true);
+      void tauriApi
+        .getStashDiff(currentRepoPath, stashPresetIndex)
+        .then((diff) => {
+          if (!cancelled) setStashDiff(diff);
+        })
+        .catch(() => {
+          if (!cancelled) setStashDiff(null);
+        })
+        .finally(() => {
+          if (!cancelled) setLoadingDiff(false);
+        });
+      return () => {
+        cancelled = true;
+      };
+    }
+  }, [activeModal, stashPresetIndex, currentRepoPath]);
 
   if (activeModal !== 'stash') return null;
 

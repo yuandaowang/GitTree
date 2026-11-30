@@ -559,6 +559,44 @@ impl GitCli {
     pub fn rebase(repo_path: &Path, upstream: &str) -> GitExecResult {
         Self::run_git(repo_path, &["rebase", upstream], Duration::from_secs(30))
     }
+
+    pub fn set_branch_upstream(
+        repo_path: &Path,
+        branch_name: &str,
+        upstream: Option<&str>,
+    ) -> GitExecResult {
+        let trimmed_branch = branch_name.trim();
+        if trimmed_branch.is_empty() || trimmed_branch.starts_with('-') {
+            return GitExecResult {
+                success: false,
+                code: -1,
+                stdout: String::new(),
+                stderr: "Invalid branch name".to_string(),
+            };
+        }
+        match upstream.map(str::trim).filter(|u| !u.is_empty()) {
+            Some(target) => {
+                if target.starts_with('-') {
+                    return GitExecResult {
+                        success: false,
+                        code: -1,
+                        stdout: String::new(),
+                        stderr: "Invalid upstream ref".to_string(),
+                    };
+                }
+                Self::run_git(
+                    repo_path,
+                    &["branch", "--set-upstream-to", target, trimmed_branch],
+                    Duration::from_secs(10),
+                )
+            }
+            None => Self::run_git(
+                repo_path,
+                &["branch", "--unset-upstream", trimmed_branch],
+                Duration::from_secs(10),
+            ),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -639,5 +677,45 @@ mod tests {
         let reverted = GitCli::revert_commit(temp.path(), &head_oid, None);
         assert!(reverted.success, "revert failed: {}", reverted.stderr);
         assert_eq!(std::fs::read_to_string(&file_path).expect("read"), "v1\n");
+    }
+
+    #[test]
+    fn test_set_and_unset_branch_upstream() {
+        let temp = tempdir().expect("tempdir");
+        let bare_remote = tempdir().expect("bare remote");
+        git2::Repository::init_bare(bare_remote.path()).expect("init bare");
+
+        let repo = git2::Repository::init(temp.path()).expect("init");
+        let mut config = repo.config().expect("config");
+        config.set_str("user.name", "Tester").expect("name");
+        config.set_str("user.email", "tester@example.com").expect("email");
+
+        std::fs::write(temp.path().join("README.md"), b"init\n").expect("write");
+        assert!(GitCli::stage_file(temp.path(), "README.md").success);
+        assert!(GitCli::commit(temp.path(), "Initial commit", false).success);
+
+        let remote_url = bare_remote.path().to_string_lossy().to_string();
+        repo.remote("origin", &remote_url).expect("add origin");
+
+        let head = repo.head().expect("head");
+        let branch_name = head.shorthand().expect("shorthand").to_string();
+        assert!(GitCli::push(temp.path(), "origin", Some(&branch_name), false).success);
+        assert!(GitCli::fetch(temp.path(), "origin").success);
+
+        let expected_upstream = format!("origin/{branch_name}");
+        let set_res = GitCli::set_branch_upstream(temp.path(), &branch_name, Some(&expected_upstream));
+        assert!(set_res.success, "set_branch_upstream failed: {}", set_res.stderr);
+
+        let local_branch = repo
+            .find_branch(&branch_name, git2::BranchType::Local)
+            .expect("find_branch");
+        assert!(local_branch.upstream().is_ok());
+
+        let unset_res = GitCli::set_branch_upstream(temp.path(), &branch_name, None);
+        assert!(unset_res.success, "unset failed: {}", unset_res.stderr);
+        let local_branch_after = repo
+            .find_branch(&branch_name, git2::BranchType::Local)
+            .expect("find_branch after");
+        assert!(local_branch_after.upstream().is_err());
     }
 }

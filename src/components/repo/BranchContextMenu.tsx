@@ -16,6 +16,10 @@ import {
   Copy,
   Plus,
   X,
+  Link2,
+  Link2Off,
+  Check,
+  ChevronRight,
 } from 'lucide-react';
 import type { BranchInfo } from '../../types';
 import { useRepoStore } from '../../stores/useRepoStore';
@@ -48,10 +52,12 @@ export function BranchContextMenu({ target, onClose }: BranchContextMenuProps) {
     mergeBranch,
     rebaseOnto,
     renameBranch,
+    setBranchUpstream,
     doPull,
     setViewMode,
     setSelectedCommitId,
     setActiveModal,
+    openPushModal,
     executingCmd,
   } = useRepoStore(
     useShallow((s) => ({
@@ -63,10 +69,12 @@ export function BranchContextMenu({ target, onClose }: BranchContextMenuProps) {
       mergeBranch: s.mergeBranch,
       rebaseOnto: s.rebaseOnto,
       renameBranch: s.renameBranch,
+      setBranchUpstream: s.setBranchUpstream,
       doPull: s.doPull,
       setViewMode: s.setViewMode,
       setSelectedCommitId: s.setSelectedCommitId,
       setActiveModal: s.setActiveModal,
+      openPushModal: s.openPushModal,
       executingCmd: s.executingCmd,
     }))
   );
@@ -76,6 +84,7 @@ export function BranchContextMenu({ target, onClose }: BranchContextMenuProps) {
   const [promptState, setPromptState] = useState<BranchPromptState>(null);
   const [nameInput, setNameInput] = useState('');
   const [checkoutNew, setCheckoutNew] = useState(true);
+  const [trackSubmenuOpen, setTrackSubmenuOpen] = useState(false);
 
   useLayoutEffect(() => {
     if (!target || !menuRef.current) return;
@@ -87,6 +96,7 @@ export function BranchContextMenu({ target, onClose }: BranchContextMenuProps) {
       left: Math.min(Math.max(margin, target.x), maxLeft),
       top: Math.min(Math.max(margin, target.y), maxTop),
     });
+    setTrackSubmenuOpen(false);
   }, [target]);
 
   useEffect(() => {
@@ -187,6 +197,11 @@ export function BranchContextMenu({ target, onClose }: BranchContextMenuProps) {
     const slashIdx = branch.name.indexOf('/');
     const remoteName = slashIdx > 0 ? branch.name.slice(0, slashIdx) : 'origin';
     const remoteBranchShort = slashIdx > 0 ? branch.name.slice(slashIdx + 1) : branch.name;
+    const remoteBranches = branches.filter((b) => b.isRemote);
+    const submenuAnchorClass =
+      typeof window !== 'undefined' && position.left + 440 > window.innerWidth
+        ? 'right-full mr-1'
+        : 'left-full ml-1';
 
     return createPortal(
       <div
@@ -252,46 +267,135 @@ export function BranchContextMenu({ target, onClose }: BranchContextMenuProps) {
           }}
         />
 
-        {branch.isCurrent && !branch.isRemote && (
+        {!branch.isRemote && (
           <>
-            <MenuItem
-              icon={<Download className="w-3.5 h-3.5 text-blue-600" />}
-              label={t('repo:sidebar.branchMenu.pullCurrent')}
-              onClick={() => {
-                onClose();
-                setActiveModal('pull');
-              }}
-            />
+            {branch.isCurrent && (
+              <MenuItem
+                icon={<Download className="w-3.5 h-3.5 text-blue-600" />}
+                label={t('repo:sidebar.branchMenu.pullCurrent')}
+                onClick={() => {
+                  onClose();
+                  setActiveModal('pull');
+                }}
+              />
+            )}
             <MenuItem
               icon={<Upload className="w-3.5 h-3.5 text-teal-600" />}
-              label={t('repo:sidebar.branchMenu.pushCurrent')}
+              label={t('repo:sidebar.branchMenu.pushBranch', { name: branch.name })}
               onClick={() => {
+                const upstreamRemote = branch.upstream?.includes('/')
+                  ? branch.upstream.slice(0, branch.upstream.indexOf('/'))
+                  : undefined;
                 onClose();
-                setActiveModal('push');
+                openPushModal({ branch: branch.name, remote: upstreamRemote });
               }}
             />
+            <div
+              className="relative"
+              onMouseEnter={() => setTrackSubmenuOpen(true)}
+              onMouseLeave={() => setTrackSubmenuOpen(false)}
+            >
+              <button
+                type="button"
+                role="menuitem"
+                aria-haspopup="menu"
+                onClick={() => setTrackSubmenuOpen((v) => !v)}
+                className="w-full flex items-center gap-2.5 px-3 py-1.5 text-left text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+              >
+                <span className="shrink-0">
+                  <Link2 className="w-3.5 h-3.5 text-indigo-500" />
+                </span>
+                <span className="truncate flex-1">
+                  {t('repo:sidebar.branchMenu.trackRemoteSubmenu')}
+                </span>
+                <ChevronRight className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+              </button>
+              {trackSubmenuOpen && (
+                <div
+                  className={`absolute top-0 ${submenuAnchorClass} min-w-56 max-h-64 overflow-y-auto py-1 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 shadow-xl z-50`}
+                >
+                  {remoteBranches.length > 0 ? (
+                    remoteBranches.map((rb) => {
+                      const isTracked = branch.upstream === rb.name;
+                      return (
+                        <MenuItem
+                          key={rb.name}
+                          icon={
+                            isTracked ? (
+                              <Check className="w-3.5 h-3.5 text-teal-600" />
+                            ) : (
+                              <Globe className="w-3.5 h-3.5 text-gray-400" />
+                            )
+                          }
+                          label={rb.name}
+                          disabled={executingCmd}
+                          onClick={() => {
+                            onClose();
+                            void setBranchUpstream(branch.name, rb.name);
+                          }}
+                        />
+                      );
+                    })
+                  ) : (
+                    <div className="px-3 py-1.5 text-[11px] text-gray-400 italic">
+                      {t('repo:sidebar.branchMenu.noRemoteBranches')}
+                    </div>
+                  )}
+                  <MenuSeparator />
+                  <MenuItem
+                    icon={<Link2Off className="w-3.5 h-3.5 text-amber-600" />}
+                    label={t('repo:sidebar.branchMenu.unsetUpstream')}
+                    disabled={executingCmd || !branch.upstream}
+                    onClick={() => {
+                      onClose();
+                      void setBranchUpstream(branch.name);
+                    }}
+                  />
+                </div>
+              )}
+            </div>
           </>
         )}
 
         {branch.isRemote && (
-          <MenuItem
-            icon={<Download className="w-3.5 h-3.5 text-blue-600" />}
-            label={t('repo:sidebar.branchMenu.pullRemote', { name: branch.name })}
-            onClick={() => {
-              onClose();
-              void confirmDialog({
-                title: t('repo:toolbar.pull'),
-                message: t('repo:sidebar.branchMenu.confirmPullRemote', {
-                  remote: remoteName,
-                  remoteBranch: remoteBranchShort,
-                  current: currentBranchName,
-                }),
-                confirmText: t('repo:toolbar.pull'),
-              }).then((ok) => {
-                if (ok) void doPull(remoteName, remoteBranchShort, false);
-              });
-            }}
-          />
+          <>
+            <MenuItem
+              icon={<Download className="w-3.5 h-3.5 text-blue-600" />}
+              label={t('repo:sidebar.branchMenu.pullRemote', { name: branch.name })}
+              onClick={() => {
+                onClose();
+                void confirmDialog({
+                  title: t('repo:toolbar.pull'),
+                  message: t('repo:sidebar.branchMenu.confirmPullRemote', {
+                    remote: remoteName,
+                    remoteBranch: remoteBranchShort,
+                    current: currentBranchName,
+                  }),
+                  confirmText: t('repo:toolbar.pull'),
+                }).then((ok) => {
+                  if (ok) void doPull(remoteName, remoteBranchShort, false);
+                });
+              }}
+            />
+            <MenuItem
+              icon={<RefreshCw className="w-3.5 h-3.5 text-purple-600" />}
+              label={t('repo:sidebar.branchMenu.pullRemoteRebase', { name: branch.name })}
+              onClick={() => {
+                onClose();
+                void confirmDialog({
+                  title: t('repo:toolbar.pull'),
+                  message: t('repo:sidebar.branchMenu.confirmPullRemoteRebase', {
+                    remote: remoteName,
+                    remoteBranch: remoteBranchShort,
+                    current: currentBranchName,
+                  }),
+                  confirmText: t('repo:toolbar.pull'),
+                }).then((ok) => {
+                  if (ok) void doPull(remoteName, remoteBranchShort, true);
+                });
+              }}
+            />
+          </>
         )}
 
         {/* 3. Merge & Rebase */}

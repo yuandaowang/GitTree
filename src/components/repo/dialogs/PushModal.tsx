@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useRepoStore } from '../../../stores/useRepoStore';
@@ -6,25 +6,50 @@ import { Upload, X } from 'lucide-react';
 
 export function PushModal() {
   const { t } = useTranslation(['repo', 'common']);
-  const { activeModal, setActiveModal, doPush, executingCmd, branches } = useRepoStore(
-    useShallow((s) => ({
-      activeModal: s.activeModal,
-      setActiveModal: s.setActiveModal,
-      doPush: s.doPush,
-      executingCmd: s.executingCmd,
-      branches: s.branches,
-    }))
-  );
-  const [remote] = useState('origin');
+  const { activeModal, setActiveModal, doPush, executingCmd, branches, remotes, pushPreset } =
+    useRepoStore(
+      useShallow((s) => ({
+        activeModal: s.activeModal,
+        setActiveModal: s.setActiveModal,
+        doPush: s.doPush,
+        executingCmd: s.executingCmd,
+        branches: s.branches,
+        remotes: s.remotes,
+        pushPreset: s.pushPreset,
+      }))
+    );
+
+  const localBranches = branches.filter((b) => !b.isRemote);
+  const currentBranch = localBranches.find((b) => b.isCurrent)?.name || '';
+  const defaultRemote =
+    pushPreset?.remote ??
+    remotes.find((r) => r.name === 'origin')?.name ??
+    remotes[0]?.name ??
+    'origin';
+
+  const [remote, setRemote] = useState(defaultRemote);
+  const [targetBranch, setTargetBranch] = useState(pushPreset?.branch ?? currentBranch);
   const [setUpstream, setSetUpstream] = useState(true);
+
+  useEffect(() => {
+    if (activeModal !== 'push') return;
+    const initialBranch = pushPreset?.branch ?? currentBranch;
+    const initialRemote =
+      pushPreset?.remote ??
+      remotes.find((r) => r.name === 'origin')?.name ??
+      remotes[0]?.name ??
+      'origin';
+    const branchObj = branches.find((b) => !b.isRemote && b.name === initialBranch);
+    setRemote(initialRemote);
+    setTargetBranch(initialBranch);
+    setSetUpstream(!branchObj?.upstream);
+  }, [activeModal, pushPreset, currentBranch, remotes, branches]);
 
   if (activeModal !== 'push') return null;
 
-  const currentBranch = branches.find((b) => b.isCurrent)?.name || '';
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const ok = await doPush(remote, currentBranch, setUpstream);
+    const ok = await doPush(remote, targetBranch, setUpstream);
     if (ok) setActiveModal(null);
   };
 
@@ -49,24 +74,59 @@ export function PushModal() {
             <label className="font-semibold text-gray-700 dark:text-gray-300 block mb-1">
               {t('repo:dialogs.push.remote')}
             </label>
-            <input
-              type="text"
-              readOnly
-              value={remote}
-              className="w-full h-8 px-3 bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-600 dark:text-gray-400"
-            />
+            {remotes.length > 0 ? (
+              <select
+                value={remote}
+                onChange={(e) => setRemote(e.target.value)}
+                className="w-full h-8 px-2.5 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-800 dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-teal-500"
+              >
+                {remotes.map((r) => (
+                  <option key={r.name} value={r.name}>
+                    {r.name}
+                    {r.url ? ` (${r.url})` : ''}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                type="text"
+                readOnly
+                value={remote}
+                className="w-full h-8 px-3 bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-600 dark:text-gray-400"
+              />
+            )}
           </div>
 
           <div>
             <label className="font-semibold text-gray-700 dark:text-gray-300 block mb-1">
               {t('repo:dialogs.push.branch')}
             </label>
-            <input
-              type="text"
-              readOnly
-              value={currentBranch}
-              className="w-full h-8 px-3 bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-600 dark:text-gray-400 font-mono"
-            />
+            {localBranches.length > 0 ? (
+              <select
+                value={targetBranch}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setTargetBranch(next);
+                  const branchObj = localBranches.find((b) => b.name === next);
+                  setSetUpstream(!branchObj?.upstream);
+                }}
+                className="w-full h-8 px-2.5 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-800 dark:text-gray-200 font-mono focus:outline-none focus:ring-2 focus:ring-teal-500"
+              >
+                {localBranches.map((b) => (
+                  <option key={b.name} value={b.name}>
+                    {b.name}
+                    {b.isCurrent ? ` (${t('repo:dialogs.branch.currentBadge')})` : ''}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                type="text"
+                readOnly
+                value={targetBranch}
+                className="w-full h-8 px-3 bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-600 dark:text-gray-400 font-mono"
+              />
+            )}
           </div>
 
           <label className="flex items-center gap-2 cursor-pointer pt-1">

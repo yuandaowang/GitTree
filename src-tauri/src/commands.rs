@@ -2,7 +2,7 @@ use crate::git::{graph::GraphNode, GitCli, GitGraph, GitPool, GitReader};
 use crate::importer::{BitGitImporter, SourceTreeImporter};
 use crate::models::{
     normalize_labels, AppSettings, BranchInfo, CommitFileChange, CommitInfo, DiffFile, FileChange,
-    GitExecResult, Project, ProjectStatus, RemoteHost, StashInfo, TagInfo,
+    GitExecResult, Project, ProjectStatus, RemoteHost, RemoteInfo, StashInfo, TagInfo,
     WorkspaceActivitySummary,
 };
 use crate::scanner::RepositoryScanner;
@@ -301,6 +301,14 @@ pub async fn get_workspace_activity(
 pub async fn get_branches(repo_path: String) -> Result<Vec<BranchInfo>, String> {
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || GitReader::get_branches(&path))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn get_remotes(repo_path: String) -> Result<Vec<RemoteInfo>, String> {
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || GitReader::get_remotes(&path))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -704,6 +712,20 @@ pub async fn git_delete_remote_branch(
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || {
         GitCli::delete_remote_branch(&path, &remote, &branch_name)
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn git_set_branch_upstream(
+    repo_path: String,
+    branch_name: String,
+    upstream: Option<String>,
+) -> Result<GitExecResult, String> {
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || {
+        GitCli::set_branch_upstream(&path, &branch_name, upstream.as_deref())
     })
     .await
     .map_err(|e| e.to_string())

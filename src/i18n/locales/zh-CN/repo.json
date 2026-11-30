@@ -44,7 +44,12 @@
       "newBranch": "基于此分支新建分支...",
       "pullCurrent": "拉取远程更新 (Pull)...",
       "pushCurrent": "推送本地提交 (Push)...",
+      "pushBranch": "推送分支“{{name}}”...",
       "pullRemote": "拉取“{{name}}”到当前分支...",
+      "pullRemoteRebase": "拉取“{{name}}”并变基 (Rebase)...",
+      "trackRemoteSubmenu": "设置上游追踪分支",
+      "unsetUpstream": "取消追踪 (Unset Upstream)",
+      "noRemoteBranches": "暂无可选远程分支",
       "merge": "合并“{{name}}”到当前分支...",
       "rebase": "将当前分支变基到“{{name}}”...",
       "rename": "重命名分支“{{name}}”...",
@@ -53,7 +58,27 @@
       "copyName": "复制分支名称",
       "confirmRebase": "确定将当前分支“{{current}}”变基 (Rebase) 到“{{target}}”之上吗？",
       "confirmPullRemote": "确定从远程“{{remote}}”拉取分支“{{remoteBranch}}”并合并到当前分支“{{current}}”吗？",
+      "confirmPullRemoteRebase": "确定从远程“{{remote}}”拉取分支“{{remoteBranch}}”并将当前分支“{{current}}”变基到其上吗？",
       "confirmDeleteRemote": "确定从远程仓库永久删除分支“{{name}}”吗？此操作会影响所有协作者。"
+    },
+    "tagMenu": {
+      "locateCommit": "定位到对应提交",
+      "pushTag": "推送标签“{{name}}”...",
+      "pushTagToRemote": "推送到远程“{{remote}}”",
+      "deleteLocal": "删除本地标签“{{name}}”",
+      "deleteRemote": "删除远程标签“{{name}}”...",
+      "copyName": "复制标签名称",
+      "confirmPushTag": "确定将标签“{{name}}”推送到远程“{{remote}}”吗？",
+      "confirmDeleteLocal": "确定删除本地标签“{{name}}”吗？",
+      "confirmDeleteRemote": "确定从远程“{{remote}}”永久删除标签“{{name}}”吗？"
+    },
+    "stashMenu": {
+      "apply": "应用此贮藏（保留）",
+      "pop": "弹出此贮藏（应用并删除）",
+      "previewDiff": "预览贮藏变更详情...",
+      "drop": "丢弃 stash@{{{index}}}...",
+      "copyMessage": "复制贮藏说明",
+      "confirmDrop": "确定永久丢弃 stash@{{{index}}}（{{message}}）吗？"
     },
     "branchPrompt": {
       "newTitle": "基于“{{source}}”创建新分支",
@@ -359,6 +384,9 @@
     "rebaseDone": "已变基至“{{sha}}”",
     "rebaseFailed": "Rebase 需要注意: {{error}}",
     "remoteBranchDeleted": "已删除远程分支“{{branch}}”",
-    "deleteRemoteBranchFailed": "删除远程分支失败: {{error}}"
+    "deleteRemoteBranchFailed": "删除远程分支失败: {{error}}",
+    "upstreamSet": "已将分支“{{branch}}”追踪到“{{upstream}}”",
+    "upstreamUnset": "已取消分支“{{branch}}”的上游追踪",
+    "setUpstreamFailed": "更新上游追踪分支失败: {{error}}"
   }
 }
