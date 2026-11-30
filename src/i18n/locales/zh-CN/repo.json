@@ -182,7 +182,9 @@
     "clearLineSelection": "清空",
     "lineSelectHint": "点击行号区域可选中单行（Shift+点击连选）",
     "confirmDiscardHunk": "确定丢弃“{{path}}”中的此改动块吗？此操作无法撤销。",
-    "confirmDiscardLines": "确定丢弃“{{path}}”中选中的 {{count}} 行改动吗？此操作无法撤销。"
+    "confirmDiscardLines": "确定丢弃“{{path}}”中选中的 {{count}} 行改动吗？此操作无法撤销。",
+    "blameButton": "Blame",
+    "blameTooltip": "查看交互式逐行代码溯源 (Git Blame)"
   },
   "graph": {
     "loading": "正在加载提交历史...",
@@ -417,6 +419,18 @@
         "chore": "构建与杂项 (Chores)",
         "other": "其他变更 (Other)"
       }
+    },
+    "blame": {
+      "title": "交互式 Git Blame 溯源",
+      "loading": "正在逐行分析提交归属...",
+      "empty": "该文件暂无可用的 Blame 溯源信息。",
+      "searchPlaceholder": "按代码内容、作者、提交说明或 SHA 过滤...",
+      "truncatedNotice": "文件共 {{total}} 行，为保持流畅仅展示前 8,000 行。",
+      "ageLegendOld": "较早",
+      "ageLegendNew": "最新",
+      "uncommitted": "工作区未提交",
+      "jumpCommit": "跳转到此提交",
+      "blameParent": "溯源父提交"
     }
   },
   "insights": {

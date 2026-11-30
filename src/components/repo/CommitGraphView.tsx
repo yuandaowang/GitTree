@@ -300,6 +300,7 @@ export function CommitGraphView() {
             diffOverride={selectedCommitDiff}
             filePathOverride={selectedCommitFilePath}
             badgeOverride={t('graph.commitBadge', { sha: selectedNode.commit.shortId })}
+            revisionOverride={selectedNode.commit.id}
             loadingOverride={false}
             onLoadFull={() => {
               if (selectedCommitFilePath) {

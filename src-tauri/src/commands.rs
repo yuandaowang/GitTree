@@ -2,9 +2,10 @@ use crate::git::{graph::GraphNode, GitCli, GitGraph, GitInsights, GitPool, GitRe
 use crate::importer::SourceTreeImporter;
 use crate::models::{
     normalize_labels, AppSettings, BranchInfo, CommitFileChange, CommitInfo, DiagnosticsInfo,
-    DiffFile, DiffHunk, FileChange, GitExecResult, GlobalGitIdentity, Project, ProjectStatus,
-    ReflogEntry, RemoteHost, RemoteInfo, RepoCompareSummary, RepoInsightsSummary, StashInfo,
-    TagInfo, WorkspaceActivitySummary, WorkspaceHygieneSummary, WorkspaceImportResult, WorktreeInfo,
+    DiffFile, DiffHunk, FileBlameResult, FileChange, GitExecResult, GlobalGitIdentity, Project,
+    ProjectStatus, ReflogEntry, RemoteHost, RemoteInfo, RepoCompareSummary, RepoInsightsSummary,
+    StashInfo, TagInfo, WorkspaceActivitySummary, WorkspaceHygieneSummary, WorkspaceImportResult,
+    WorktreeInfo,
 };
 use crate::scanner::RepositoryScanner;
 use crate::store::ProjectStore;
@@ -1333,6 +1334,20 @@ pub async fn get_file_history(
     tokio::task::spawn_blocking(move || GitCli::get_file_history(&path, &file_path, max_count))
         .await
         .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn get_file_blame(
+    repo_path: String,
+    file_path: String,
+    revision: Option<String>,
+) -> Result<FileBlameResult, String> {
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || {
+        GitCli::get_file_blame(&path, &file_path, revision.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

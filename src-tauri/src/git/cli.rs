@@ -1,6 +1,9 @@
-use crate::models::{DiffHunk, GitExecResult, GlobalGitIdentity, ReflogEntry, WorktreeInfo};
+use crate::models::{
+    BlameLineInfo, DiffHunk, FileBlameResult, GitExecResult, GlobalGitIdentity, ReflogEntry,
+    WorktreeInfo,
+};
 use regex::Regex;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io::{Read, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -1231,6 +1234,141 @@ impl GitCli {
 
         Ok(entries)
     }
+
+    /// Run `git blame --line-porcelain` on `file_path` (at optional `revision`) and return
+    /// line-by-line attribution with timestamps for age heatmap visualization.
+    pub fn get_file_blame(
+        repo_path: &Path,
+        file_path: &str,
+        revision: Option<&str>,
+    ) -> Result<FileBlameResult, String> {
+        const MAX_BLAME_LINES: usize = 8000;
+
+        let clean_path = file_path.trim();
+        if clean_path.is_empty() {
+            return Err("File path cannot be empty".to_string());
+        }
+
+        let rev_trimmed = revision.map(str::trim).filter(|r| !r.is_empty());
+        let mut args: Vec<&str> = vec!["blame", "--line-porcelain"];
+        if let Some(rev) = rev_trimmed {
+            args.push(rev);
+        }
+        args.push("--");
+        args.push(clean_path);
+
+        let res = Self::run_git(repo_path, &args, Duration::from_secs(20));
+        if !res.success {
+            return Err(if res.stderr.is_empty() {
+                "Failed to run git blame".to_string()
+            } else {
+                res.stderr
+            });
+        }
+
+        #[derive(Clone, Default)]
+        struct CommitMeta {
+            author_name: String,
+            author_email: String,
+            timestamp: i64,
+            summary: String,
+        }
+
+        let mut meta_cache: HashMap<String, CommitMeta> = HashMap::new();
+        let mut lines_out: Vec<BlameLineInfo> = Vec::new();
+        let mut total_lines: usize = 0;
+        let mut truncated = false;
+        let mut min_ts: Option<i64> = None;
+        let mut max_ts: Option<i64> = None;
+
+        let mut cur_sha = String::new();
+        let mut cur_line_no: usize = 0;
+        let mut cur_meta = CommitMeta::default();
+
+        for raw_line in res.stdout.lines() {
+            if let Some(content) = raw_line.strip_prefix('\t') {
+                total_lines += 1;
+                if lines_out.len() >= MAX_BLAME_LINES {
+                    truncated = true;
+                    cur_sha.clear();
+                    continue;
+                }
+
+                let cached = meta_cache
+                    .entry(cur_sha.clone())
+                    .or_insert_with(|| cur_meta.clone());
+                if !cur_meta.author_name.is_empty() {
+                    *cached = cur_meta.clone();
+                }
+
+                let ts = cached.timestamp;
+                if ts > 0 {
+                    min_ts = Some(min_ts.map_or(ts, |m| m.min(ts)));
+                    max_ts = Some(max_ts.map_or(ts, |m| m.max(ts)));
+                }
+
+                let short_id = if cur_sha.len() > 7 {
+                    cur_sha[..7].to_string()
+                } else {
+                    cur_sha.clone()
+                };
+
+                lines_out.push(BlameLineInfo {
+                    line_no: if cur_line_no > 0 { cur_line_no } else { total_lines },
+                    commit_id: cur_sha.clone(),
+                    short_id,
+                    author_name: if cached.author_name.is_empty() {
+                        "Unknown".to_string()
+                    } else {
+                        cached.author_name.clone()
+                    },
+                    author_email: cached.author_email.clone(),
+                    timestamp: ts,
+                    summary: cached.summary.clone(),
+                    content: content.to_string(),
+                });
+
+                cur_sha.clear();
+                cur_meta = CommitMeta::default();
+                continue;
+            }
+
+            if cur_sha.is_empty() {
+                let mut parts = raw_line.split_whitespace();
+                if let (Some(sha), Some(_orig), Some(final_ln)) =
+                    (parts.next(), parts.next(), parts.next())
+                {
+                    if sha.len() >= 7 && sha.chars().all(|c| c.is_ascii_hexdigit()) {
+                        cur_sha = sha.to_string();
+                        cur_line_no = final_ln.parse::<usize>().unwrap_or(0);
+                        cur_meta = meta_cache.get(&cur_sha).cloned().unwrap_or_default();
+                    }
+                }
+            } else if let Some(val) = raw_line.strip_prefix("author ") {
+                cur_meta.author_name = val.trim().to_string();
+            } else if let Some(val) = raw_line.strip_prefix("author-mail ") {
+                cur_meta.author_email = val
+                    .trim()
+                    .trim_start_matches('<')
+                    .trim_end_matches('>')
+                    .to_string();
+            } else if let Some(val) = raw_line.strip_prefix("author-time ") {
+                cur_meta.timestamp = val.trim().parse::<i64>().unwrap_or(0);
+            } else if let Some(val) = raw_line.strip_prefix("summary ") {
+                cur_meta.summary = val.to_string();
+            }
+        }
+
+        Ok(FileBlameResult {
+            file_path: clean_path.to_string(),
+            revision: rev_trimmed.unwrap_or("WORKTREE").to_string(),
+            total_lines,
+            truncated,
+            min_timestamp: min_ts.unwrap_or(0),
+            max_timestamp: max_ts.unwrap_or(0),
+            lines: lines_out,
+        })
+    }
 }
 
 #[cfg(test)]
@@ -1506,5 +1644,25 @@ mod tests {
         assert!(reflog.len() >= 2);
         assert_eq!(reflog[0].selector, "HEAD@{0}");
         assert!(reflog[0].message.contains("Second commit"));
+
+        // Verify git blame line attribution across two commits
+        std::fs::write(main_dir.join("blame_demo.txt"), "line one\nline two\n").expect("write 1");
+        assert!(GitCli::stage_file(&main_dir, "blame_demo.txt").success);
+        assert!(GitCli::commit(&main_dir, "Commit A", false).success);
+
+        std::fs::write(
+            main_dir.join("blame_demo.txt"),
+            "line one\nline two edited\nline three\n",
+        )
+        .expect("write 2");
+        assert!(GitCli::stage_file(&main_dir, "blame_demo.txt").success);
+        assert!(GitCli::commit(&main_dir, "Commit B", false).success);
+
+        let blame = GitCli::get_file_blame(&main_dir, "blame_demo.txt", Some("HEAD"))
+            .expect("get_file_blame");
+        assert_eq!(blame.lines.len(), 3);
+        assert_eq!(blame.lines[0].summary, "Commit A");
+        assert_eq!(blame.lines[1].summary, "Commit B");
+        assert_eq!(blame.lines[2].content, "line three");
     }
 }

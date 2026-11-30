@@ -22,6 +22,7 @@ import type {
   ReflogEntry,
   RepoInsightsSummary,
   RepoCompareSummary,
+  FileBlameResult,
 } from '../types';
 
 export const tauriApi = {
@@ -183,6 +184,8 @@ export const tauriApi = {
     invoke<GitExecResult>('git_resolve_conflict', { repoPath, filePath, strategy }),
   getFileHistory: (repoPath: string, filePath: string, limit?: number) =>
     invoke<CommitInfo[]>('get_file_history', { repoPath, filePath, limit: limit ?? 100 }),
+  getFileBlame: (repoPath: string, filePath: string, revision?: string) =>
+    invoke<FileBlameResult>('get_file_blame', { repoPath, filePath, revision }),
   addToGitignore: (repoPath: string, pattern: string) =>
     invoke<GitExecResult>('add_to_gitignore', { repoPath, pattern }),
   deleteRepoFile: (repoPath: string, filePath: string) =>

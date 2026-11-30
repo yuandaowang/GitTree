@@ -182,7 +182,9 @@
     "clearLineSelection": "Clear",
     "lineSelectHint": "Click line numbers to select lines (Shift+Click for range)",
     "confirmDiscardHunk": "Discard this hunk in \"{{path}}\"? This cannot be undone.",
-    "confirmDiscardLines": "Discard {{count}} selected line(s) in \"{{path}}\"? This cannot be undone."
+    "confirmDiscardLines": "Discard {{count}} selected line(s) in \"{{path}}\"? This cannot be undone.",
+    "blameButton": "Blame",
+    "blameTooltip": "Inspect interactive line-by-line Git Blame"
   },
   "graph": {
     "loading": "Loading commit history...",
@@ -417,6 +419,18 @@
         "chore": "Chores & Build",
         "other": "Other Changes"
       }
+    },
+    "blame": {
+      "title": "Interactive Git Blame",
+      "loading": "Computing line-by-line blame...",
+      "empty": "No blame annotations available for this file.",
+      "searchPlaceholder": "Filter by code, author, commit, or SHA...",
+      "truncatedNotice": "File has {{total}} lines; showing first 8,000 lines.",
+      "ageLegendOld": "Older",
+      "ageLegendNew": "Newer",
+      "uncommitted": "Not Committed Yet",
+      "jumpCommit": "Jump to Commit",
+      "blameParent": "Blame Parent"
     }
   },
   "insights": {

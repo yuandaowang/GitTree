@@ -244,6 +244,31 @@ pub struct DiffFile {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct BlameLineInfo {
+    pub line_no: usize,
+    pub commit_id: String,
+    pub short_id: String,
+    pub author_name: String,
+    pub author_email: String,
+    pub timestamp: i64,
+    pub summary: String,
+    pub content: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileBlameResult {
+    pub file_path: String,
+    pub revision: String,
+    pub total_lines: usize,
+    pub truncated: bool,
+    pub min_timestamp: i64,
+    pub max_timestamp: i64,
+    pub lines: Vec<BlameLineInfo>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct GlobalGitIdentity {
     pub name: String,
     pub email: String,

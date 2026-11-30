@@ -377,3 +377,24 @@ export interface RepoCompareSummary {
   addedLines: number;
   deletedLines: number;
 }
+
+export interface BlameLineInfo {
+  lineNo: number;
+  commitId: string;
+  shortId: string;
+  authorName: string;
+  authorEmail: string;
+  timestamp: number;
+  summary: string;
+  content: string;
+}
+
+export interface FileBlameResult {
+  filePath: string;
+  revision: string;
+  totalLines: number;
+  truncated: boolean;
+  minTimestamp: number;
+  maxTimestamp: number;
+  lines: BlameLineInfo[];
+}

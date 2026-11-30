@@ -79,6 +79,7 @@ pub fn run() {
             commands::git_pull,
             commands::git_push,
             commands::get_file_history,
+            commands::get_file_blame,
             commands::git_stage_file,
             commands::git_unstage_file,
             commands::git_discard_file,

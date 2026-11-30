@@ -4,6 +4,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useRepoStore } from '../../stores/useRepoStore';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { confirmDialog } from '../../stores/useConfirmStore';
+import { FileBlameModal } from './dialogs/FileBlameModal';
 import type { DiffFile, DiffHunk, DiffLine } from '../../types';
 import {
   FileDiff,
@@ -14,12 +15,14 @@ import {
   Plus,
   Minus,
   RotateCcw,
+  Flame,
 } from 'lucide-react';
 
 interface DiffViewerProps {
   diffOverride?: DiffFile | null;
   filePathOverride?: string | null;
   badgeOverride?: string;
+  revisionOverride?: string;
   loadingOverride?: boolean;
   onLoadFull?: () => void;
 }
@@ -74,11 +77,13 @@ export function DiffViewer({
   diffOverride,
   filePathOverride,
   badgeOverride,
+  revisionOverride,
   loadingOverride,
   onLoadFull,
 }: DiffViewerProps = {}) {
   const { t } = useTranslation('repo');
   const {
+    currentRepoPath,
     activeDiff,
     files,
     selectedFilePath,
@@ -88,6 +93,7 @@ export function DiffViewer({
     applyHunkAction,
   } = useRepoStore(
     useShallow((s) => ({
+      currentRepoPath: s.currentRepoPath,
       activeDiff: s.activeDiff,
       files: s.files,
       selectedFilePath: s.selectedFilePath,
@@ -107,6 +113,7 @@ export function DiffViewer({
   );
   const [diffMode, setDiffMode] = useState<'unified' | 'split'>(defaultDiffMode);
   const [busyHunkIdx, setBusyHunkIdx] = useState<number | null>(null);
+  const [blameOpen, setBlameOpen] = useState(false);
 
   useEffect(() => {
     setDiffMode(defaultDiffMode);
@@ -214,8 +221,20 @@ export function DiffViewer({
           </div>
         </div>
 
-        {/* View mode toggle */}
-        <div className="flex items-center gap-1 bg-gray-200 dark:bg-gray-700 p-0.5 rounded text-xs font-sans shrink-0">
+        {/* View mode toggle + Blame */}
+        <div className="flex items-center gap-2 font-sans shrink-0">
+          {!isBinary && currentRepoPath && activeFileStatus !== 'untracked' && (
+            <button
+              type="button"
+              onClick={() => setBlameOpen(true)}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-200 hover:border-teal-500 hover:text-teal-600 dark:hover:text-teal-400 text-[11px] font-medium transition-colors"
+              title={t('diff.blameTooltip')}
+            >
+              <Flame className="w-3 h-3 text-teal-600 dark:text-teal-400" />
+              <span>{t('diff.blameButton')}</span>
+            </button>
+          )}
+          <div className="flex items-center gap-1 bg-gray-200 dark:bg-gray-700 p-0.5 rounded text-xs">
           <button
             type="button"
             onClick={() => setDiffMode('unified')}
@@ -236,6 +255,7 @@ export function DiffViewer({
           >
             <Split className="w-3.5 h-3.5" />
           </button>
+          </div>
         </div>
       </div>
 
@@ -284,6 +304,15 @@ export function DiffViewer({
           </div>
         )}
       </div>
+
+      {blameOpen && (
+        <FileBlameModal
+          repoPath={currentRepoPath}
+          filePath={effectivePath}
+          initialRevision={revisionOverride ?? (diffOverride === undefined && selectedFileStaged ? 'HEAD' : undefined)}
+          onClose={() => setBlameOpen(false)}
+        />
+      )}
     </div>
   );
 }
