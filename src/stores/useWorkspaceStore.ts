@@ -139,7 +139,7 @@ interface WorkspaceState {
   setProjectDescription: (projectId: string, description: string | null) => Promise<void>;
   toggleFavorite: (projectId: string) => Promise<void>;
   toggleArchive: (projectId: string) => Promise<void>;
-  deleteProject: (projectId: string) => Promise<void>;
+  deleteProject: (projectId: string, deleteLocalFiles?: boolean) => Promise<void>;
 
   // Bulk dock
   bulkRunning: boolean;
@@ -555,20 +555,27 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     }
   },
 
-  deleteProject: async (projectId: string) => {
+  deleteProject: async (projectId: string, deleteLocalFiles = false) => {
     try {
-      await tauriApi.deleteProject(projectId);
+      await tauriApi.deleteProject(projectId, deleteLocalFiles);
       set((state) => {
         const nextSelected = new Set(state.selectedProjectIds);
         nextSelected.delete(projectId);
+        const tabBelongs = (tab: { id: string; projectId?: string }) =>
+          tab.id === projectId || tab.projectId === projectId;
+        const closingActive = state.tabs.some(
+          (tab) => tab.id === state.activeTabId && tabBelongs(tab)
+        );
         return {
           projects: state.projects.filter((p) => p.id !== projectId),
-          tabs: state.tabs.filter((t) => t.id !== projectId),
+          tabs: state.tabs.filter((t) => !tabBelongs(t)),
           selectedProjectIds: nextSelected,
-          activeTabId: state.activeTabId === projectId ? 'home' : state.activeTabId,
+          activeTabId: closingActive ? 'home' : state.activeTabId,
         };
       });
-      toast.success(i18n.t('dashboard:toast.removed'));
+      toast.success(
+        i18n.t(deleteLocalFiles ? 'dashboard:toast.removedWithFiles' : 'dashboard:toast.removed')
+      );
     } catch (e: unknown) {
       toast.error(i18n.t('dashboard:toast.removeFailed', { error: String(e) }));
     }

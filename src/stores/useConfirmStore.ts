@@ -6,16 +6,23 @@ export interface ConfirmOptions {
   confirmText?: string;
   cancelText?: string;
   danger?: boolean;
+  checkboxLabel?: string;
+  checkboxHint?: string;
+}
+
+export interface ConfirmResult {
+  confirmed: boolean;
+  checked: boolean;
 }
 
 interface PendingConfirm extends ConfirmOptions {
-  resolve: (confirmed: boolean) => void;
+  resolve: (result: ConfirmResult) => void;
 }
 
 interface ConfirmStore {
   pending: PendingConfirm | null;
-  openConfirm: (options: ConfirmOptions) => Promise<boolean>;
-  closeConfirm: (confirmed: boolean) => void;
+  openConfirm: (options: ConfirmOptions) => Promise<ConfirmResult>;
+  closeConfirm: (confirmed: boolean, checked?: boolean) => void;
 }
 
 export const useConfirmStore = create<ConfirmStore>((set, get) => ({
@@ -24,10 +31,10 @@ export const useConfirmStore = create<ConfirmStore>((set, get) => ({
   openConfirm: (options) => {
     const existing = get().pending;
     if (existing) {
-      existing.resolve(false);
+      existing.resolve({ confirmed: false, checked: false });
     }
 
-    return new Promise<boolean>((resolve) => {
+    return new Promise<ConfirmResult>((resolve) => {
       set({
         pending: {
           ...options,
@@ -37,11 +44,11 @@ export const useConfirmStore = create<ConfirmStore>((set, get) => ({
     });
   },
 
-  closeConfirm: (confirmed) => {
+  closeConfirm: (confirmed, checked = false) => {
     const current = get().pending;
     if (!current) return;
     set({ pending: null });
-    current.resolve(confirmed);
+    current.resolve({ confirmed, checked: confirmed && checked });
   },
 }));
 
@@ -50,5 +57,10 @@ export const useConfirmStore = create<ConfirmStore>((set, get) => ({
  * after the user explicitly clicks the confirm button.
  */
 export function confirmDialog(options: ConfirmOptions): Promise<boolean> {
+  return useConfirmStore.getState().openConfirm(options).then((result) => result.confirmed);
+}
+
+/** Same dialog as `confirmDialog`, plus the optional checkbox state. */
+export function confirmDialogChoice(options: ConfirmOptions): Promise<ConfirmResult> {
   return useConfirmStore.getState().openConfirm(options);
 }

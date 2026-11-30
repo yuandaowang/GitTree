@@ -72,7 +72,9 @@
     "refreshTooltip": "Refresh repo status",
     "moreActionsTooltip": "More actions",
     "removeTooltip": "Remove from project list",
-    "confirmRemove": "Remove repository \"{{name}}\" from GitTree? (Local files will NOT be deleted)",
+    "confirmRemove": "Remove repository \"{{name}}\" from the GitTree list?",
+    "deleteLocalFiles": "Also delete the local Git repository",
+    "deleteLocalFilesHint": "Permanently deletes {{path}}. Leave this unchecked to keep the files.",
     "menu": {
       "openWorkspace": "Open Workspace Tab",
       "openEditor": "Open in Editor",
@@ -357,6 +359,7 @@
     "unarchived": "Project unarchived",
     "archiveFailed": "Toggle archive failed: {{error}}",
     "removed": "Project removed",
+    "removedWithFiles": "Project removed and local repository deleted",
     "removeFailed": "Failed to remove project: {{error}}",
     "reorderFailed": "Failed to save order: {{error}}",
     "pathCopied": "Path copied",

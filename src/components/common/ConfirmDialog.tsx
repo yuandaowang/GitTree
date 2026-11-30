@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, HelpCircle, X } from 'lucide-react';
 import { useConfirmStore } from '../../stores/useConfirmStore';
@@ -6,6 +6,11 @@ import { useConfirmStore } from '../../stores/useConfirmStore';
 export function ConfirmDialog() {
   const { t } = useTranslation('common');
   const { pending, closeConfirm } = useConfirmStore();
+  const [checked, setChecked] = useState(false);
+
+  useEffect(() => {
+    setChecked(false);
+  }, [pending]);
 
   useEffect(() => {
     if (!pending) return;
@@ -63,6 +68,26 @@ export function ConfirmDialog() {
 
         <div className="px-5 py-4 text-xs text-gray-700 dark:text-gray-300 leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] select-text">
           {pending.message}
+          {pending.checkboxLabel && (
+            <label className="mt-3 flex items-start gap-2 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={checked}
+                onChange={(e) => setChecked(e.target.checked)}
+                className="mt-0.5 w-3.5 h-3.5 rounded border-gray-300 text-rose-600 focus:ring-rose-500"
+              />
+              <span className="min-w-0">
+                <span className="block font-medium text-gray-900 dark:text-gray-100">
+                  {pending.checkboxLabel}
+                </span>
+                {pending.checkboxHint && (
+                  <span className="block mt-0.5 text-[11px] text-gray-500 dark:text-gray-400 [overflow-wrap:anywhere]">
+                    {pending.checkboxHint}
+                  </span>
+                )}
+              </span>
+            </label>
+          )}
         </div>
 
         <div className="flex items-center justify-end gap-2 px-5 py-3.5 bg-gray-50/70 dark:bg-gray-950/40 border-t border-gray-100 dark:border-gray-800 text-xs">
@@ -75,7 +100,7 @@ export function ConfirmDialog() {
           </button>
           <button
             type="button"
-            onClick={() => closeConfirm(true)}
+            onClick={() => closeConfirm(true, checked)}
             className={`px-4 py-1.5 rounded-lg text-white font-semibold transition-colors ${
               isDanger
                 ? 'bg-rose-600 hover:bg-rose-700'

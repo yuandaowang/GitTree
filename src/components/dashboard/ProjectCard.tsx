@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import type { Project } from '../../types';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
-import { confirmDialog } from '../../stores/useConfirmStore';
+import { confirmDialogChoice } from '../../stores/useConfirmStore';
 import { Tooltip } from '../common/Tooltip';
 import { labelCatalog, labelColorClass } from '../../lib/labels';
 import { resolveProjectStatusStyle } from '../../lib/projectStatus';
@@ -173,14 +173,16 @@ export const ProjectCard = React.memo(function ProjectCard({
 
   const handleDelete = async (e: React.MouseEvent) => {
     e.stopPropagation();
-    const ok = await confirmDialog({
+    const result = await confirmDialogChoice({
       title: t('dashboard:card.removeTooltip'),
       message: t('dashboard:card.confirmRemove', { name: project.name }),
       confirmText: t('common:actions.remove'),
       danger: true,
+      checkboxLabel: t('dashboard:card.deleteLocalFiles'),
+      checkboxHint: t('dashboard:card.deleteLocalFilesHint', { path: project.localPath }),
     });
-    if (ok) {
-      await deleteProject(project.id);
+    if (result.confirmed) {
+      await deleteProject(project.id, result.checked);
     }
   };
 

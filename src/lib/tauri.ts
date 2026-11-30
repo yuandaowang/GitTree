@@ -32,7 +32,8 @@ export const tauriApi = {
   // Store & Projects
   listProjects: () => invoke<Project[]>('list_projects'),
   upsertProject: (project: Project) => invoke<void>('upsert_project', { project }),
-  deleteProject: (projectId: string) => invoke<void>('delete_project', { projectId }),
+  deleteProject: (projectId: string, deleteLocalFiles = false) =>
+    invoke<void>('delete_project', { projectId, deleteLocalFiles }),
   reorderProjects: (orderedIds: string[]) =>
     invoke<Project[]>('reorder_projects', { orderedIds }),
   setProjectLabels: (projectId: string, labels: string[]) =>

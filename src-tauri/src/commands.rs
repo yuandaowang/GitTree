@@ -57,7 +57,30 @@ pub async fn upsert_project(state: State<'_, AppState>, project: Project) -> Res
 }
 
 #[tauri::command]
-pub async fn delete_project(state: State<'_, AppState>, project_id: String) -> Result<(), String> {
+pub async fn delete_project(
+    state: State<'_, AppState>,
+    project_id: String,
+    delete_local_files: Option<bool>,
+) -> Result<(), String> {
+    let delete_files = delete_local_files.unwrap_or(false);
+    if delete_files {
+        let projects = state.store.load_projects();
+        let project = projects
+            .iter()
+            .find(|p| p.id == project_id)
+            .ok_or_else(|| format!("Project not found: {project_id}"))?;
+        let local_path = PathBuf::from(&project.local_path);
+        let others: Vec<PathBuf> = projects
+            .iter()
+            .filter(|p| p.id != project_id)
+            .map(|p| PathBuf::from(&p.local_path))
+            .collect();
+        if local_path.exists() {
+            tokio::task::spawn_blocking(move || delete_local_repository(&local_path, &others))
+                .await
+                .map_err(|e| e.to_string())??;
+        }
+    }
     state
         .store
         .delete_project(&project_id)
@@ -70,6 +93,40 @@ pub async fn delete_project(state: State<'_, AppState>, project_id: String) -> R
         .collect();
     state.watcher.sync_paths(paths);
     Ok(())
+}
+
+/// Delete a checkout only when it is a Git worktree or repository, and not a
+/// protected or shared directory.
+fn delete_local_repository(path: &Path, other_paths: &[PathBuf]) -> Result<(), String> {
+    let canonical = path
+        .canonicalize()
+        .map_err(|e| format!("Cannot resolve repository path: {e}"))?;
+    if !canonical.is_dir() {
+        return Err("Local path is not a directory".to_string());
+    }
+    if !canonical.join(".git").exists() {
+        return Err("Refusing to delete a folder that is not a Git repository".to_string());
+    }
+    if canonical.parent().is_none() || canonical.components().count() < 3 {
+        return Err("Refusing to delete a top-level directory".to_string());
+    }
+    if let Some(home) = dirs::home_dir().and_then(|dir| dir.canonicalize().ok()) {
+        if canonical == home {
+            return Err("Refusing to delete the home directory".to_string());
+        }
+    }
+
+    for other in other_paths {
+        let other_path = other.canonicalize().unwrap_or_else(|_| other.clone());
+        if other_path == canonical {
+            return Err("Another project uses this same folder".to_string());
+        }
+        if other_path.starts_with(&canonical) {
+            return Err("Another tracked project is inside this folder".to_string());
+        }
+    }
+
+    std::fs::remove_dir_all(&canonical).map_err(|e| format!("Failed to delete repository: {e}"))
 }
 
 #[tauri::command]
@@ -1581,6 +1638,31 @@ pub async fn reveal_file_in_finder(repo_path: String, file_path: String) -> Resu
 mod tests {
     use super::*;
     use tempfile::tempdir;
+
+    #[test]
+    fn test_delete_local_repository_removes_git_checkout_only() {
+        let root = tempdir().expect("tempdir");
+        let repo = root.path().join("demo");
+        std::fs::create_dir_all(repo.join(".git")).expect("mkdir git");
+        std::fs::write(repo.join("README.md"), "hi\n").expect("write");
+
+        delete_local_repository(&repo, &[]).expect("delete repo");
+        assert!(!repo.exists());
+
+        let plain = root.path().join("notes");
+        std::fs::create_dir_all(&plain).expect("mkdir plain");
+        let rejected = delete_local_repository(&plain, &[]).expect_err("not a repo");
+        assert!(rejected.contains("not a Git repository"));
+        assert!(plain.exists());
+
+        let parent = root.path().join("parent");
+        let nested = parent.join("nested");
+        std::fs::create_dir_all(parent.join(".git")).expect("parent git");
+        std::fs::create_dir_all(nested.join(".git")).expect("nested git");
+        let rejected = delete_local_repository(&parent, &[nested.clone()]).expect_err("nested");
+        assert!(rejected.contains("inside this folder"));
+        assert!(parent.exists());
+    }
 
     #[test]
     fn test_resolve_safe_repo_path_rejects_traversal() {

@@ -72,7 +72,9 @@
     "refreshTooltip": "刷新当前仓库状态",
     "moreActionsTooltip": "更多操作",
     "removeTooltip": "从列表移除",
-    "confirmRemove": "确定从 GitTree 列表中移除仓库“{{name}}”吗？（不会删除本地文件）",
+    "confirmRemove": "确定从 GitTree 列表中移除仓库“{{name}}”吗？",
+    "deleteLocalFiles": "同时删除本地 Git 仓库",
+    "deleteLocalFilesHint": "永久删除 {{path}}，此操作无法恢复。",
     "menu": {
       "openWorkspace": "打开工作区标签页",
       "openEditor": "在编辑器中打开",
@@ -357,6 +359,7 @@
     "unarchived": "已取消归档",
     "archiveFailed": "切换归档状态失败: {{error}}",
     "removed": "已移除项目",
+    "removedWithFiles": "已移除项目，并删除本地仓库",
     "removeFailed": "移除项目失败: {{error}}",
     "reorderFailed": "保存排序失败: {{error}}",
     "pathCopied": "路径已复制",
