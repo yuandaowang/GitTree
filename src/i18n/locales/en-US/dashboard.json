@@ -264,7 +264,18 @@
       "identity": "Local Identity Override",
       "large": "Large .git ({{size}})",
       "merged": "{{count}} merged branch(es)",
-      "gone": "{{count}} gone upstream"
+      "gone": "{{count}} gone upstream",
+      "resolved": "Updated"
+    },
+    "changes": {
+      "gcLabel": "git gc",
+      "gcSaved": "(saved {{saved}})",
+      "gcNoChange": "(already packed — no reclaimable objects)",
+      "gcRepacked": "(repacked objects)",
+      "identityLabel": "Identity",
+      "branchesLabel": "Merged Branches",
+      "branchesDeleted": "(deleted: {{branches}})",
+      "branchesSkipped": "({{count}} failed to delete)"
     },
     "localIdentityDetail": "Local config: {{name}} <{{email}}>",
     "mergedList": "Merged into base: {{branches}}",
@@ -279,10 +290,13 @@
     "toast": {
       "scanFailed": "Health check failed: {{error}}",
       "gcDone": "Ran git gc on {{name}}",
+      "gcDoneWithDiff": "git gc on {{name}}: {{before}} -> {{after}} (saved {{saved}})",
+      "gcDoneNoChange": "git gc on {{name}} completed ({{size}}, no reclaimable objects)",
       "gcFailed": "git gc failed: {{error}}",
       "identityReset": "Cleared local identity override on {{name}}",
       "identityFailed": "Failed to reset local identity: {{error}}",
-      "cleanedBranches": "Deleted {{count}} merged branch(es) in {{name}}"
+      "cleanedBranches": "Deleted {{count}} merged branch(es) in {{name}}",
+      "cleanBranchesNoneDeleted": "No merged branches could be deleted in {{name}}"
     }
   },
   "toast": {

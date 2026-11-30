@@ -264,7 +264,18 @@
       "identity": "局部身份覆盖",
       "large": ".git 偏大 ({{size}})",
       "merged": "{{count}} 个已合并分支",
-      "gone": "{{count}} 个上游已失效"
+      "gone": "{{count}} 个上游已失效",
+      "resolved": "已处理"
+    },
+    "changes": {
+      "gcLabel": "git gc 压缩",
+      "gcSaved": "（释放 {{saved}}）",
+      "gcNoChange": "（对象已紧凑，无可回收冗余空间）",
+      "gcRepacked": "（已完成对象重打包）",
+      "identityLabel": "身份回退",
+      "branchesLabel": "已合并分支",
+      "branchesDeleted": "（已清理: {{branches}}）",
+      "branchesSkipped": "（{{count}} 个未能删除）"
     },
     "localIdentityDetail": "局部配置: {{name}} <{{email}}>",
     "mergedList": "已合入主干可清理: {{branches}}",
@@ -279,10 +290,13 @@
     "toast": {
       "scanFailed": "工作区体检失败: {{error}}",
       "gcDone": "已完成 {{name}} 的 git gc 压缩清理",
+      "gcDoneWithDiff": "{{name}} 执行 git gc 完成：{{before}} → {{after}}（释放 {{saved}}）",
+      "gcDoneNoChange": "{{name}} 已完成 git gc（体积仍为 {{size}}，无可回收冗余对象）",
       "gcFailed": "执行 git gc 失败: {{error}}",
       "identityReset": "已移除 {{name}} 的局部身份覆盖，将回退全局配置",
       "identityFailed": "恢复全局身份失败: {{error}}",
-      "cleanedBranches": "已在 {{name}} 中清理 {{count}} 个已合并分支"
+      "cleanedBranches": "已在 {{name}} 中清理 {{count}} 个已合并分支",
+      "cleanBranchesNoneDeleted": "{{name}} 中的分支未能安全删除"
     }
   },
   "toast": {

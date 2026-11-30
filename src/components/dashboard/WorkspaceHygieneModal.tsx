@@ -13,6 +13,8 @@ import {
   Sparkles,
   ExternalLink,
   AlertTriangle,
+  CheckCircle2,
+  ArrowRight,
 } from 'lucide-react';
 import type { RepoHygieneReport, WorkspaceHygieneSummary } from '../../types';
 import { tauriApi } from '../../lib/tauri';
@@ -23,6 +25,25 @@ interface WorkspaceHygieneModalProps {
   isOpen: boolean;
   onClose: () => void;
 }
+
+type HygieneActionDiff =
+  | {
+      kind: 'gc';
+      beforeBytes: number;
+      afterBytes: number;
+    }
+  | {
+      kind: 'identity';
+      beforeIdentity: string;
+      afterIdentity: string;
+    }
+  | {
+      kind: 'branches';
+      beforeCount: number;
+      afterCount: number;
+      deletedBranches: string[];
+      failedCount: number;
+    };
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -54,26 +75,49 @@ export function WorkspaceHygieneModal({ isOpen, onClose }: WorkspaceHygieneModal
   );
 
   const [summary, setSummary] = useState<WorkspaceHygieneSummary | null>(null);
+  const [baselineSummary, setBaselineSummary] = useState<WorkspaceHygieneSummary | null>(null);
+  const [changeLog, setChangeLog] = useState<Record<string, HygieneActionDiff[]>>({});
   const [loading, setLoading] = useState(false);
   const [filterMode, setFilterMode] = useState<'issues' | 'all'>('issues');
   const [busyKey, setBusyKey] = useState<string | null>(null);
 
-  const runScan = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await tauriApi.scanWorkspaceHygiene();
-      setSummary(res);
-    } catch (e: unknown) {
-      toast.error(t('dashboard:hygiene.toast.scanFailed', { error: String(e) }));
-    } finally {
-      setLoading(false);
-    }
-  }, [t]);
+  const runScan = useCallback(
+    async (opts?: { resetBaseline?: boolean }): Promise<WorkspaceHygieneSummary | null> => {
+      setLoading(true);
+      try {
+        const res = await tauriApi.scanWorkspaceHygiene();
+        setSummary(res);
+        if (opts?.resetBaseline) {
+          setBaselineSummary(res);
+          setChangeLog({});
+        } else {
+          setBaselineSummary((prev) => prev ?? res);
+        }
+        return res;
+      } catch (e: unknown) {
+        toast.error(t('dashboard:hygiene.toast.scanFailed', { error: String(e) }));
+        return null;
+      } finally {
+        setLoading(false);
+      }
+    },
+    [t]
+  );
 
   useEffect(() => {
     if (!isOpen) return;
-    void runScan();
+    void runScan({ resetBaseline: true });
   }, [isOpen, runScan]);
+
+  const recordProjectChange = useCallback((projectId: string, diff: HygieneActionDiff) => {
+    setChangeLog((prev) => {
+      const existing = (prev[projectId] ?? []).filter((item) => item.kind !== diff.kind);
+      return {
+        ...prev,
+        [projectId]: [diff, ...existing],
+      };
+    });
+  }, []);
 
   const issueReports = useMemo(
     () => (summary?.reports ?? []).filter(hasAttention),
@@ -82,24 +126,51 @@ export function WorkspaceHygieneModal({ isOpen, onClose }: WorkspaceHygieneModal
 
   const displayedReports = useMemo(() => {
     if (!summary) return [];
-    return filterMode === 'issues' ? issueReports : summary.reports;
-  }, [summary, filterMode, issueReports]);
+    if (filterMode === 'all') return summary.reports;
+    return summary.reports.filter(
+      (r) => hasAttention(r) || (changeLog[r.projectId]?.length ?? 0) > 0
+    );
+  }, [summary, filterMode, changeLog]);
 
   if (!isOpen) return null;
 
+  const formatIdentityPair = (name?: string | null, email?: string | null) =>
+    `${name || '—'} <${email || '—'}>`;
+
   const globalIdentityLabel =
     summary && (summary.globalName || summary.globalEmail)
-      ? `${summary.globalName || '—'} <${summary.globalEmail || '—'}>`
+      ? formatIdentityPair(summary.globalName, summary.globalEmail)
       : t('dashboard:hygiene.identityNotSet');
 
   const handleRunGc = async (report: RepoHygieneReport) => {
     const key = `gc-${report.projectId}`;
+    const beforeBytes = report.gitDirSizeBytes;
     setBusyKey(key);
     try {
       const res = await tauriApi.gitRunGc(report.localPath);
       if (res.success) {
-        toast.success(t('dashboard:hygiene.toast.gcDone', { name: report.projectName }));
-        await runScan();
+        const nextSummary = await runScan();
+        const afterReport = nextSummary?.reports.find((r) => r.projectId === report.projectId);
+        const afterBytes = afterReport?.gitDirSizeBytes ?? beforeBytes;
+        recordProjectChange(report.projectId, {
+          kind: 'gc',
+          beforeBytes,
+          afterBytes,
+        });
+        const saved = beforeBytes > afterBytes ? beforeBytes - afterBytes : 0;
+        toast.success(
+          saved > 0
+            ? t('dashboard:hygiene.toast.gcDoneWithDiff', {
+                name: report.projectName,
+                before: formatBytes(beforeBytes),
+                after: formatBytes(afterBytes),
+                saved: formatBytes(saved),
+              })
+            : t('dashboard:hygiene.toast.gcDoneNoChange', {
+                name: report.projectName,
+                size: formatBytes(afterBytes),
+              })
+        );
       } else {
         toast.error(t('dashboard:hygiene.toast.gcFailed', { error: res.stderr || res.stdout }));
       }
@@ -112,12 +183,25 @@ export function WorkspaceHygieneModal({ isOpen, onClose }: WorkspaceHygieneModal
 
   const handleUnsetIdentity = async (report: RepoHygieneReport) => {
     const key = `id-${report.projectId}`;
+    const beforeIdentity = formatIdentityPair(report.localUserName, report.localUserEmail);
     setBusyKey(key);
     try {
       const res = await tauriApi.gitUnsetLocalIdentity(report.localPath);
       if (res.success) {
+        const nextSummary = await runScan();
+        const afterReport = nextSummary?.reports.find((r) => r.projectId === report.projectId);
+        const afterIdentity =
+          afterReport?.localUserName || afterReport?.localUserEmail
+            ? formatIdentityPair(afterReport.localUserName, afterReport.localUserEmail)
+            : nextSummary && (nextSummary.globalName || nextSummary.globalEmail)
+            ? formatIdentityPair(nextSummary.globalName, nextSummary.globalEmail)
+            : t('dashboard:hygiene.identityNotSet');
+        recordProjectChange(report.projectId, {
+          kind: 'identity',
+          beforeIdentity,
+          afterIdentity,
+        });
         toast.success(t('dashboard:hygiene.toast.identityReset', { name: report.projectName }));
-        await runScan();
       } else {
         toast.error(
           t('dashboard:hygiene.toast.identityFailed', { error: res.stderr || res.stdout })
@@ -146,29 +230,58 @@ export function WorkspaceHygieneModal({ isOpen, onClose }: WorkspaceHygieneModal
     if (!ok) return;
 
     const key = `branch-${report.projectId}`;
+    const beforeCount = branches.length;
     setBusyKey(key);
     try {
-      let deletedCount = 0;
+      const deletedBranches: string[] = [];
+      let failedCount = 0;
       for (const b of branches) {
         const res = await tauriApi.gitDeleteBranch(report.localPath, b, false);
         if (res.success) {
-          deletedCount += 1;
+          deletedBranches.push(b);
+        } else {
+          failedCount += 1;
         }
       }
-      if (deletedCount > 0) {
+      if (deletedBranches.length > 0) {
         toast.success(
           t('dashboard:hygiene.toast.cleanedBranches', {
             name: report.projectName,
-            count: deletedCount,
+            count: deletedBranches.length,
           })
         );
         void refreshSingleProject(report.projectId, true);
+      } else if (failedCount > 0) {
+        toast.error(t('dashboard:hygiene.toast.cleanBranchesNoneDeleted', { name: report.projectName }));
       }
-      await runScan();
+      const nextSummary = await runScan();
+      const afterReport = nextSummary?.reports.find((r) => r.projectId === report.projectId);
+      recordProjectChange(report.projectId, {
+        kind: 'branches',
+        beforeCount,
+        afterCount: afterReport?.mergedStaleBranches.length ?? Math.max(0, beforeCount - deletedBranches.length),
+        deletedBranches,
+        failedCount,
+      });
     } finally {
       setBusyKey(null);
     }
   };
+
+  const kpiSavedBytes =
+    summary && baselineSummary && baselineSummary.totalGitDirBytes > summary.totalGitDirBytes
+      ? baselineSummary.totalGitDirBytes - summary.totalGitDirBytes
+      : 0;
+  const kpiIdentityDelta =
+    summary && baselineSummary
+      ? baselineSummary.identityMismatchCount - summary.identityMismatchCount
+      : 0;
+  const kpiLargeDelta =
+    summary && baselineSummary ? baselineSummary.largeRepoCount - summary.largeRepoCount : 0;
+  const kpiStaleDelta =
+    summary && baselineSummary
+      ? baselineSummary.staleBranchRepoCount - summary.staleBranchRepoCount
+      : 0;
 
   const handleOpenRepo = (projectId: string) => {
     const proj = projects.find((p) => p.id === projectId);
@@ -206,7 +319,7 @@ export function WorkspaceHygieneModal({ isOpen, onClose }: WorkspaceHygieneModal
             <button
               type="button"
               disabled={loading}
-              onClick={() => void runScan()}
+              onClick={() => void runScan({ resetBaseline: true })}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200 disabled:opacity-50 transition-colors"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-teal-600' : ''}`} />
@@ -233,21 +346,25 @@ export function WorkspaceHygieneModal({ isOpen, onClose }: WorkspaceHygieneModal
             <KpiMini
               label={t('dashboard:hygiene.kpi.totalSize')}
               value={formatBytes(summary.totalGitDirBytes)}
+              deltaLabel={kpiSavedBytes > 0 ? `-${formatBytes(kpiSavedBytes)}` : undefined}
             />
             <KpiMini
               label={t('dashboard:hygiene.kpi.identityMismatch')}
               value={String(summary.identityMismatchCount)}
               highlight={summary.identityMismatchCount > 0 ? 'amber' : 'none'}
+              deltaLabel={kpiIdentityDelta > 0 ? `-${kpiIdentityDelta}` : undefined}
             />
             <KpiMini
               label={t('dashboard:hygiene.kpi.largeRepos')}
               value={String(summary.largeRepoCount)}
               highlight={summary.largeRepoCount > 0 ? 'rose' : 'none'}
+              deltaLabel={kpiLargeDelta > 0 ? `-${kpiLargeDelta}` : undefined}
             />
             <KpiMini
               label={t('dashboard:hygiene.kpi.staleBranches')}
               value={String(summary.staleBranchRepoCount)}
               highlight={summary.staleBranchRepoCount > 0 ? 'teal' : 'none'}
+              deltaLabel={kpiStaleDelta > 0 ? `-${kpiStaleDelta}` : undefined}
             />
           </div>
         )}
@@ -295,6 +412,8 @@ export function WorkspaceHygieneModal({ isOpen, onClose }: WorkspaceHygieneModal
           ) : (
             displayedReports.map((report) => {
               const sizeStr = formatBytes(report.gitDirSizeBytes);
+              const repoChanges = changeLog[report.projectId] ?? [];
+              const isResolved = !hasAttention(report) && repoChanges.length > 0;
               const isBusy =
                 busyKey === `gc-${report.projectId}` ||
                 busyKey === `id-${report.projectId}` ||
@@ -303,9 +422,13 @@ export function WorkspaceHygieneModal({ isOpen, onClose }: WorkspaceHygieneModal
               return (
                 <div
                   key={report.projectId}
-                  className="p-3.5 rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  className={`p-3.5 rounded-lg border flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
+                    isResolved
+                      ? 'border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/40 dark:bg-emerald-950/20'
+                      : 'border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900/60'
+                  }`}
                 >
-                  <div className="min-w-0 space-y-1.5">
+                  <div className="min-w-0 space-y-1.5 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-xs font-bold text-gray-900 dark:text-white">
                         {report.projectName}
@@ -313,6 +436,12 @@ export function WorkspaceHygieneModal({ isOpen, onClose }: WorkspaceHygieneModal
                       <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300">
                         .git: {sizeStr}
                       </span>
+                      {isResolved && (
+                        <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 font-semibold">
+                          <CheckCircle2 className="w-3 h-3" />
+                          <span>{t('dashboard:hygiene.badges.resolved')}</span>
+                        </span>
+                      )}
                       {report.identityMismatch && (
                         <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 font-medium">
                           {t('dashboard:hygiene.badges.identity')}
@@ -378,6 +507,98 @@ export function WorkspaceHygieneModal({ isOpen, onClose }: WorkspaceHygieneModal
                             branches: report.goneUpstreamBranches.join(', '),
                           })}
                         </span>
+                      </div>
+                    )}
+
+                    {/* Before -> After Action Change Comparison */}
+                    {repoChanges.length > 0 && (
+                      <div className="pt-1 space-y-1">
+                        {repoChanges.map((diff) => {
+                          if (diff.kind === 'gc') {
+                            const saved =
+                              diff.beforeBytes > diff.afterBytes
+                                ? diff.beforeBytes - diff.afterBytes
+                                : 0;
+                            const grew = diff.afterBytes > diff.beforeBytes;
+                            return (
+                              <div
+                                key="gc"
+                                className="inline-flex flex-wrap items-center gap-1.5 px-2 py-1 rounded-md bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200/80 dark:border-emerald-800/70 text-[11px] text-emerald-800 dark:text-emerald-200"
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                                <span className="font-semibold">
+                                  {t('dashboard:hygiene.changes.gcLabel')}:
+                                </span>
+                                <span className="font-mono line-through opacity-75">
+                                  {formatBytes(diff.beforeBytes)}
+                                </span>
+                                <ArrowRight className="w-3 h-3 shrink-0" />
+                                <span className="font-mono font-bold">
+                                  {formatBytes(diff.afterBytes)}
+                                </span>
+                                <span className="text-emerald-700 dark:text-emerald-300">
+                                  {saved > 0
+                                    ? t('dashboard:hygiene.changes.gcSaved', {
+                                        saved: formatBytes(saved),
+                                      })
+                                    : grew
+                                    ? t('dashboard:hygiene.changes.gcRepacked')
+                                    : t('dashboard:hygiene.changes.gcNoChange')}
+                                </span>
+                              </div>
+                            );
+                          }
+
+                          if (diff.kind === 'identity') {
+                            return (
+                              <div
+                                key="identity"
+                                className="inline-flex flex-wrap items-center gap-1.5 px-2 py-1 rounded-md bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200/80 dark:border-emerald-800/70 text-[11px] text-emerald-800 dark:text-emerald-200"
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                                <span className="font-semibold">
+                                  {t('dashboard:hygiene.changes.identityLabel')}:
+                                </span>
+                                <span className="font-mono line-through opacity-75">
+                                  {diff.beforeIdentity}
+                                </span>
+                                <ArrowRight className="w-3 h-3 shrink-0" />
+                                <span className="font-mono font-bold">{diff.afterIdentity}</span>
+                              </div>
+                            );
+                          }
+
+                          return (
+                            <div
+                              key="branches"
+                              className="inline-flex flex-wrap items-center gap-1.5 px-2 py-1 rounded-md bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200/80 dark:border-emerald-800/70 text-[11px] text-emerald-800 dark:text-emerald-200"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                              <span className="font-semibold">
+                                {t('dashboard:hygiene.changes.branchesLabel')}:
+                              </span>
+                              <span className="font-mono line-through opacity-75">
+                                {diff.beforeCount}
+                              </span>
+                              <ArrowRight className="w-3 h-3 shrink-0" />
+                              <span className="font-mono font-bold">{diff.afterCount}</span>
+                              {diff.deletedBranches.length > 0 && (
+                                <span>
+                                  {t('dashboard:hygiene.changes.branchesDeleted', {
+                                    branches: diff.deletedBranches.join(', '),
+                                  })}
+                                </span>
+                              )}
+                              {diff.failedCount > 0 && (
+                                <span className="text-amber-700 dark:text-amber-300">
+                                  {t('dashboard:hygiene.changes.branchesSkipped', {
+                                    count: diff.failedCount,
+                                  })}
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })}
                       </div>
                     )}
                   </div>
@@ -451,10 +672,12 @@ function KpiMini({
   label,
   value,
   highlight = 'none',
+  deltaLabel,
 }: {
   label: string;
   value: string;
   highlight?: 'none' | 'amber' | 'rose' | 'teal';
+  deltaLabel?: string;
 }) {
   const valueClass =
     highlight === 'amber'
@@ -468,7 +691,14 @@ function KpiMini({
   return (
     <div className="px-3 py-2 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
       <div className="text-[10px] text-gray-500 dark:text-gray-400 truncate">{label}</div>
-      <div className={`text-sm font-bold font-mono tabular-nums mt-0.5 ${valueClass}`}>{value}</div>
+      <div className="flex items-baseline gap-1.5 mt-0.5">
+        <span className={`text-sm font-bold font-mono tabular-nums ${valueClass}`}>{value}</span>
+        {deltaLabel && (
+          <span className="text-[10px] font-mono font-semibold text-emerald-600 dark:text-emerald-400">
+            ({deltaLabel})
+          </span>
+        )}
+      </div>
     </div>
   );
 }
