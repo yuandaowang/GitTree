@@ -85,6 +85,7 @@
     "aheadTooltip": "领先远程 {{count}} 个未推送提交",
     "behindTooltip": "落后远程 {{count}} 个待拉取提交",
     "uncommittedTooltip": "{{count}} 个未提交变更",
+    "openFolderTooltip": "点击打开所在文件夹",
     "openTerminalTooltip": "在终端中打开",
     "statusTooltip": {
       "synced": "已同步 (工作区干净)",
@@ -260,6 +261,7 @@
     "pathCopied": "路径已复制",
     "terminalFailed": "无法打开终端: {{error}}",
     "editorFailed": "无法打开编辑器: {{error}}",
+    "folderOpenFailed": "无法打开文件夹: {{error}}",
     "remoteOpenFailed": "无法打开远程地址: {{error}}",
     "folderPickerFailed": "选择目录失败: {{error}}",
     "scanFailed": "扫描失败: {{error}}",

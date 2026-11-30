@@ -156,6 +156,17 @@ export const ProjectCard = React.memo(function ProjectCard({ project }: ProjectC
     });
   };
 
+  const openLocalFolder = () => {
+    tauriApi.openInFinder(project.localPath).catch((err) => {
+      toast.error(t('dashboard:toast.folderOpenFailed', { error: String(err) }));
+    });
+  };
+
+  const handleOpenFolder = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    openLocalFolder();
+  };
+
   const handleOpenRemote = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!project.remoteUrl) return;
@@ -502,7 +513,7 @@ export const ProjectCard = React.memo(function ProjectCard({ project }: ProjectC
                 type="button"
                 onClick={() => {
                   setMenuOpen(false);
-                  void tauriApi.openInFinder(project.localPath);
+                  openLocalFolder();
                 }}
                 className="w-full px-3 py-1.5 text-left hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center gap-2"
               >
@@ -624,13 +635,16 @@ export const ProjectCard = React.memo(function ProjectCard({ project }: ProjectC
       )}
 
       {/* Local Path */}
-      <div
-        className="text-[11px] font-mono text-gray-500 dark:text-gray-400 truncate flex items-center gap-1"
-        title={project.localPath}
+      <button
+        type="button"
+        onClick={handleOpenFolder}
+        onDoubleClick={(e) => e.stopPropagation()}
+        className="group/path w-fit max-w-full text-[11px] font-mono text-gray-500 dark:text-gray-400 hover:text-teal-600 dark:hover:text-teal-400 truncate flex items-center gap-1 text-left transition-colors cursor-pointer"
+        title={`${t('dashboard:card.openFolderTooltip')} — ${project.localPath}`}
       >
-        <Folder className="w-3 h-3 text-gray-400 shrink-0" />
+        <Folder className="w-3 h-3 text-gray-400 group-hover/path:text-teal-600 dark:group-hover/path:text-teal-400 shrink-0 transition-colors" />
         <span className="truncate">{project.localPath}</span>
-      </div>
+      </button>
 
       {/* Bottom Compact Git Status Row */}
       <div className="flex items-center justify-between pt-2 border-t border-gray-100 dark:border-gray-800/80 text-xs">

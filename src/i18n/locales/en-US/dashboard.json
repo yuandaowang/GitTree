@@ -85,6 +85,7 @@
     "aheadTooltip": "{{count}} unpushed commits ahead of upstream",
     "behindTooltip": "{{count}} commits behind upstream",
     "uncommittedTooltip": "{{count}} uncommitted changes",
+    "openFolderTooltip": "Open containing folder",
     "openTerminalTooltip": "Open in Terminal",
     "statusTooltip": {
       "synced": "Synced (Clean)",
@@ -260,6 +261,7 @@
     "pathCopied": "Path copied",
     "terminalFailed": "Could not open terminal: {{error}}",
     "editorFailed": "Could not open editor: {{error}}",
+    "folderOpenFailed": "Could not open folder: {{error}}",
     "remoteOpenFailed": "Could not open remote URL: {{error}}",
     "folderPickerFailed": "Folder picker failed: {{error}}",
     "scanFailed": "Scan failed: {{error}}",
