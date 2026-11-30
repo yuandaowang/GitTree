@@ -9,7 +9,7 @@ name = "app_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [[bin]]
-name = "gittree"
+name = "GitTree"
 path = "src/main.rs"
 
 [build-dependencies]
