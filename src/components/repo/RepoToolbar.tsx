@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useRepoStore } from '../../stores/useRepoStore';
@@ -21,6 +22,7 @@ import {
   ArrowDown,
   RotateCcw,
   Undo2,
+  ChevronDown,
   BarChart3,
   GitCompare,
   SearchCode,
@@ -45,6 +47,7 @@ export function RepoToolbar({ project, repoPath }: RepoToolbarProps) {
     setViewMode,
     viewMode,
     createBranch,
+    resetToCommit,
   } = useRepoStore(
     useShallow((s) => ({
       files: s.files,
@@ -57,8 +60,30 @@ export function RepoToolbar({ project, repoPath }: RepoToolbarProps) {
       setViewMode: s.setViewMode,
       viewMode: s.viewMode,
       createBranch: s.createBranch,
+      resetToCommit: s.resetToCommit,
     }))
   );
+
+  const [undoMenuOpen, setUndoMenuOpen] = useState(false);
+  const undoMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!undoMenuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (undoMenuRef.current && !undoMenuRef.current.contains(e.target as Node)) {
+        setUndoMenuOpen(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setUndoMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [undoMenuOpen]);
 
   const ahead = project.gitStatus?.unpushedCommits ?? 0;
   const behind = project.gitStatus?.behindCommits ?? 0;
@@ -76,11 +101,24 @@ export function RepoToolbar({ project, repoPath }: RepoToolbarProps) {
     });
   };
 
-  const handleQuickUndo = async () => {
-    if (!quickUndoCandidate) {
-      setActiveModal('reflog');
-      return;
-    }
+  const handleQuickUndoReset = async () => {
+    setUndoMenuOpen(false);
+    if (!quickUndoCandidate) return;
+    const ok = await confirmDialog({
+      title: t('repo:toolbar.undoResetConfirmTitle'),
+      message: t('repo:toolbar.undoResetConfirmMsg', {
+        sha: quickUndoCandidate.previous.shortId,
+        selector: quickUndoCandidate.previous.selector,
+      }),
+      danger: true,
+    });
+    if (!ok) return;
+    await resetToCommit(quickUndoCandidate.previous.commitId, 'mixed');
+  };
+
+  const handleQuickUndoRescue = async () => {
+    setUndoMenuOpen(false);
+    if (!quickUndoCandidate) return;
     const baseName = `rescue/${quickUndoCandidate.previous.shortId}`;
     const existingNames = new Set(branches.filter((b) => !b.isRemote).map((b) => b.name));
     let targetBranch = baseName;
@@ -272,27 +310,83 @@ export function RepoToolbar({ project, repoPath }: RepoToolbarProps) {
         </button>
 
         {/* Quick Undo Last Dangerous Action */}
-        <button
-          type="button"
-          onClick={() => void handleQuickUndo()}
-          className={`flex flex-col items-center justify-center px-3 py-1 rounded-md text-[11px] font-medium transition-colors ${
-            quickUndoCandidate
-              ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/35 hover:bg-amber-500/25'
-              : 'text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/50 dark:hover:bg-gray-800/50'
-          }`}
-          title={
-            quickUndoCandidate
-              ? t('repo:toolbar.undoActiveTooltip', {
-                  action: quickUndoCandidate.latest.action,
-                  sha: quickUndoCandidate.previous.shortId,
-                  selector: quickUndoCandidate.previous.selector,
-                })
-              : t('repo:toolbar.undoIdleTooltip')
-          }
-        >
-          <Undo2 className="w-4 h-4 mb-0.5" />
-          <span>{t('repo:toolbar.undo')}</span>
-        </button>
+        <div className="relative" ref={undoMenuRef}>
+          <button
+            type="button"
+            onClick={() => {
+              if (!quickUndoCandidate) {
+                setActiveModal('reflog');
+              } else {
+                setUndoMenuOpen((prev) => !prev);
+              }
+            }}
+            className={`flex flex-col items-center justify-center px-3 py-1 rounded-md text-[11px] font-medium transition-colors ${
+              quickUndoCandidate
+                ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/35 hover:bg-amber-500/25'
+                : 'text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/50 dark:hover:bg-gray-800/50'
+            }`}
+            title={
+              quickUndoCandidate
+                ? t('repo:toolbar.undoActiveTooltip', {
+                    action: quickUndoCandidate.latest.action,
+                    sha: quickUndoCandidate.previous.shortId,
+                    selector: quickUndoCandidate.previous.selector,
+                  })
+                : t('repo:toolbar.undoIdleTooltip')
+            }
+          >
+            <div className="flex items-center gap-0.5 mb-0.5">
+              <Undo2 className="w-4 h-4" />
+              {quickUndoCandidate && <ChevronDown className="w-3 h-3 opacity-75" />}
+            </div>
+            <span>{t('repo:toolbar.undo')}</span>
+          </button>
+
+          {undoMenuOpen && quickUndoCandidate && (
+            <div className="absolute left-0 top-full mt-1 w-72 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl py-1.5 z-50 text-left">
+              <button
+                type="button"
+                onClick={() => void handleQuickUndoReset()}
+                className="w-full px-3 py-2 text-left hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
+              >
+                <div className="text-xs font-semibold text-rose-700 dark:text-rose-300">
+                  {t('repo:toolbar.undoMenuResetBranch', {
+                    sha: quickUndoCandidate.previous.shortId,
+                  })}
+                </div>
+                <div className="text-[10px] text-gray-500 dark:text-gray-400 mt-0.5">
+                  {t('repo:toolbar.undoMenuResetBranchDesc', {
+                    selector: quickUndoCandidate.previous.selector,
+                  })}
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleQuickUndoRescue()}
+                className="w-full px-3 py-2 text-left hover:bg-amber-50 dark:hover:bg-amber-950/40 transition-colors border-t border-gray-100 dark:border-gray-800"
+              >
+                <div className="text-xs font-semibold text-amber-700 dark:text-amber-300">
+                  {t('repo:toolbar.undoMenuRescueBranch', {
+                    sha: quickUndoCandidate.previous.shortId,
+                  })}
+                </div>
+                <div className="text-[10px] text-gray-500 dark:text-gray-400 mt-0.5">
+                  {t('repo:toolbar.undoMenuRescueBranchDesc')}
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setUndoMenuOpen(false);
+                  setActiveModal('reflog');
+                }}
+                className="w-full px-3 py-1.5 text-left text-[11px] font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 border-t border-gray-100 dark:border-gray-800"
+              >
+                {t('repo:toolbar.undoMenuOpenReflog')}
+              </button>
+            </div>
+          )}
+        </div>
 
         {/* Compare & Changelog */}
         <button

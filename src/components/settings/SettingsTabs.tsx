@@ -330,9 +330,31 @@ export function ToolsDirsTab({
             className={INPUT_CLASS}
           >
             <option value="default">{t('settings:terminalOptions.default')}</option>
-            <option value="iterm">{t('settings:terminalOptions.iterm')}</option>
-            <option value="warp">{t('settings:terminalOptions.warp')}</option>
-            <option value="ghostty">{t('settings:terminalOptions.ghostty')}</option>
+            {typeof navigator !== 'undefined' && navigator.userAgent.includes('Windows') ? (
+              <>
+                <option value="wt">{t('settings:terminalOptions.wt')}</option>
+                <option value="powershell">{t('settings:terminalOptions.powershell')}</option>
+                <option value="git_bash">{t('settings:terminalOptions.git_bash')}</option>
+                <option value="cmd">{t('settings:terminalOptions.cmd')}</option>
+              </>
+            ) : typeof navigator !== 'undefined' && navigator.userAgent.includes('Mac') ? (
+              <>
+                <option value="iterm">{t('settings:terminalOptions.iterm')}</option>
+                <option value="warp">{t('settings:terminalOptions.warp')}</option>
+                <option value="ghostty">{t('settings:terminalOptions.ghostty')}</option>
+              </>
+            ) : (
+              <>
+                <option value="gnome_terminal">
+                  {t('settings:terminalOptions.gnome_terminal')}
+                </option>
+                <option value="konsole">{t('settings:terminalOptions.konsole')}</option>
+                <option value="alacritty">{t('settings:terminalOptions.alacritty')}</option>
+                <option value="kitty">{t('settings:terminalOptions.kitty')}</option>
+                <option value="warp">{t('settings:terminalOptions.warp')}</option>
+                <option value="ghostty">{t('settings:terminalOptions.ghostty')}</option>
+              </>
+            )}
           </select>
         </SettingsField>
 

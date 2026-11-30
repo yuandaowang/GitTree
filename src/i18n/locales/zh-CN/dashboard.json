@@ -308,6 +308,7 @@
       "gcRepacked": "（已完成对象重打包）",
       "identityLabel": "身份回退",
       "branchesLabel": "已合并分支",
+      "goneBranchesLabel": "上游失效分支",
       "branchesDeleted": "（已清理: {{branches}}）",
       "branchesSkipped": "（{{count}} 个未能删除）"
     },
@@ -318,9 +319,11 @@
       "unsetIdentity": "恢复全局身份",
       "runGc": "执行 git gc",
       "cleanMerged": "清理已合并 ({{count}})",
+      "cleanGone": "清理失效分支 ({{count}})",
       "openRepo": "打开"
     },
     "confirmCleanMerged": "确定删除“{{name}}”中 {{count}} 个已合并的本地分支吗？（{{branches}}）",
+    "confirmCleanGone": "确定强制删除（git branch -D）“{{name}}”中 {{count}} 个远程上游已消失的本地分支吗？若分支含未合入本地提交将变为悬空提交（可通过 Reflog 救援）。（{{branches}}）",
     "toast": {
       "scanFailed": "工作区体检失败: {{error}}",
       "gcDone": "已完成 {{name}} 的 git gc 压缩清理",

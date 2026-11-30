@@ -39,6 +39,7 @@ type HygieneActionDiff =
     }
   | {
       kind: 'branches';
+      scope: 'merged' | 'gone';
       beforeCount: number;
       afterCount: number;
       deletedBranches: string[];
@@ -111,7 +112,13 @@ export function WorkspaceHygieneModal({ isOpen, onClose }: WorkspaceHygieneModal
 
   const recordProjectChange = useCallback((projectId: string, diff: HygieneActionDiff) => {
     setChangeLog((prev) => {
-      const existing = (prev[projectId] ?? []).filter((item) => item.kind !== diff.kind);
+      const existing = (prev[projectId] ?? []).filter((item) => {
+        if (item.kind !== diff.kind) return true;
+        if (item.kind === 'branches' && diff.kind === 'branches') {
+          return item.scope !== diff.scope;
+        }
+        return false;
+      });
       return {
         ...prev,
         [projectId]: [diff, ...existing],
@@ -214,29 +221,44 @@ export function WorkspaceHygieneModal({ isOpen, onClose }: WorkspaceHygieneModal
     }
   };
 
-  const handleCleanMerged = async (report: RepoHygieneReport) => {
-    const branches = report.mergedStaleBranches;
+  const handleCleanBranches = async (
+    report: RepoHygieneReport,
+    scope: 'merged' | 'gone'
+  ) => {
+    const branches =
+      scope === 'merged' ? report.mergedStaleBranches : report.goneUpstreamBranches;
     if (branches.length === 0) return;
 
     const ok = await confirmDialog({
-      title: t('dashboard:hygiene.actions.cleanMerged', { count: branches.length }),
-      message: t('dashboard:hygiene.confirmCleanMerged', {
-        name: report.projectName,
-        count: branches.length,
-        branches: branches.join(', '),
-      }),
+      title: t(
+        scope === 'merged'
+          ? 'dashboard:hygiene.actions.cleanMerged'
+          : 'dashboard:hygiene.actions.cleanGone',
+        { count: branches.length }
+      ),
+      message: t(
+        scope === 'merged'
+          ? 'dashboard:hygiene.confirmCleanMerged'
+          : 'dashboard:hygiene.confirmCleanGone',
+        {
+          name: report.projectName,
+          count: branches.length,
+          branches: branches.join(', '),
+        }
+      ),
       danger: true,
     });
     if (!ok) return;
 
-    const key = `branch-${report.projectId}`;
+    const key = `${scope}-${report.projectId}`;
     const beforeCount = branches.length;
     setBusyKey(key);
     try {
       const deletedBranches: string[] = [];
       let failedCount = 0;
+      const forceDelete = scope === 'gone';
       for (const b of branches) {
-        const res = await tauriApi.gitDeleteBranch(report.localPath, b, false);
+        const res = await tauriApi.gitDeleteBranch(report.localPath, b, forceDelete);
         if (res.success) {
           deletedBranches.push(b);
         } else {
@@ -252,14 +274,21 @@ export function WorkspaceHygieneModal({ isOpen, onClose }: WorkspaceHygieneModal
         );
         void refreshSingleProject(report.projectId, true);
       } else if (failedCount > 0) {
-        toast.error(t('dashboard:hygiene.toast.cleanBranchesNoneDeleted', { name: report.projectName }));
+        toast.error(
+          t('dashboard:hygiene.toast.cleanBranchesNoneDeleted', { name: report.projectName })
+        );
       }
       const nextSummary = await runScan();
       const afterReport = nextSummary?.reports.find((r) => r.projectId === report.projectId);
+      const afterRemaining =
+        scope === 'merged'
+          ? afterReport?.mergedStaleBranches.length
+          : afterReport?.goneUpstreamBranches.length;
       recordProjectChange(report.projectId, {
         kind: 'branches',
+        scope,
         beforeCount,
-        afterCount: afterReport?.mergedStaleBranches.length ?? Math.max(0, beforeCount - deletedBranches.length),
+        afterCount: afterRemaining ?? Math.max(0, beforeCount - deletedBranches.length),
         deletedBranches,
         failedCount,
       });
@@ -417,7 +446,8 @@ export function WorkspaceHygieneModal({ isOpen, onClose }: WorkspaceHygieneModal
               const isBusy =
                 busyKey === `gc-${report.projectId}` ||
                 busyKey === `id-${report.projectId}` ||
-                busyKey === `branch-${report.projectId}`;
+                busyKey === `merged-${report.projectId}` ||
+                busyKey === `gone-${report.projectId}`;
 
               return (
                 <div
@@ -570,12 +600,17 @@ export function WorkspaceHygieneModal({ isOpen, onClose }: WorkspaceHygieneModal
 
                           return (
                             <div
-                              key="branches"
+                              key={`branches-${diff.scope}`}
                               className="inline-flex flex-wrap items-center gap-1.5 px-2 py-1 rounded-md bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200/80 dark:border-emerald-800/70 text-[11px] text-emerald-800 dark:text-emerald-200"
                             >
                               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                               <span className="font-semibold">
-                                {t('dashboard:hygiene.changes.branchesLabel')}:
+                                {t(
+                                  diff.scope === 'merged'
+                                    ? 'dashboard:hygiene.changes.branchesLabel'
+                                    : 'dashboard:hygiene.changes.goneBranchesLabel'
+                                )}
+                                :
                               </span>
                               <span className="font-mono line-through opacity-75">
                                 {diff.beforeCount}
@@ -621,13 +656,29 @@ export function WorkspaceHygieneModal({ isOpen, onClose }: WorkspaceHygieneModal
                       <button
                         type="button"
                         disabled={isBusy}
-                        onClick={() => void handleCleanMerged(report)}
+                        onClick={() => void handleCleanBranches(report, 'merged')}
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-200 hover:bg-rose-100 dark:hover:bg-rose-900/60 disabled:opacity-50"
                       >
                         <Trash2 className="w-3 h-3" />
                         <span>
                           {t('dashboard:hygiene.actions.cleanMerged', {
                             count: report.mergedStaleBranches.length,
+                          })}
+                        </span>
+                      </button>
+                    )}
+
+                    {report.goneUpstreamBranches.length > 0 && (
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void handleCleanBranches(report, 'gone')}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium bg-orange-50 dark:bg-orange-950/60 border border-orange-200 dark:border-orange-800 text-orange-700 dark:text-orange-200 hover:bg-orange-100 dark:hover:bg-orange-900/60 disabled:opacity-50"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                        <span>
+                          {t('dashboard:hygiene.actions.cleanGone', {
+                            count: report.goneUpstreamBranches.length,
                           })}
                         </span>
                       </button>

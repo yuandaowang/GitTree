@@ -27,7 +27,15 @@
     "default": "System Terminal",
     "iterm": "iTerm2",
     "warp": "Warp",
-    "ghostty": "Ghostty"
+    "ghostty": "Ghostty",
+    "wt": "Windows Terminal",
+    "powershell": "PowerShell",
+    "git_bash": "Git Bash",
+    "cmd": "Command Prompt (cmd)",
+    "gnome_terminal": "GNOME Terminal",
+    "konsole": "Konsole",
+    "alacritty": "Alacritty",
+    "kitty": "kitty"
   },
   "defaultEditor": "Default Code Editor",
   "editorOptions": {

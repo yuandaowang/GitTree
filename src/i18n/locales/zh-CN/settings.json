@@ -24,10 +24,18 @@
   "confirmBeforeDiscardDesc": "在丢弃单个文件修改前弹出确认框，防止误删未提交代码（建议开启）",
   "defaultTerminal": "默认终端",
   "terminalOptions": {
-    "default": "系统默认终端 (Terminal)",
+    "default": "系统默认终端",
     "iterm": "iTerm2",
     "warp": "Warp",
-    "ghostty": "Ghostty"
+    "ghostty": "Ghostty",
+    "wt": "Windows Terminal",
+    "powershell": "PowerShell",
+    "git_bash": "Git Bash",
+    "cmd": "命令提示符 (cmd)",
+    "gnome_terminal": "GNOME Terminal",
+    "konsole": "Konsole",
+    "alacritty": "Alacritty",
+    "kitty": "kitty"
   },
   "defaultEditor": "默认代码编辑器",
   "editorOptions": {

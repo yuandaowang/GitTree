@@ -308,6 +308,7 @@
       "gcRepacked": "(repacked objects)",
       "identityLabel": "Identity",
       "branchesLabel": "Merged Branches",
+      "goneBranchesLabel": "Gone Branches",
       "branchesDeleted": "(deleted: {{branches}})",
       "branchesSkipped": "({{count}} failed to delete)"
     },
@@ -318,9 +319,11 @@
       "unsetIdentity": "Use Global Identity",
       "runGc": "Run git gc",
       "cleanMerged": "Delete Merged ({{count}})",
+      "cleanGone": "Clean Gone ({{count}})",
       "openRepo": "Open"
     },
     "confirmCleanMerged": "Delete {{count}} merged local branch(es) in \"{{name}}\"? ({{branches}})",
+    "confirmCleanGone": "Force delete (git branch -D) {{count}} local branch(es) in \"{{name}}\" whose remote upstream is gone? Unmerged local commits on these branches will become dangling (recoverable via Reflog). ({{branches}})",
     "toast": {
       "scanFailed": "Health check failed: {{error}}",
       "gcDone": "Ran git gc on {{name}}",

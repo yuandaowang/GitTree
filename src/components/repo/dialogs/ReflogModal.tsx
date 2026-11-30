@@ -260,21 +260,35 @@ export function ReflogModal() {
                 </span>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() =>
-                void handleRescueBranch(
-                  undoCandidate.previous.commitId,
-                  `rescue/${undoCandidate.previous.shortId}`
-                )
-              }
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-semibold"
-            >
-              <Undo2 className="w-3 h-3" />
-              <span>
-                {t('dialogs.reflog.undoBannerAction', { sha: undoCandidate.previous.shortId })}
-              </span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => void handleResetMixed(undoCandidate.previous)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold"
+              >
+                <Undo2 className="w-3 h-3" />
+                <span>
+                  {t('dialogs.reflog.undoResetCurrentBtn', {
+                    sha: undoCandidate.previous.shortId,
+                  })}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  void handleRescueBranch(
+                    undoCandidate.previous.commitId,
+                    `rescue/${undoCandidate.previous.shortId}`
+                  )
+                }
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-semibold"
+              >
+                <GitBranch className="w-3 h-3" />
+                <span>
+                  {t('dialogs.reflog.undoBannerAction', { sha: undoCandidate.previous.shortId })}
+                </span>
+              </button>
+            </div>
           </div>
         )}
 

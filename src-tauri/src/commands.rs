@@ -1285,26 +1285,66 @@ pub async fn open_in_terminal(state: State<'_, AppState>, path: String) -> Resul
     }
     #[cfg(target_os = "windows")]
     {
-        let _ = app_pref;
-        std::process::Command::new("cmd")
-            .args(["/C", "start", "cmd", "/K", "cd", "/D", &path])
-            .spawn()
-            .map_err(|e| e.to_string())?;
+        let res = match app_pref {
+            "wt" => std::process::Command::new("wt").args(["-d", &path]).spawn(),
+            "powershell" => std::process::Command::new("cmd")
+                .args(["/C", "start", "powershell", "-NoExit"])
+                .current_dir(&path)
+                .spawn(),
+            "git_bash" => std::process::Command::new(r"C:\Program Files\Git\git-bash.exe")
+                .arg(format!("--cd={path}"))
+                .spawn()
+                .or_else(|_| {
+                    std::process::Command::new("git-bash")
+                        .arg(format!("--cd={path}"))
+                        .spawn()
+                }),
+            _ => std::process::Command::new("cmd")
+                .args(["/C", "start", "cmd", "/K"])
+                .current_dir(&path)
+                .spawn(),
+        };
+        res.map_err(|e| e.to_string())?;
     }
     #[cfg(target_os = "linux")]
     {
-        let _ = app_pref;
-        std::process::Command::new("x-terminal-emulator")
-            .arg("--working-directory")
-            .arg(&path)
-            .spawn()
-            .or_else(|_| {
-                std::process::Command::new("gnome-terminal")
-                    .arg("--working-directory")
-                    .arg(&path)
-                    .spawn()
-            })
-            .map_err(|e| e.to_string())?;
+        let res = match app_pref {
+            "gnome_terminal" => std::process::Command::new("gnome-terminal")
+                .arg("--working-directory")
+                .arg(&path)
+                .spawn(),
+            "konsole" => std::process::Command::new("konsole")
+                .args(["--workdir", &path])
+                .spawn(),
+            "alacritty" => std::process::Command::new("alacritty")
+                .args(["--working-directory", &path])
+                .spawn(),
+            "kitty" => std::process::Command::new("kitty")
+                .args(["--directory", &path])
+                .spawn(),
+            "warp" => std::process::Command::new("warp-terminal")
+                .current_dir(&path)
+                .spawn(),
+            "ghostty" => std::process::Command::new("ghostty")
+                .arg(format!("--working-directory={path}"))
+                .spawn(),
+            _ => std::process::Command::new("x-terminal-emulator")
+                .arg("--working-directory")
+                .arg(&path)
+                .spawn()
+                .or_else(|_| {
+                    std::process::Command::new("gnome-terminal")
+                        .arg("--working-directory")
+                        .arg(&path)
+                        .spawn()
+                })
+                .or_else(|_| {
+                    std::process::Command::new("konsole")
+                        .args(["--workdir", &path])
+                        .spawn()
+                }),
+        };
+        res.map_err(|e| e.to_string())?;
     }
     Ok(())
 }
