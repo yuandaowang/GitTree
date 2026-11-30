@@ -700,6 +700,51 @@ pub async fn git_pull(
     .map_err(|e| e.to_string())
 }
 
+async fn run_remote_change(
+    repo_path: String,
+    change: impl FnOnce(&std::path::Path) -> GitExecResult + Send + 'static,
+) -> Result<GitExecResult, String> {
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || change(&path))
+        .await
+        .map_err(|err| err.to_string())
+}
+
+#[tauri::command]
+pub async fn git_remote_add(
+    repo_path: String,
+    name: String,
+    url: String,
+) -> Result<GitExecResult, String> {
+    run_remote_change(repo_path, move |path| GitCli::add_remote(path, &name, &url)).await
+}
+
+#[tauri::command]
+pub async fn git_remote_remove(repo_path: String, name: String) -> Result<GitExecResult, String> {
+    run_remote_change(repo_path, move |path| GitCli::remove_remote(path, &name)).await
+}
+
+#[tauri::command]
+pub async fn git_remote_rename(
+    repo_path: String,
+    old_name: String,
+    new_name: String,
+) -> Result<GitExecResult, String> {
+    run_remote_change(repo_path, move |path| {
+        GitCli::rename_remote(path, &old_name, &new_name)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn git_remote_set_url(
+    repo_path: String,
+    name: String,
+    url: String,
+) -> Result<GitExecResult, String> {
+    run_remote_change(repo_path, move |path| GitCli::set_remote_url(path, &name, &url)).await
+}
+
 #[tauri::command]
 pub async fn git_push(
     state: State<'_, AppState>,

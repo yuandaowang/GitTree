@@ -939,6 +939,89 @@ impl GitCli {
         Self::run_git(repo_path, &["branch", flag, branch_name], Duration::from_secs(10))
     }
 
+    pub fn validate_remote_name(name: &str) -> Result<String, String> {
+        let name = name.trim();
+        if name.is_empty() || name.starts_with('-') || name.len() > 100 {
+            return Err("Invalid remote name".to_string());
+        }
+        if name
+            .chars()
+            .any(|ch| ch.is_whitespace() || matches!(ch, ':' | '?' | '*' | '[' | '\\' | '^' | '~'))
+        {
+            return Err("Invalid remote name".to_string());
+        }
+        Ok(name.to_string())
+    }
+
+    pub fn validate_remote_url(url: &str) -> Result<String, String> {
+        let url = url.trim();
+        if url.is_empty() || url.starts_with('-') {
+            return Err("Invalid remote URL".to_string());
+        }
+        Ok(url.to_string())
+    }
+
+    pub fn add_remote(repo_path: &Path, name: &str, url: &str) -> GitExecResult {
+        match (Self::validate_remote_name(name), Self::validate_remote_url(url)) {
+            (Ok(name), Ok(url)) => {
+                Self::run_git(repo_path, &["remote", "add", &name, &url], Duration::from_secs(10))
+            }
+            (Err(err), _) | (_, Err(err)) => GitExecResult {
+                success: false,
+                code: -1,
+                stdout: String::new(),
+                stderr: err,
+            },
+        }
+    }
+
+    pub fn remove_remote(repo_path: &Path, name: &str) -> GitExecResult {
+        match Self::validate_remote_name(name) {
+            Ok(name) => Self::run_git(repo_path, &["remote", "remove", &name], Duration::from_secs(10)),
+            Err(err) => GitExecResult {
+                success: false,
+                code: -1,
+                stdout: String::new(),
+                stderr: err,
+            },
+        }
+    }
+
+    pub fn rename_remote(repo_path: &Path, old_name: &str, new_name: &str) -> GitExecResult {
+        match (
+            Self::validate_remote_name(old_name),
+            Self::validate_remote_name(new_name),
+        ) {
+            (Ok(old_name), Ok(new_name)) => Self::run_git(
+                repo_path,
+                &["remote", "rename", &old_name, &new_name],
+                Duration::from_secs(10),
+            ),
+            (Err(err), _) | (_, Err(err)) => GitExecResult {
+                success: false,
+                code: -1,
+                stdout: String::new(),
+                stderr: err,
+            },
+        }
+    }
+
+    pub fn set_remote_url(repo_path: &Path, name: &str, url: &str) -> GitExecResult {
+        match (Self::validate_remote_name(name), Self::validate_remote_url(url)) {
+            (Ok(name), Ok(url)) => Self::run_git(
+                repo_path,
+                &["remote", "set-url", &name, &url],
+                Duration::from_secs(10),
+            ),
+            (Err(err), _) | (_, Err(err)) => GitExecResult {
+                success: false,
+                code: -1,
+                stdout: String::new(),
+                stderr: err,
+            },
+        }
+    }
+
     pub fn delete_remote_branch(
         repo_path: &Path,
         remote: &str,
@@ -2057,6 +2140,25 @@ impl GitCli {
 mod tests {
     use super::*;
     use tempfile::tempdir;
+
+    #[test]
+    fn test_remote_lifecycle_rejects_bad_names_and_updates_url() {
+        let temp = tempdir().expect("tempdir");
+        let repo = git2::Repository::init(temp.path()).expect("init");
+        let mut config = repo.config().expect("config");
+        config.set_str("user.name", "Tester").expect("name");
+        config.set_str("user.email", "tester@example.com").expect("email");
+        assert!(GitCli::validate_remote_name("-bad").is_err());
+        assert!(GitCli::validate_remote_url("-url").is_err());
+        assert!(GitCli::add_remote(temp.path(), "upstream", "https://example.com/upstream.git").success);
+        assert!(GitCli::rename_remote(temp.path(), "upstream", "fork").success);
+        assert!(GitCli::set_remote_url(temp.path(), "fork", "https://example.com/fork.git").success);
+        let remotes = crate::git::GitReader::get_remotes(temp.path()).expect("remotes");
+        assert_eq!(remotes[0].name, "fork");
+        assert_eq!(remotes[0].url, "https://example.com/fork.git");
+        assert!(GitCli::remove_remote(temp.path(), "fork").success);
+        assert!(crate::git::GitReader::get_remotes(temp.path()).expect("empty").is_empty());
+    }
 
     #[test]
     fn test_validate_identity_field() {

@@ -12,6 +12,7 @@ import { BisectWizardBar } from './BisectWizardBar';
 import { SplitResizer, usePersistentSplit } from './SplitResizer';
 import { PullModal } from './dialogs/PullModal';
 import { PushModal } from './dialogs/PushModal';
+import { RemoteModal } from './dialogs/RemoteModal';
 import { BranchModal } from './dialogs/BranchModal';
 import { TagModal } from './dialogs/TagModal';
 import { StashModal } from './dialogs/StashModal';
@@ -146,6 +147,7 @@ export function RepoWorkspace({ project, repoPath }: RepoWorkspaceProps) {
       {/* Dialogs */}
       <PullModal />
       <PushModal />
+      <RemoteModal />
       <BranchModal />
       <TagModal />
       <StashModal />

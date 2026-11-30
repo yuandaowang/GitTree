@@ -64,6 +64,7 @@
     "worktreeOpenEditorTooltip": "在编辑器中打开此 Worktree",
     "worktreeOpenTerminalTooltip": "在终端中打开此 Worktree",
     "manageWorktrees": "管理...",
+    "manageRemotes": "管理远程",
     "noTags": "暂无标签",
     "noStashes": "暂无贮藏",
     "tagLocateTooltip": "{{name}}（点击跳转定位对应提交）",
@@ -395,6 +396,18 @@
       "deleteLocalTooltip": "删除本地标签",
       "confirmDeleteLocal": "确定删除本地标签“{{name}}”吗？",
       "confirmDeleteRemote": "确定删除远程 origin 上的标签“{{name}}”吗？"
+    },
+    "remote": {
+      "title": "远程仓库",
+      "empty": "这个仓库还没有远程。",
+      "name": "名称",
+      "add": "添加",
+      "save": "保存",
+      "remove": "删除",
+      "removeTitle": "删除远程",
+      "removeConfirm": "删除远程“{{name}}”？这不会删除任何提交。",
+      "addUpstream": "添加 upstream",
+      "failed": "无法更新远程"
     },
     "stash": {
       "title": "管理贮藏 (Stashes)",

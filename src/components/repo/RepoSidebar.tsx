@@ -26,6 +26,7 @@ import {
   Code2,
   Terminal,
   BarChart3,
+  Settings2,
 } from 'lucide-react';
 
 interface BranchTreeNode {
@@ -223,18 +224,24 @@ export function RepoSidebar({ width = 240 }: RepoSidebarProps) {
 
       {/* Remotes Tree */}
       <div className="px-3 py-1 space-y-0.5">
-        <button
-          type="button"
-          onClick={() => setRemotesExpanded(!remotesExpanded)}
-          className="w-full flex items-center justify-between px-2 py-1 text-[10px] font-bold text-gray-400 uppercase tracking-wider hover:text-gray-600 dark:hover:text-gray-200"
-        >
-          <span>{t('sidebar.remotes', { count: remoteBranches.length })}</span>
-          {remotesExpanded ? (
-            <ChevronDown className="w-3 h-3" />
-          ) : (
-            <ChevronRight className="w-3 h-3" />
-          )}
-        </button>
+        <div className="flex items-center">
+          <button
+            type="button"
+            onClick={() => setRemotesExpanded(!remotesExpanded)}
+            className="flex-1 flex items-center justify-between px-2 py-1 text-[10px] font-bold text-gray-400 uppercase tracking-wider hover:text-gray-600 dark:hover:text-gray-200"
+          >
+            <span>{t('sidebar.remotes', { count: remoteBranches.length })}</span>
+            {remotesExpanded ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveModal('remote')}
+            aria-label={t('sidebar.manageRemotes')}
+            className="p-1 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
+          >
+            <Settings2 className="w-3 h-3" />
+          </button>
+        </div>
 
         {remotesExpanded && (
           <TreeChildren

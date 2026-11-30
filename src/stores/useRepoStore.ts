@@ -216,6 +216,7 @@ interface RepoState {
     | 'compare'
     | 'interactiveRebase'
     | 'bisect'
+    | 'remote'
     | null;
   setActiveModal: (
     m:
@@ -229,6 +230,7 @@ interface RepoState {
       | 'compare'
       | 'interactiveRebase'
       | 'bisect'
+      | 'remote'
       | null
   ) => void;
   pushPreset: { remote?: string; branch?: string; forceWithLease?: boolean } | null;

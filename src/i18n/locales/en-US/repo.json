@@ -64,6 +64,7 @@
     "worktreeOpenEditorTooltip": "Open worktree in Editor",
     "worktreeOpenTerminalTooltip": "Open worktree in Terminal",
     "manageWorktrees": "Manage...",
+    "manageRemotes": "Manage remotes",
     "noTags": "No tags",
     "noStashes": "No stashes",
     "tagLocateTooltip": "{{name}} (Click to locate commit)",
@@ -395,6 +396,18 @@
       "deleteLocalTooltip": "Delete local tag",
       "confirmDeleteLocal": "Delete local tag \"{{name}}\"?",
       "confirmDeleteRemote": "Delete tag \"{{name}}\" on remote \"origin\"?"
+    },
+    "remote": {
+      "title": "Remotes",
+      "empty": "This repository has no remotes yet.",
+      "name": "Name",
+      "add": "Add",
+      "save": "Save",
+      "remove": "Remove",
+      "removeTitle": "Remove remote",
+      "removeConfirm": "Remove remote \"{{name}}\"? This does not delete any commits.",
+      "addUpstream": "Add upstream",
+      "failed": "Could not update the remote"
     },
     "stash": {
       "title": "Manage Stashes",

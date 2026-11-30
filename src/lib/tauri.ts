@@ -70,6 +70,14 @@ export const tauriApi = {
     invoke<GitExecResult>('git_unset_local_identity', { repoPath }),
   getBranches: (repoPath: string) => invoke<BranchInfo[]>('get_branches', { repoPath }),
   getRemotes: (repoPath: string) => invoke<RemoteInfo[]>('get_remotes', { repoPath }),
+  gitRemoteAdd: (repoPath: string, name: string, url: string) =>
+    invoke<GitExecResult>('git_remote_add', { repoPath, name, url }),
+  gitRemoteRemove: (repoPath: string, name: string) =>
+    invoke<GitExecResult>('git_remote_remove', { repoPath, name }),
+  gitRemoteRename: (repoPath: string, oldName: string, newName: string) =>
+    invoke<GitExecResult>('git_remote_rename', { repoPath, oldName, newName }),
+  gitRemoteSetUrl: (repoPath: string, name: string, url: string) =>
+    invoke<GitExecResult>('git_remote_set_url', { repoPath, name, url }),
   getTags: (repoPath: string) => invoke<TagInfo[]>('get_tags', { repoPath }),
   getStashes: (repoPath: string) => invoke<StashInfo[]>('get_stashes', { repoPath }),
   getWorktrees: (repoPath: string) => invoke<WorktreeInfo[]>('get_worktrees', { repoPath }),
