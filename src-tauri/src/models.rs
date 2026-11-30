@@ -648,6 +648,22 @@ fn default_commit_graph_page_size() -> usize {
     300
 }
 
+fn default_protected_branches() -> Vec<String> {
+    vec!["main".to_string(), "master".to_string()]
+}
+
+/// `release/*` matches `release/1.2` and does not match `release` itself.
+pub fn is_protected_branch(branch: &str, patterns: &[String]) -> bool {
+    patterns.iter().any(|pattern| {
+        let pattern = pattern.trim();
+        if let Some(prefix) = pattern.strip_suffix("/*") {
+            let prefix = prefix.trim();
+            return !prefix.is_empty() && branch.starts_with(&format!("{prefix}/"));
+        }
+        !pattern.is_empty() && branch == pattern
+    })
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
@@ -685,6 +701,8 @@ pub struct AppSettings {
     pub commit_graph_page_size: usize,
     #[serde(default = "default_true")]
     pub confirm_before_discard: bool,
+    #[serde(default = "default_protected_branches")]
+    pub protected_branches: Vec<String>,
 }
 
 impl AppSettings {
@@ -705,6 +723,18 @@ impl AppSettings {
             self.accent_color = default_accent_color();
         }
         // Migrate legacy terminal='vscode' preference when default_editor was not customized.
+        let mut protected = Vec::new();
+        for pattern in &self.protected_branches {
+            let pattern = pattern.trim();
+            if pattern.is_empty() || pattern.len() > 100 || protected.iter().any(|item: &String| item == pattern) {
+                continue;
+            }
+            protected.push(pattern.to_string());
+            if protected.len() >= 40 {
+                break;
+            }
+        }
+        self.protected_branches = protected;
         if self.default_terminal == "vscode" {
             if self.default_editor.trim().is_empty() {
                 self.default_editor = "vscode".to_string();
@@ -737,6 +767,7 @@ impl Default for AppSettings {
             max_diff_lines: default_max_diff_lines(),
             commit_graph_page_size: default_commit_graph_page_size(),
             confirm_before_discard: true,
+            protected_branches: default_protected_branches(),
         }
     }
 }

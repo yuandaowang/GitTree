@@ -355,6 +355,9 @@
       "remote": "远程仓库",
       "branch": "当前分支",
       "setUpstream": "设置上游追踪分支 (`-u`)",
+      "forceWithLease": "安全强推（--force-with-lease）",
+      "forceWithLeaseHint": "仅当远程分支仍与你上次抓取的记录一致时才会覆盖。批量推送不提供强推。",
+      "confirmProtected": "输入 {{branch}} 以确认强推这个受保护分支",
       "submit": "立即推送",
       "submitting": "推送中..."
     },
@@ -716,6 +719,7 @@
     "pullError": "Pull 出错: {{error}}",
     "pushDone": "Push 推送成功",
     "pushFailed": "Push 失败: {{error}}",
+    "pushRejected": "远程拒绝了这次推送。可以在对话框里确认安全强推。",
     "pushError": "Push 出错: {{error}}",
     "cherryPickDone": "已拣选提交“{{sha}}”",
     "cherryPickFailed": "Cherry-pick 需要注意: {{error}}",

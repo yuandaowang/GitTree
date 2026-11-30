@@ -290,6 +290,20 @@ export function GitSyncTab({ draft, updateDraft }: TabProps) {
         checked={draft.defaultPullRebase}
         onChange={(checked) => updateDraft('defaultPullRebase', checked)}
       />
+
+      <SettingsField label={t('protectedBranches')} description={t('protectedBranchesDesc')}>
+        <input
+          value={draft.protectedBranches.join(', ')}
+          onChange={(e) =>
+            updateDraft(
+              'protectedBranches',
+              e.target.value.split(',').map((item) => item.trim()).filter(Boolean)
+            )
+          }
+          className={INPUT_CLASS}
+          placeholder="main, master, release/*"
+        />
+      </SettingsField>
     </div>
   );
 }

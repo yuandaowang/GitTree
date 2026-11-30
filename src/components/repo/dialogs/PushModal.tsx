@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useRepoStore } from '../../../stores/useRepoStore';
+import { useWorkspaceStore } from '../../../stores/useWorkspaceStore';
+import { isProtectedBranch } from '../../../lib/protectedBranch';
 import { useEscapeKey } from '../../../hooks/useEscapeKey';
 import { Upload, X } from 'lucide-react';
 
@@ -28,9 +30,12 @@ export function PushModal() {
     remotes[0]?.name ??
     'origin';
 
+  const protectedBranches = useWorkspaceStore((s) => s.settings.protectedBranches);
   const [remote, setRemote] = useState(defaultRemote);
   const [targetBranch, setTargetBranch] = useState(pushPreset?.branch ?? currentBranch);
   const [setUpstream, setSetUpstream] = useState(true);
+  const [forceWithLease, setForceWithLease] = useState(false);
+  const [confirmBranch, setConfirmBranch] = useState('');
 
   useEffect(() => {
     if (activeModal !== 'push') return;
@@ -44,15 +49,27 @@ export function PushModal() {
     setRemote(initialRemote);
     setTargetBranch(initialBranch);
     setSetUpstream(!branchObj?.upstream);
+    setForceWithLease(Boolean(pushPreset?.forceWithLease));
+    setConfirmBranch('');
   }, [activeModal, pushPreset, currentBranch, remotes, branches]);
 
   useEscapeKey(activeModal === 'push', () => setActiveModal(null));
 
   if (activeModal !== 'push') return null;
 
+  const protectedTarget = forceWithLease && isProtectedBranch(targetBranch, protectedBranches);
+  const confirmReady = !protectedTarget || confirmBranch === targetBranch;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const ok = await doPush(remote, targetBranch, setUpstream);
+    if (!confirmReady) return;
+    const ok = await doPush(
+      remote,
+      targetBranch,
+      setUpstream,
+      forceWithLease,
+      protectedTarget ? confirmBranch : undefined
+    );
     if (ok) setActiveModal(null);
   };
 
@@ -144,6 +161,35 @@ export function PushModal() {
             </span>
           </label>
 
+          <label className="flex items-start gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={forceWithLease}
+              onChange={(e) => {
+                setForceWithLease(e.target.checked);
+                setConfirmBranch('');
+              }}
+              className="mt-0.5 rounded border-gray-300 text-rose-600"
+            />
+            <span>
+              <span className="block text-gray-700 dark:text-gray-300">{t('repo:dialogs.push.forceWithLease')}</span>
+              <span className="block text-[11px] text-gray-500 mt-0.5">{t('repo:dialogs.push.forceWithLeaseHint')}</span>
+            </span>
+          </label>
+
+          {protectedTarget && (
+            <div>
+              <label className="font-semibold text-rose-700 dark:text-rose-300 block mb-1">
+                {t('repo:dialogs.push.confirmProtected', { branch: targetBranch })}
+              </label>
+              <input
+                value={confirmBranch}
+                onChange={(e) => setConfirmBranch(e.target.value)}
+                className="w-full h-8 px-3 font-mono bg-white dark:bg-gray-800 border border-rose-200 dark:border-rose-900 rounded-lg"
+              />
+            </div>
+          )}
+
           <div className="flex justify-end gap-2 pt-3 border-t border-gray-100 dark:border-gray-800">
             <button
               type="button"
@@ -154,7 +200,7 @@ export function PushModal() {
             </button>
             <button
               type="submit"
-              disabled={executingCmd}
+              disabled={executingCmd || !confirmReady}
               className="px-4 py-1.5 bg-teal-600 hover:bg-teal-700 text-white rounded-lg font-semibold flex items-center gap-1.5 disabled:opacity-50"
             >
               <span>{executingCmd ? t('repo:dialogs.push.submitting') : t('repo:dialogs.push.submit')}</span>

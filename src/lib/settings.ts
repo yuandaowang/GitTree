@@ -1,4 +1,5 @@
 import type { AccentColor, AppSettings, LanguagePreference } from '../types';
+import { protectedBranchesOrDefault } from './protectedBranch';
 
 const ACCENT_COLOR_KEY = 'gittree.accentColor';
 
@@ -68,6 +69,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   maxDiffLines: 3000,
   commitGraphPageSize: 300,
   confirmBeforeDiscard: true,
+  protectedBranches: ['main', 'master'],
 };
 
 function clampInt(value: unknown, fallback: number, min: number, max: number): number {
@@ -134,5 +136,9 @@ export function normalizeAppSettings(
       1000
     ),
     confirmBeforeDiscard: merged.confirmBeforeDiscard ?? true,
+    protectedBranches: protectedBranchesOrDefault(
+      raw?.protectedBranches,
+      Boolean(raw && Object.prototype.hasOwnProperty.call(raw, 'protectedBranches'))
+    ),
   };
 }

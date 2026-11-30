@@ -67,6 +67,8 @@
   "fetchPruneDesc": "同步拉取时自动移除远端已删除分支的本地追踪引用",
   "defaultPullRebase": "Pull 默认使用 Rebase 模式",
   "defaultPullRebaseDesc": "打开 Pull 弹窗时默认勾选 Rebase 替代 Merge",
+  "protectedBranches": "受保护分支",
+  "protectedBranchesDesc": "用逗号分隔。对这些分支做安全强推时，需要输入分支名确认。release/* 会匹配 release/1.2。",
   "gitTimeout": "Git 网络命令超时时间",
   "gitTimeoutOptions": {
     "15": "15 秒",

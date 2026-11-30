@@ -355,6 +355,9 @@
       "remote": "Remote",
       "branch": "Branch to push",
       "setUpstream": "Set upstream tracking branch (`-u`)",
+      "forceWithLease": "Force push safely (--force-with-lease)",
+      "forceWithLeaseHint": "Replaces the remote branch only when it still matches what you last fetched. This is not offered for bulk push.",
+      "confirmProtected": "Type {{branch}} to force-push this protected branch",
       "submit": "Push",
       "submitting": "Pushing..."
     },
@@ -716,6 +719,7 @@
     "pullError": "Pull error: {{error}}",
     "pushDone": "Push completed successfully",
     "pushFailed": "Push failed: {{error}}",
+    "pushRejected": "The remote rejected this push. Confirm a safe force push in the dialog.",
     "pushError": "Push error: {{error}}",
     "cherryPickDone": "Cherry-picked \"{{sha}}\"",
     "cherryPickFailed": "Cherry-pick needs attention: {{error}}",

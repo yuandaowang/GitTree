@@ -231,7 +231,7 @@ interface RepoState {
       | 'bisect'
       | null
   ) => void;
-  pushPreset: { remote?: string; branch?: string } | null;
+  pushPreset: { remote?: string; branch?: string; forceWithLease?: boolean } | null;
   openPushModal: (preset?: { remote?: string; branch?: string }) => void;
   stashPresetIndex: number | null;
   openStashModal: (index?: number) => void;
@@ -245,7 +245,13 @@ interface RepoState {
 
   doFetch: () => Promise<void>;
   doPull: (remote?: string, branch?: string, rebase?: boolean) => Promise<boolean>;
-  doPush: (remote?: string, branch?: string, setUpstream?: boolean) => Promise<boolean>;
+  doPush: (
+    remote?: string,
+    branch?: string,
+    setUpstream?: boolean,
+    forceWithLease?: boolean,
+    confirmBranch?: string
+  ) => Promise<boolean>;
 }
 
 function saveCurrentSession(state: RepoState): Record<string, RepoSessionSnapshot> {
@@ -1774,18 +1780,25 @@ export const useRepoStore = create<RepoState>((set, get) => ({
     }
   },
 
-  doPush: async (remote = 'origin', branch, setUpstream = false) => {
+  doPush: async (remote = 'origin', branch, setUpstream = false, forceWithLease = false, confirmBranch) => {
     const { currentRepoPath } = get();
     if (!currentRepoPath) return false;
 
     set({ executingCmd: true });
     try {
-      const res = await tauriApi.gitPush(currentRepoPath, remote, branch, setUpstream);
+      const res = await tauriApi.gitPush(
+        currentRepoPath,
+        remote,
+        branch,
+        setUpstream,
+        forceWithLease,
+        confirmBranch
+      );
       set({
         executingCmd: false,
         lastCmdResult: {
           ...res,
-          commandLabel: `git push ${setUpstream ? '-u ' : ''}${remote}${branch ? ` ${branch}` : ''}`,
+          commandLabel: `git push ${forceWithLease ? '--force-with-lease ' : ''}${setUpstream ? '-u ' : ''}${remote}${branch ? ` ${branch}` : ''}`,
           timestamp: new Date().toLocaleTimeString(),
         },
       });
@@ -1794,6 +1807,12 @@ export const useRepoStore = create<RepoState>((set, get) => ({
         await get().loadRepoData();
         syncDashboardCard(currentRepoPath);
         return true;
+      }
+      const rejected = /non-fast-forward|\[rejected\]/i.test(res.stderr);
+      if (rejected && !forceWithLease) {
+        toast.error(i18n.t('repo:toast.pushRejected'));
+        set({ activeModal: 'push', pushPreset: { remote, branch, forceWithLease: true } });
+        return false;
       }
       toast.error(i18n.t('repo:toast.pushFailed', { error: res.stderr }));
       return false;

@@ -166,12 +166,21 @@ export const tauriApi = {
       rebase: rebase ?? false,
       ffOnly: ffOnly ?? false,
     }),
-  gitPush: (repoPath: string, remote?: string, branch?: string, setUpstream?: boolean) =>
+  gitPush: (
+    repoPath: string,
+    remote?: string,
+    branch?: string,
+    setUpstream?: boolean,
+    forceWithLease?: boolean,
+    confirmBranch?: string
+  ) =>
     invoke<GitExecResult>('git_push', {
       repoPath,
       remote: remote ?? 'origin',
       branch,
       setUpstream: setUpstream ?? false,
+      forceWithLease: forceWithLease ?? false,
+      confirmBranch,
     }),
   gitStageFile: (repoPath: string, filePath: string) =>
     invoke<GitExecResult>('git_stage_file', { repoPath, filePath }),

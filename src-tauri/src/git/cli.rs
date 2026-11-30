@@ -68,6 +68,47 @@ fn secret_regex() -> Option<&'static Regex> {
         .as_ref()
 }
 
+pub(crate) fn push_arg_list(
+    set_upstream: bool,
+    force_with_lease: bool,
+    include_if_includes: bool,
+    remote: &str,
+    branch: Option<&str>,
+) -> Vec<String> {
+    let mut args = vec!["push".to_string()];
+    if force_with_lease {
+        args.push("--force-with-lease".to_string());
+        if include_if_includes {
+            args.push("--force-if-includes".to_string());
+        }
+    }
+    if set_upstream {
+        args.push("-u".to_string());
+    }
+    args.push(remote.to_string());
+    if let Some(name) = branch.map(str::trim).filter(|name| !name.is_empty()) {
+        args.push(name.to_string());
+    }
+    args
+}
+
+fn git_at_least(major: u32, minor: u32) -> bool {
+    static PARSED: OnceLock<(u32, u32)> = OnceLock::new();
+    let (found_major, found_minor) = PARSED.get_or_init(|| {
+        parse_git_version(&GitCli::git_version()).unwrap_or((0, 0))
+    });
+    (*found_major, *found_minor) >= (major, minor)
+}
+
+pub(crate) fn parse_git_version(text: &str) -> Option<(u32, u32)> {
+    let mut numbers = text
+        .split(|ch: char| !ch.is_ascii_digit())
+        .filter(|part| !part.is_empty());
+    let major = numbers.next()?.parse().ok()?;
+    let minor = numbers.next()?.parse().ok()?;
+    Some((major, minor))
+}
+
 fn redact_secrets(input: &str) -> String {
     if let Some(re) = secret_regex() {
         re.replace_all(input, "$1***@").to_string()
@@ -404,6 +445,25 @@ impl GitCli {
         Self::run_git(repo_path, &args, timeout)
     }
 
+    pub fn push_with_options(
+        repo_path: &Path,
+        remote: &str,
+        branch: Option<&str>,
+        set_upstream: bool,
+        force_with_lease: bool,
+        timeout: Duration,
+    ) -> GitExecResult {
+        let args = push_arg_list(
+            set_upstream,
+            force_with_lease,
+            force_with_lease && git_at_least(2, 30),
+            remote,
+            branch,
+        );
+        let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+        Self::run_git(repo_path, &refs, timeout)
+    }
+
     pub fn push(
         repo_path: &Path,
         remote: &str,
@@ -426,15 +486,7 @@ impl GitCli {
         set_upstream: bool,
         timeout: Duration,
     ) -> GitExecResult {
-        let mut args = vec!["push"];
-        if set_upstream {
-            args.push("-u");
-        }
-        args.push(remote);
-        if let Some(b) = branch.filter(|b| !b.is_empty()) {
-            args.push(b);
-        }
-        Self::run_git(repo_path, &args, timeout)
+        Self::push_with_options(repo_path, remote, branch, set_upstream, false, timeout)
     }
 
     pub fn run_gc(repo_path: &Path) -> GitExecResult {
@@ -2462,6 +2514,62 @@ mod tests {
     }
 
     #[test]
+    fn test_force_with_lease_rejects_a_remote_updated_by_someone_else() {
+        let root = tempdir().expect("tempdir");
+        let origin = root.path().join("origin.git");
+        let local = root.path().join("local");
+        let other = root.path().join("other");
+        assert!(GitCli::run_git(
+            root.path(),
+            &["init", "--bare", origin.to_str().expect("origin")],
+            Duration::from_secs(10),
+        )
+        .success);
+        let origin_url = origin.to_string_lossy().to_string();
+        assert!(GitCli::clone_repo(&origin_url, &local).success, "clone local");
+        let repo = git2::Repository::open(&local).expect("open");
+        let mut config = repo.config().expect("config");
+        config.set_str("user.name", "Tester").expect("name");
+        config.set_str("user.email", "tester@example.com").expect("email");
+        std::fs::write(local.join("README.md"), "one\n").expect("write");
+        assert!(GitCli::stage_file(&local, "README.md").success);
+        assert!(GitCli::commit(&local, "one", false).success);
+        let branch = GitCli::run_git(&local, &["rev-parse", "--abbrev-ref", "HEAD"], Duration::from_secs(5))
+            .stdout
+            .trim()
+            .to_string();
+        assert!(GitCli::push_with_timeout(&local, "origin", Some(&branch), true, Duration::from_secs(20)).success);
+
+        assert!(GitCli::clone_repo(&origin_url, &other).success, "clone other");
+        let other_repo = git2::Repository::open(&other).expect("open other");
+        let mut other_config = other_repo.config().expect("config");
+        other_config.set_str("user.name", "Other").expect("name");
+        other_config.set_str("user.email", "other@example.com").expect("email");
+        std::fs::write(other.join("README.md"), "other\n").expect("write");
+        assert!(GitCli::stage_file(&other, "README.md").success);
+        assert!(GitCli::commit(&other, "other", false).success);
+        assert!(GitCli::push_with_timeout(&other, "origin", Some(&branch), false, Duration::from_secs(20)).success);
+
+        std::fs::write(local.join("README.md"), "local\n").expect("write");
+        assert!(GitCli::stage_file(&local, "README.md").success);
+        assert!(GitCli::commit(&local, "local", false).success);
+        let forced = GitCli::push_with_options(
+            &local,
+            "origin",
+            Some(&branch),
+            false,
+            true,
+            Duration::from_secs(20),
+        );
+        assert!(!forced.success, "lease should reject: {}", forced.stderr);
+        assert!(
+            forced.stderr.to_lowercase().contains("stale")
+                || forced.stderr.contains("rejected")
+                || forced.stderr.contains("[rejected]")
+        );
+    }
+
+    #[test]
     fn test_get_rebase_commits_handles_over_100_without_truncation() {
         let temp = tempdir().expect("tempdir");
         let repo = git2::Repository::init(temp.path()).expect("init");
@@ -2559,6 +2667,26 @@ mod tests {
         }
         let snapshot = log.snapshot();
         assert_eq!(snapshot.len(), GIT_CALL_LOG_LIMIT);
+        assert_eq!(
+            push_arg_list(true, true, true, "origin", Some("main")),
+            vec![
+                "push".to_string(),
+                "--force-with-lease".to_string(),
+                "--force-if-includes".to_string(),
+                "-u".to_string(),
+                "origin".to_string(),
+                "main".to_string(),
+            ]
+        );
+        assert_eq!(parse_git_version("git version 2.39.5"), Some((2, 39)));
+        assert!(crate::models::is_protected_branch(
+            "release/1.2",
+            &["release/*".to_string()]
+        ));
+        assert!(!crate::models::is_protected_branch(
+            "release",
+            &["release/*".to_string()]
+        ));
         assert_eq!(snapshot[0].args, vec!["cmd-1".to_string()]);
         assert_eq!(
             snapshot.last().map(|record| record.duration_ms),

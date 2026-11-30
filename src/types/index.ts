@@ -222,6 +222,7 @@ export interface AppSettings {
   maxDiffLines: number;
   commitGraphPageSize: number;
   confirmBeforeDiscard: boolean;
+  protectedBranches: string[];
 }
 
 export interface DailyCommitBucket {

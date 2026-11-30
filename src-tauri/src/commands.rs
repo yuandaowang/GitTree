@@ -707,12 +707,35 @@ pub async fn git_push(
     remote: String,
     branch: Option<String>,
     set_upstream: bool,
+    force_with_lease: Option<bool>,
+    confirm_branch: Option<String>,
 ) -> Result<GitExecResult, String> {
     let settings = state.store.load_settings();
     let timeout = Duration::from_secs(settings.git_command_timeout_secs);
+    let force = force_with_lease.unwrap_or(false);
+    if force {
+        let branch_name = branch.clone().unwrap_or_default();
+        if branch_name.is_empty() {
+            return Err("Choose a branch before a force push".to_string());
+        }
+        if crate::models::is_protected_branch(&branch_name, &settings.protected_branches)
+            && confirm_branch.as_deref() != Some(branch_name.as_str())
+        {
+            return Err(format!(
+                "Type the branch name to confirm a force push of {branch_name}"
+            ));
+        }
+    }
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || {
-        GitCli::push_with_timeout(&path, &remote, branch.as_deref(), set_upstream, timeout)
+        GitCli::push_with_options(
+            &path,
+            &remote,
+            branch.as_deref(),
+            set_upstream,
+            force,
+            timeout,
+        )
     })
     .await
     .map_err(|e| e.to_string())

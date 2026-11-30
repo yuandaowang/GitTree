@@ -67,6 +67,8 @@
   "fetchPruneDesc": "Automatically remove stale remote-tracking branches when fetching",
   "defaultPullRebase": "Use Rebase by default on Pull",
   "defaultPullRebaseDesc": "Pre-check Rebase instead of Merge when opening the Pull dialog",
+  "protectedBranches": "Protected branches",
+  "protectedBranchesDesc": "Comma-separated. A safe force push of these branches asks you to type the branch name. release/* matches release/1.2.",
   "gitTimeout": "Git Network Command Timeout",
   "gitTimeoutOptions": {
     "15": "15 seconds",
