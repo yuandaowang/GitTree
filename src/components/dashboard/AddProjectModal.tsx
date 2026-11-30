@@ -56,7 +56,7 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
     () => settings.defaultCloneDir || settings.scanDirectories[0] || ''
   );
   const [isCloning, setIsCloning] = useState(false);
-  const [recurseSubmodules, setRecurseSubmodules] = useState(true);
+  const [recurseSubmodules, setRecurseSubmodules] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;

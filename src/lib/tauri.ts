@@ -54,7 +54,7 @@ export const tauriApi = {
     invoke<Project[]>('preview_sourcetree_projects', { customPath }),
   importSourcetreeProjects: (selectedPaths?: string[], customPath?: string) =>
     invoke<Project[]>('import_sourcetree_projects', { selectedPaths, customPath }),
-  gitClone: (url: string, targetDir: string, recurseSubmodules = true) =>
+  gitClone: (url: string, targetDir: string, recurseSubmodules = false) =>
     invoke<Project>('git_clone', { url, targetDir, recurseSubmodules }),
   getSubmodules: (repoPath: string) => invoke<SubmoduleInfo[]>('get_submodules', { repoPath }),
   gitSubmoduleUpdate: (repoPath: string, init: boolean, remote: boolean, path?: string) =>

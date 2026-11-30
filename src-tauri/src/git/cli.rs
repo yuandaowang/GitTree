@@ -490,7 +490,13 @@ impl GitCli {
         if target_str.starts_with('-') {
             return invalid_input("Invalid clone target directory".to_string());
         }
-        let mut args = vec!["clone"];
+        let mut args = vec![
+            "-c",
+            "protocol.file.allow=user",
+            "-c",
+            "protocol.ext.allow=never",
+            "clone",
+        ];
         if recurse_submodules {
             args.push("--recurse-submodules");
         }
@@ -524,7 +530,14 @@ impl GitCli {
         {
             return invalid_input(err);
         }
-        let mut args = vec!["submodule", "update"];
+        let caller_sets_file_protocol = extra_envs.iter().any(|(key, value)| {
+            key.starts_with("GIT_CONFIG_KEY_") && *value == "protocol.file.allow"
+        });
+        let mut args = vec!["-c", "protocol.ext.allow=never"];
+        if !caller_sets_file_protocol {
+            args.extend_from_slice(&["-c", "protocol.file.allow=user"]);
+        }
+        args.extend_from_slice(&["submodule", "update"]);
         if remote {
             args.push("--remote");
         }

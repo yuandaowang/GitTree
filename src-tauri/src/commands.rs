@@ -365,7 +365,7 @@ pub async fn git_clone(
                 &url_clone,
                 &target_clone,
                 clone_timeout,
-                recurse_submodules.unwrap_or(true),
+                recurse_submodules.unwrap_or(false),
             )
         })
     })
