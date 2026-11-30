@@ -2,7 +2,7 @@ use crate::git::{GitCli, GitReader};
 use crate::models::{
     AuthorActivityStat, DailyCommitBucket, GitStatus, Project, ProjectActivityRank,
     ProjectCommitEvent, ProjectStatus, RemoteHost, RepoHygieneReport, WorkspaceActivitySummary,
-    WorkspaceHygieneSummary,
+    WorkspaceHygieneSummary, WorktreeInfo,
 };
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -301,6 +301,39 @@ impl GitPool {
         while let Some(res) = join_set.join_next().await {
             if let Ok((id, buckets)) = res {
                 map.insert(id, buckets);
+            }
+        }
+        map
+    }
+
+    /// Collect linked worktrees per project for dashboard card collapsible sub-rows using an isolated bounded pool.
+    pub async fn collect_workspace_worktrees(
+        &self,
+        projects: Vec<Project>,
+    ) -> HashMap<String, Vec<WorktreeInfo>> {
+        let wt_sem = Arc::new(Semaphore::new(4));
+        let mut join_set = tokio::task::JoinSet::new();
+
+        for project in projects {
+            let sem = wt_sem.clone();
+            join_set.spawn(async move {
+                let _permit = sem.acquire().await.ok();
+                let id = project.id.clone();
+                let path = PathBuf::from(&project.local_path);
+                let worktrees =
+                    tokio::task::spawn_blocking(move || GitReader::collect_linked_worktrees(&path))
+                        .await
+                        .unwrap_or_default();
+                (id, worktrees)
+            });
+        }
+
+        let mut map = HashMap::new();
+        while let Some(res) = join_set.join_next().await {
+            if let Ok((id, worktrees)) = res {
+                if !worktrees.is_empty() {
+                    map.insert(id, worktrees);
+                }
             }
         }
         map

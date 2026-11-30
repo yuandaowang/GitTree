@@ -1,7 +1,7 @@
 use crate::models::{
     BranchInfo, CommitFileChange, CommitInfo, DiffFile, DiffHunk, DiffLine, FileChange,
     FileStatusKind, GitStatus, Project, ProjectCommitEvent, RemoteInfo, RepoHygieneReport,
-    StashInfo, TagInfo,
+    StashInfo, TagInfo, WorktreeInfo,
 };
 use chrono::{Datelike, Timelike};
 use git2::{BranchType, Delta, Diff, DiffOptions, Oid, Repository, Sort, StatusOptions};
@@ -920,6 +920,78 @@ impl GitReader {
 
         buckets
     }
+
+    /// Fast in-process linked-worktree discovery for dashboard cards.
+    /// Reads `.git/worktrees/*` metadata directly without spawning `git` subprocesses.
+    pub fn collect_linked_worktrees(repo_path: &Path) -> Vec<WorktreeInfo> {
+        let worktrees_dir = repo_path.join(".git").join("worktrees");
+        let Ok(entries) = std::fs::read_dir(&worktrees_dir) else {
+            return Vec::new();
+        };
+
+        let mut list = Vec::new();
+        for entry in entries.flatten() {
+            let meta_dir = entry.path();
+            if !meta_dir.is_dir() {
+                continue;
+            }
+            let name = entry.file_name().to_string_lossy().to_string();
+            let Ok(gitdir_raw) = std::fs::read_to_string(meta_dir.join("gitdir")) else {
+                continue;
+            };
+            let trimmed_gitdir = gitdir_raw.trim();
+            if trimmed_gitdir.is_empty() {
+                continue;
+            }
+            let dot_git_path = {
+                let p = std::path::PathBuf::from(trimmed_gitdir);
+                if p.is_absolute() {
+                    p
+                } else {
+                    meta_dir.join(p)
+                }
+            };
+            let Some(wt_root) = dot_git_path.parent() else {
+                continue;
+            };
+            let resolved_root = wt_root.canonicalize().unwrap_or_else(|_| wt_root.to_path_buf());
+            let is_prunable = !resolved_root.exists();
+            let is_locked = meta_dir.join("locked").exists();
+
+            let mut branch = None;
+            let mut head_short_id = None;
+            if let Ok(head_raw) = std::fs::read_to_string(meta_dir.join("HEAD")) {
+                let head = head_raw.trim();
+                if let Some(ref_name) = head.strip_prefix("ref: refs/heads/") {
+                    branch = Some(ref_name.to_string());
+                } else if let Some(ref_name) = head.strip_prefix("ref: ") {
+                    branch = Some(ref_name.to_string());
+                } else if head.len() >= 7 {
+                    head_short_id = Some(head.chars().take(7).collect());
+                }
+            }
+
+            let dirty_files = if is_prunable {
+                0
+            } else {
+                Self::count_dirty_files(&resolved_root)
+            };
+
+            list.push(WorktreeInfo {
+                name,
+                path: resolved_root.to_string_lossy().to_string(),
+                branch,
+                head_short_id,
+                is_main: false,
+                is_locked,
+                is_prunable,
+                dirty_files,
+            });
+        }
+
+        list.sort_by(|a, b| a.name.cmp(&b.name));
+        list
+    }
 }
 
 #[derive(Default)]
@@ -1065,5 +1137,47 @@ mod tests {
         let sparkline = GitReader::collect_repo_sparkline(temp.path(), 14);
         assert_eq!(sparkline.len(), 14);
         assert_eq!(sparkline[13], 1);
+    }
+
+    #[test]
+    fn test_collect_linked_worktrees_fast() {
+        let temp = tempfile::tempdir().expect("tempdir");
+        let main_dir = temp.path().join("main-repo");
+        let wt_dir = temp.path().join("feat-wt");
+        std::fs::create_dir_all(&main_dir).expect("create main");
+
+        let repo = Repository::init(&main_dir).expect("init repo");
+        std::fs::write(main_dir.join("README.md"), "# Main\n").expect("write readme");
+        let sig = git2::Signature::now("Tester", "tester@example.com").expect("sig");
+        let mut index = repo.index().expect("index");
+        index
+            .add_all(["*"].iter(), git2::IndexAddOption::DEFAULT, None)
+            .expect("add");
+        let tree_id = index.write_tree().expect("write tree");
+        let tree = repo.find_tree(tree_id).expect("find tree");
+        repo.commit(Some("HEAD"), &sig, &sig, "init", &tree, &[])
+            .expect("initial commit");
+
+        // Regular repo without worktrees returns empty quickly
+        assert!(GitReader::collect_linked_worktrees(&main_dir).is_empty());
+
+        let wt_output = std::process::Command::new("git")
+            .args(["worktree", "add", "-b", "feat/card", wt_dir.to_str().expect("path")])
+            .current_dir(&main_dir)
+            .output()
+            .expect("git worktree add");
+        assert!(
+            wt_output.status.success(),
+            "git worktree add failed: {}",
+            String::from_utf8_lossy(&wt_output.stderr)
+        );
+        std::fs::write(wt_dir.join("dirty.txt"), "wip\n").expect("write dirty file");
+
+        let found = GitReader::collect_linked_worktrees(&main_dir);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].branch.as_deref(), Some("feat/card"));
+        assert!(!found[0].is_main);
+        assert!(!found[0].is_prunable);
+        assert_eq!(found[0].dirty_files, 1);
     }
 }

@@ -89,6 +89,11 @@
     "openTerminalTooltip": "Open in Terminal",
     "sparklineTooltip": "14-day pulse: {{total}} commit(s)",
     "sparklineDormant": "0 / 14d",
+    "worktreesCount": "Worktrees ({{count}})",
+    "worktreesDirtyCount": "{{count}} dirty",
+    "worktreesToggleTooltip": "Expand or collapse linked Git worktrees",
+    "worktreeOpenTabTooltip": "Open this worktree in a workspace tab",
+    "worktreeMissing": "Missing",
     "statusTooltip": {
       "synced": "Synced (Clean)",
       "dirty": "Uncommitted Changes",

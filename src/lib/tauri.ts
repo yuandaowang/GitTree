@@ -60,6 +60,7 @@ export const tauriApi = {
     invoke<WorkspaceHygieneSummary>('scan_workspace_hygiene'),
   getProjectSparklines: (days?: number) =>
     invoke<Record<string, number[]>>('get_project_sparklines', { days: days ?? 14 }),
+  getProjectWorktrees: () => invoke<Record<string, WorktreeInfo[]>>('get_project_worktrees'),
   gitRunGc: (repoPath: string) => invoke<GitExecResult>('git_run_gc', { repoPath }),
   gitUnsetLocalIdentity: (repoPath: string) =>
     invoke<GitExecResult>('git_unset_local_identity', { repoPath }),

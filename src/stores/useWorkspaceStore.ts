@@ -1,5 +1,11 @@
 import { create } from 'zustand';
-import type { AppSettings, LanguagePreference, Project, ProjectStatus } from '../types';
+import type {
+  AppSettings,
+  LanguagePreference,
+  Project,
+  ProjectStatus,
+  WorktreeInfo,
+} from '../types';
 import { tauriApi } from '../lib/tauri';
 import {
   DEFAULT_APP_SETTINGS,
@@ -45,6 +51,7 @@ interface WorkspaceState {
   tabs: WorkspaceTab[];
   activeTabId: string;
   openRepoTab: (project: Project) => void;
+  openWorktreeTab: (parentProject: Project, worktree: WorktreeInfo) => void;
   closeTab: (tabId: string) => void;
   setActiveTab: (tabId: string) => void;
 
@@ -55,11 +62,13 @@ interface WorkspaceState {
   // Projects
   projects: Project[];
   sparklines: Record<string, number[]>;
+  worktreesMap: Record<string, WorktreeInfo[]>;
   loading: boolean;
   isRefreshingAll: boolean;
   isAutoFetching: boolean;
   loadProjects: () => Promise<void>;
   loadSparklines: () => Promise<void>;
+  loadWorktrees: () => Promise<void>;
   refreshAllProjects: (silent?: boolean) => Promise<void>;
   autoFetchProjects: () => Promise<void>;
   refreshSingleProject: (projectId: string, silent?: boolean) => Promise<void>;
@@ -165,6 +174,28 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     });
   },
 
+  openWorktreeTab: (parentProject: Project, worktree: WorktreeInfo) => {
+    const { tabs } = get();
+    const tabId = `wt:${worktree.path}`;
+    const existing = tabs.find((t) => t.id === tabId || t.repoPath === worktree.path);
+    if (existing) {
+      set({ activeTabId: existing.id });
+      return;
+    }
+    const label = worktree.branch || worktree.name;
+    const newTab: WorkspaceTab = {
+      id: tabId,
+      title: `${parentProject.name} · ${label}`,
+      type: 'repo',
+      repoPath: worktree.path,
+      projectId: parentProject.id,
+    };
+    set({
+      tabs: [...tabs, newTab],
+      activeTabId: tabId,
+    });
+  },
+
   closeTab: (tabId: string) => {
     if (tabId === 'home') return;
     const { tabs, activeTabId } = get();
@@ -184,6 +215,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
   projects: [],
   sparklines: {},
+  worktreesMap: {},
   loading: false,
   isRefreshingAll: false,
   isAutoFetching: false,
@@ -208,12 +240,22 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     }
   },
 
+  loadWorktrees: async () => {
+    try {
+      const map = await tauriApi.getProjectWorktrees();
+      set({ worktreesMap: map });
+    } catch {
+      // Worktree discovery is best-effort and never blocks dashboard status.
+    }
+  },
+
   refreshAllProjects: async (silent = false) => {
     set({ isRefreshingAll: true });
     try {
       const updated = await tauriApi.refreshAllProjects();
       set({ projects: updated, isRefreshingAll: false });
       void get().loadSparklines();
+      void get().loadWorktrees();
       if (!silent) {
         toast.success(i18n.t('dashboard:toast.refreshed', { count: updated.length }));
       }

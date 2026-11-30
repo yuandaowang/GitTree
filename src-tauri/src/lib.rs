@@ -54,6 +54,7 @@ pub fn run() {
             commands::get_workspace_activity,
             commands::scan_workspace_hygiene,
             commands::get_project_sparklines,
+            commands::get_project_worktrees,
             commands::git_run_gc,
             commands::git_unset_local_identity,
             commands::get_branches,

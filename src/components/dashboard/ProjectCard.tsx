@@ -31,6 +31,9 @@ import {
   Clock,
   Move,
   Code2,
+  GitFork,
+  ChevronDown,
+  ChevronRight,
 } from 'lucide-react';
 
 interface ProjectCardProps {
@@ -42,6 +45,7 @@ export const ProjectCard = React.memo(function ProjectCard({ project }: ProjectC
   const {
     density,
     openRepoTab,
+    openWorktreeTab,
     toggleSelectProject,
     toggleFavorite,
     toggleArchive,
@@ -54,6 +58,7 @@ export const ProjectCard = React.memo(function ProjectCard({ project }: ProjectC
     useShallow((s) => ({
       density: s.density,
       openRepoTab: s.openRepoTab,
+      openWorktreeTab: s.openWorktreeTab,
       toggleSelectProject: s.toggleSelectProject,
       toggleFavorite: s.toggleFavorite,
       toggleArchive: s.toggleArchive,
@@ -67,6 +72,7 @@ export const ProjectCard = React.memo(function ProjectCard({ project }: ProjectC
 
   const isSelected = useWorkspaceStore((s) => s.selectedProjectIds.has(project.id));
   const sparkline = useWorkspaceStore((s) => s.sparklines[project.id]);
+  const linkedWorktrees = useWorkspaceStore((s) => s.worktreesMap[project.id]);
   const isAnyDragging = useWorkspaceStore((s) => s.draggingProjectId !== null);
   const isDragging = useWorkspaceStore((s) => s.draggingProjectId === project.id);
   const isDropTarget = useWorkspaceStore(
@@ -77,6 +83,7 @@ export const ProjectCard = React.memo(function ProjectCard({ project }: ProjectC
   const [isAddingLabel, setIsAddingLabel] = useState(false);
   const [newLabelInput, setNewLabelInput] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
+  const [worktreesExpanded, setWorktreesExpanded] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const suppressClickRef = useRef(false);
   const dragCleanupRef = useRef<(() => void) | null>(null);
@@ -651,6 +658,101 @@ export const ProjectCard = React.memo(function ProjectCard({ project }: ProjectC
         <Folder className="w-3 h-3 text-gray-400 group-hover/path:text-teal-600 dark:group-hover/path:text-teal-400 shrink-0 transition-colors" />
         <span className="truncate">{project.localPath}</span>
       </button>
+
+      {/* Collapsible Linked Worktrees */}
+      {linkedWorktrees && linkedWorktrees.length > 0 && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
+          className="rounded-lg border border-gray-200/80 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-900/60 text-[11px]"
+        >
+          <button
+            type="button"
+            onClick={() => setWorktreesExpanded((prev) => !prev)}
+            className="w-full px-2 py-1 flex items-center justify-between gap-2 text-left text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white transition-colors"
+            title={t('dashboard:card.worktreesToggleTooltip')}
+          >
+            <span className="inline-flex items-center gap-1.5 font-medium min-w-0">
+              {worktreesExpanded ? (
+                <ChevronDown className="w-3 h-3 text-gray-400 shrink-0" />
+              ) : (
+                <ChevronRight className="w-3 h-3 text-gray-400 shrink-0" />
+              )}
+              <GitFork className="w-3 h-3 text-teal-600 dark:text-teal-400 shrink-0" />
+              <span className="truncate">
+                {t('dashboard:card.worktreesCount', { count: linkedWorktrees.length })}
+              </span>
+            </span>
+            {linkedWorktrees.some((w) => w.dirtyFiles > 0) && (
+              <span className="px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 font-mono text-[10px] shrink-0">
+                {t('dashboard:card.worktreesDirtyCount', {
+                  count: linkedWorktrees.reduce((sum, w) => sum + w.dirtyFiles, 0),
+                })}
+              </span>
+            )}
+          </button>
+
+          {worktreesExpanded && (
+            <div className="px-2 pb-1.5 pt-0.5 space-y-1 max-h-36 overflow-y-auto border-t border-gray-200/60 dark:border-gray-800">
+              {linkedWorktrees.map((wt) => (
+                <div
+                  key={wt.path}
+                  className="flex items-center justify-between gap-1.5 py-0.5 px-1 rounded hover:bg-white dark:hover:bg-gray-800/80 group/wt"
+                >
+                  <button
+                    type="button"
+                    disabled={wt.isPrunable}
+                    onClick={() => openWorktreeTab(project, wt)}
+                    className="flex items-center gap-1.5 min-w-0 flex-1 text-left disabled:opacity-50"
+                    title={`${wt.path}\n${t('dashboard:card.worktreeOpenTabTooltip')}`}
+                  >
+                    <span className="font-mono font-semibold text-gray-800 dark:text-gray-200 truncate">
+                      {wt.branch || wt.headShortId || wt.name}
+                    </span>
+                    {wt.isPrunable ? (
+                      <span className="px-1 rounded bg-rose-500/15 text-rose-600 dark:text-rose-400 text-[9px] font-medium shrink-0">
+                        {t('dashboard:card.worktreeMissing')}
+                      </span>
+                    ) : wt.dirtyFiles > 0 ? (
+                      <span className="px-1 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 font-mono text-[9px] shrink-0">
+                        ~{wt.dirtyFiles}
+                      </span>
+                    ) : null}
+                  </button>
+                  {!wt.isPrunable && (
+                    <div className="flex items-center gap-0.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void tauriApi.openInEditor(wt.path).catch((err) => {
+                            toast.error(t('dashboard:toast.editorFailed', { error: String(err) }));
+                          });
+                        }}
+                        className="p-0.5 rounded text-gray-400 hover:text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-950/40 transition-colors"
+                        title={t('dashboard:card.menu.openEditor')}
+                      >
+                        <Code2 className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void tauriApi.openInTerminal(wt.path).catch((err) => {
+                            toast.error(t('dashboard:toast.terminalFailed', { error: String(err) }));
+                          });
+                        }}
+                        className="p-0.5 rounded text-gray-400 hover:text-teal-600 hover:bg-teal-50 dark:hover:bg-teal-950/40 transition-colors"
+                        title={t('dashboard:card.openTerminalTooltip')}
+                      >
+                        <Terminal className="w-3 h-3" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Bottom Compact Git Status Row */}
       <div className="flex items-center justify-between pt-2 border-t border-gray-100 dark:border-gray-800/80 text-xs">

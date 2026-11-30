@@ -336,6 +336,14 @@ pub async fn get_project_sparklines(
 }
 
 #[tauri::command]
+pub async fn get_project_worktrees(
+    state: State<'_, AppState>,
+) -> Result<HashMap<String, Vec<WorktreeInfo>>, String> {
+    let projects = state.store.load_projects();
+    Ok(state.git_pool.collect_workspace_worktrees(projects).await)
+}
+
+#[tauri::command]
 pub async fn git_run_gc(repo_path: String) -> Result<GitExecResult, String> {
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || GitCli::run_gc(&path))
