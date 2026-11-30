@@ -225,7 +225,11 @@ export const useRepoStore = create<RepoState>((set, get) => ({
     if (state.currentRepoPath === nextRepoPath) return;
 
     const updatedSessions = saveCurrentSession(state);
-    const restored = updatedSessions[nextRepoPath] ?? DEFAULT_SESSION;
+    const defaultPageSize = useWorkspaceStore.getState().settings.commitGraphPageSize || INITIAL_GRAPH_LIMIT;
+    const restored = updatedSessions[nextRepoPath] ?? {
+      ...DEFAULT_SESSION,
+      graphLimit: defaultPageSize,
+    };
 
     set({
       sessions: updatedSessions,
@@ -416,7 +420,8 @@ export const useRepoStore = create<RepoState>((set, get) => ({
   loadMoreGraph: async () => {
     const { currentRepoPath, graphNodes } = get();
     if (!currentRepoPath) return;
-    const nextLimit = graphNodes.length + 300;
+    const pageSize = useWorkspaceStore.getState().settings.commitGraphPageSize || 300;
+    const nextLimit = graphNodes.length + pageSize;
     try {
       const nextNodes = await tauriApi.getCommitGraph(currentRepoPath, nextLimit, 0);
       set({

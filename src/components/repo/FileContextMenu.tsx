@@ -22,6 +22,7 @@ import {
 import type { FileChange } from '../../types';
 import { tauriApi } from '../../lib/tauri';
 import { useRepoStore } from '../../stores/useRepoStore';
+import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { useShallow } from 'zustand/react/shallow';
 import { confirmDialog } from '../../stores/useConfirmStore';
 
@@ -311,6 +312,10 @@ export function FileContextMenu({
               danger
               onClick={() => {
                 onClose();
+                if (!useWorkspaceStore.getState().settings.confirmBeforeDiscard) {
+                  void discardFile(file.path);
+                  return;
+                }
                 void confirmDialog({
                   title: t('fileStatus.discardTooltip'),
                   message: t('fileStatus.confirmDiscard', { path: file.path }),

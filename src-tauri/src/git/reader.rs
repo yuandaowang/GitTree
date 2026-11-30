@@ -22,14 +22,23 @@ fn map_delta_status(delta: Delta) -> FileStatusKind {
     }
 }
 
-fn collect_diff(diff: &Diff<'_>, file_path: &str, allow_large: bool) -> Result<DiffFile, String> {
+fn collect_diff(
+    diff: &Diff<'_>,
+    file_path: &str,
+    allow_large: bool,
+    max_diff_lines: usize,
+) -> Result<DiffFile, String> {
     let mut hunks_list: Vec<DiffHunk> = Vec::new();
     let mut added_lines = 0;
     let mut deleted_lines = 0;
     let mut is_binary = false;
     let mut total_lines = 0;
     let mut is_truncated = false;
-    let max_lines = if allow_large { usize::MAX } else { DEFAULT_MAX_DIFF_LINES };
+    let max_lines = if allow_large {
+        usize::MAX
+    } else {
+        max_diff_lines.max(100)
+    };
 
     diff.print(git2::DiffFormat::Patch, |delta, hunk, line| {
         if delta.flags().is_binary() {
@@ -332,6 +341,15 @@ impl GitReader {
         index: usize,
         allow_large: bool,
     ) -> Result<DiffFile, String> {
+        Self::get_stash_diff_with_limit(repo_path, index, allow_large, DEFAULT_MAX_DIFF_LINES)
+    }
+
+    pub fn get_stash_diff_with_limit(
+        repo_path: &Path,
+        index: usize,
+        allow_large: bool,
+        max_diff_lines: usize,
+    ) -> Result<DiffFile, String> {
         let mut repo = Repository::open(repo_path).map_err(|e| e.to_string())?;
         let mut target_oid: Option<Oid> = None;
         repo.stash_foreach(|idx, _msg, oid| {
@@ -353,7 +371,7 @@ impl GitReader {
             .diff_tree_to_tree(parent_tree.as_ref(), Some(&stash_tree), None)
             .map_err(|e| e.to_string())?;
 
-        collect_diff(&diff, &format!("stash@{{{index}}}"), allow_large)
+        collect_diff(&diff, &format!("stash@{{{index}}}"), allow_large, max_diff_lines)
     }
 
     pub fn get_commits(
@@ -440,6 +458,22 @@ impl GitReader {
         file_path: &str,
         allow_large: bool,
     ) -> Result<DiffFile, String> {
+        Self::get_commit_file_diff_with_limit(
+            repo_path,
+            commit_id,
+            file_path,
+            allow_large,
+            DEFAULT_MAX_DIFF_LINES,
+        )
+    }
+
+    pub fn get_commit_file_diff_with_limit(
+        repo_path: &Path,
+        commit_id: &str,
+        file_path: &str,
+        allow_large: bool,
+        max_diff_lines: usize,
+    ) -> Result<DiffFile, String> {
         let repo = Repository::open(repo_path).map_err(|e| e.to_string())?;
         let oid = Oid::from_str(commit_id).map_err(|e| e.to_string())?;
         let commit = repo.find_commit(oid).map_err(|e| e.to_string())?;
@@ -453,7 +487,7 @@ impl GitReader {
             .diff_tree_to_tree(parent_tree.as_ref(), Some(&tree), Some(&mut diff_opts))
             .map_err(|e| e.to_string())?;
 
-        collect_diff(&diff, file_path, allow_large)
+        collect_diff(&diff, file_path, allow_large, max_diff_lines)
     }
 
     pub fn get_status_files(repo_path: &Path) -> Result<Vec<FileChange>, String> {
@@ -557,6 +591,22 @@ impl GitReader {
         staged: bool,
         allow_large: bool,
     ) -> Result<DiffFile, String> {
+        Self::get_file_diff_with_limit(
+            repo_path,
+            file_path,
+            staged,
+            allow_large,
+            DEFAULT_MAX_DIFF_LINES,
+        )
+    }
+
+    pub fn get_file_diff_with_limit(
+        repo_path: &Path,
+        file_path: &str,
+        staged: bool,
+        allow_large: bool,
+        max_diff_lines: usize,
+    ) -> Result<DiffFile, String> {
         let repo = Repository::open(repo_path).map_err(|e| e.to_string())?;
         let mut diff_opts = DiffOptions::new();
         diff_opts.pathspec(file_path);
@@ -574,7 +624,7 @@ impl GitReader {
                 .map_err(|e| e.to_string())?
         };
 
-        collect_diff(&diff, file_path, allow_large)
+        collect_diff(&diff, file_path, allow_large, max_diff_lines)
     }
 
     pub fn collect_project_activity(

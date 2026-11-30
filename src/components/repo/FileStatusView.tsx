@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useRepoStore } from '../../stores/useRepoStore';
+import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { confirmDialog } from '../../stores/useConfirmStore';
 import { DiffViewer } from './DiffViewer';
 import { FileContextMenu, type FileContextTarget } from './FileContextMenu';
@@ -136,6 +137,11 @@ export function FileStatusView() {
 
   const handleDiscard = async (e: React.MouseEvent, path: string) => {
     e.stopPropagation();
+    const shouldConfirm = useWorkspaceStore.getState().settings.confirmBeforeDiscard;
+    if (!shouldConfirm) {
+      void discardFile(path);
+      return;
+    }
     const ok = await confirmDialog({
       title: t('fileStatus.discardTooltip'),
       message: t('fileStatus.confirmDiscard', { path }),

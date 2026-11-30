@@ -200,6 +200,7 @@ export const tauriApi = {
     invoke<void>('set_global_git_identity', { name, email }),
   pickDirectory: () => invoke<string | null>('pick_directory'),
   openInTerminal: (path: string) => invoke<void>('open_in_terminal', { path }),
+  openInEditor: (path: string) => invoke<void>('open_in_editor', { path }),
   openInFinder: (path: string) => invoke<void>('open_in_finder', { path }),
   openExternalUrl: (url: string) => invoke<void>('open_external_url', { url }),
 };

@@ -28,6 +28,7 @@ import {
   Copy,
   Clock,
   Move,
+  Code2,
 } from 'lucide-react';
 
 interface ProjectCardProps {
@@ -328,16 +329,18 @@ export const ProjectCard = React.memo(function ProjectCard({ project }: ProjectC
 
   const statusStyle = resolveProjectStatusStyle(project);
   const statusTooltip = t(`dashboard:card.statusTooltip.${statusStyle.tone}`);
+  const neutralOuterBorder =
+    'border-t-gray-200 border-r-gray-200 border-b-gray-200 dark:border-t-gray-800 dark:border-r-gray-800 dark:border-b-gray-800';
 
   const borderHighlight = isDropTarget
     ? 'relative z-40 border-teal-500 ring-2 ring-teal-500 ring-offset-2 dark:ring-offset-gray-950 bg-teal-50/70 dark:bg-teal-950/60 scale-[1.01] shadow-lg'
     : isDragging
     ? 'relative z-40 scale-[0.98] border-dashed border-2 border-teal-500 bg-teal-50/40 dark:bg-teal-950/40 shadow-md'
     : isAnyDragging
-    ? `opacity-55 border-l-4 ${statusStyle.borderClass} border-gray-200 dark:border-gray-800`
+    ? `opacity-55 border-l-4 ${statusStyle.borderClass} ${neutralOuterBorder}`
     : isSelected
     ? `border-l-4 ${statusStyle.borderClass} border-t-teal-400 border-r-teal-400 border-b-teal-400 dark:border-t-teal-600 dark:border-r-teal-600 dark:border-b-teal-600 ring-2 ring-teal-500/35 bg-teal-50/20 dark:bg-teal-950/20`
-    : `border-l-4 ${statusStyle.borderClass} border-gray-200 dark:border-gray-800 hover:border-t-teal-400 hover:border-r-teal-400 hover:border-b-teal-400 dark:hover:border-t-teal-600 dark:hover:border-r-teal-600 dark:hover:border-b-teal-600`;
+    : `border-l-4 ${statusStyle.borderClass} ${neutralOuterBorder} hover:border-t-teal-400 hover:border-r-teal-400 hover:border-b-teal-400 dark:hover:border-t-teal-600 dark:hover:border-r-teal-600 dark:hover:border-b-teal-600`;
 
   return (
     <div
@@ -481,6 +484,19 @@ export const ProjectCard = React.memo(function ProjectCard({ project }: ProjectC
               >
                 <Folder className="w-3.5 h-3.5 text-teal-600" />
                 <span>{t('dashboard:card.menu.openWorkspace')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  void tauriApi.openInEditor(project.localPath).catch((err) => {
+                    toast.error(t('dashboard:toast.editorFailed', { error: String(err) }));
+                  });
+                }}
+                className="w-full px-3 py-1.5 text-left hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center gap-2"
+              >
+                <Code2 className="w-3.5 h-3.5 text-blue-500" />
+                <span>{t('dashboard:card.menu.openEditor')}</span>
               </button>
               <button
                 type="button"

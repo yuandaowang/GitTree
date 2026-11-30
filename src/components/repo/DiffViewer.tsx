@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useRepoStore } from '../../stores/useRepoStore';
+import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import type { DiffFile, DiffLine } from '../../types';
 import { FileDiff, Split, AlignLeft, RefreshCw, AlertTriangle } from 'lucide-react';
 
@@ -71,7 +72,18 @@ export function DiffViewer({
         selectFile: s.selectFile,
       }))
     );
-  const [diffMode, setDiffMode] = useState<'unified' | 'split'>('unified');
+  const { defaultDiffMode, diffFontSize, maxDiffLines } = useWorkspaceStore(
+    useShallow((s) => ({
+      defaultDiffMode: s.settings.defaultDiffMode,
+      diffFontSize: s.settings.diffFontSize,
+      maxDiffLines: s.settings.maxDiffLines,
+    }))
+  );
+  const [diffMode, setDiffMode] = useState<'unified' | 'split'>(defaultDiffMode);
+
+  useEffect(() => {
+    setDiffMode(defaultDiffMode);
+  }, [defaultDiffMode]);
 
   const effectiveDiff = diffOverride !== undefined ? diffOverride : activeDiff;
   const effectivePath = filePathOverride !== undefined ? filePathOverride : selectedFilePath;
@@ -162,7 +174,7 @@ export function DiffViewer({
           <span className="flex items-center gap-1.5">
             <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
             <span>
-              {t('diff.largeNotice', { lines: totalLines ?? '3000+' })}
+              {t('diff.largeNotice', { lines: totalLines ?? `${maxDiffLines}+` })}
             </span>
           </span>
           <button
@@ -184,7 +196,12 @@ export function DiffViewer({
         ) : (
           <div className="space-y-4">
             {hunks.map((hunk, hIdx) => (
-              <HunkBlock key={hIdx} hunk={hunk} diffMode={diffMode} />
+              <HunkBlock
+                key={hIdx}
+                hunk={hunk}
+                diffMode={diffMode}
+                diffFontSize={diffFontSize}
+              />
             ))}
           </div>
         )}
@@ -196,9 +213,11 @@ export function DiffViewer({
 function HunkBlock({
   hunk,
   diffMode,
+  diffFontSize,
 }: {
   hunk: DiffFile['hunks'][number];
   diffMode: 'unified' | 'split';
+  diffFontSize: number;
 }) {
   const splitRows = useMemo(
     () => (diffMode === 'split' ? buildSplitRows(hunk.lines) : []),
@@ -212,7 +231,10 @@ function HunkBlock({
       </div>
 
       {diffMode === 'unified' ? (
-        <div className="divide-y divide-gray-100 dark:divide-gray-800/40 text-[11px]">
+        <div
+          className="divide-y divide-gray-100 dark:divide-gray-800/40"
+          style={{ fontSize: `${diffFontSize}px` }}
+        >
           {hunk.lines.map((line, lIdx) => {
             const isAdded = line.origin === '+';
             const isDeleted = line.origin === '-';
@@ -239,7 +261,10 @@ function HunkBlock({
           })}
         </div>
       ) : (
-        <div className="divide-y divide-gray-100 dark:divide-gray-800/40 text-[11px]">
+        <div
+          className="divide-y divide-gray-100 dark:divide-gray-800/40"
+          style={{ fontSize: `${diffFontSize}px` }}
+        >
           {splitRows.map((row, rIdx) => (
             <div key={rIdx} className="grid grid-cols-2 divide-x divide-gray-200 dark:divide-gray-800">
               <div

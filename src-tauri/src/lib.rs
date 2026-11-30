@@ -103,6 +103,7 @@ pub fn run() {
             commands::set_global_git_identity,
             commands::pick_directory,
             commands::open_in_terminal,
+            commands::open_in_editor,
             commands::open_in_finder,
             commands::open_external_url,
         ])

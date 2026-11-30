@@ -74,6 +74,7 @@
     "confirmRemove": "Remove repository \"{{name}}\" from GitTree? (Local files will NOT be deleted)",
     "menu": {
       "openWorkspace": "Open Workspace Tab",
+      "openEditor": "Open in Editor",
       "openFinder": "Open in Finder",
       "copyPath": "Copy Local Path",
       "archive": "Archive Project",
@@ -258,6 +259,7 @@
     "reorderFailed": "Failed to save order: {{error}}",
     "pathCopied": "Path copied",
     "terminalFailed": "Could not open terminal: {{error}}",
+    "editorFailed": "Could not open editor: {{error}}",
     "remoteOpenFailed": "Could not open remote URL: {{error}}",
     "folderPickerFailed": "Folder picker failed: {{error}}",
     "scanFailed": "Scan failed: {{error}}",

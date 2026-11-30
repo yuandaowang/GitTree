@@ -74,6 +74,7 @@
     "confirmRemove": "确定从 GitTree 列表中移除仓库“{{name}}”吗？（不会删除本地文件）",
     "menu": {
       "openWorkspace": "打开工作区标签页",
+      "openEditor": "在编辑器中打开",
       "openFinder": "在访达 (Finder) 中打开",
       "copyPath": "复制本地路径",
       "archive": "归档项目",
@@ -258,6 +259,7 @@
     "reorderFailed": "保存排序失败: {{error}}",
     "pathCopied": "路径已复制",
     "terminalFailed": "无法打开终端: {{error}}",
+    "editorFailed": "无法打开编辑器: {{error}}",
     "remoteOpenFailed": "无法打开远程地址: {{error}}",
     "folderPickerFailed": "选择目录失败: {{error}}",
     "scanFailed": "扫描失败: {{error}}",

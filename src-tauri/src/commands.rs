@@ -367,13 +367,15 @@ pub async fn get_stashes(repo_path: String) -> Result<Vec<StashInfo>, String> {
 
 #[tauri::command]
 pub async fn get_stash_diff(
+    state: State<'_, AppState>,
     repo_path: String,
     index: usize,
     allow_large: Option<bool>,
 ) -> Result<DiffFile, String> {
+    let max_lines = state.store.load_settings().max_diff_lines;
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || {
-        GitReader::get_stash_diff(&path, index, allow_large.unwrap_or(false))
+        GitReader::get_stash_diff_with_limit(&path, index, allow_large.unwrap_or(false), max_lines)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -404,14 +406,22 @@ pub async fn get_commit_files(
 
 #[tauri::command]
 pub async fn get_commit_file_diff(
+    state: State<'_, AppState>,
     repo_path: String,
     commit_id: String,
     file_path: String,
     allow_large: Option<bool>,
 ) -> Result<DiffFile, String> {
+    let max_lines = state.store.load_settings().max_diff_lines;
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || {
-        GitReader::get_commit_file_diff(&path, &commit_id, &file_path, allow_large.unwrap_or(false))
+        GitReader::get_commit_file_diff_with_limit(
+            &path,
+            &commit_id,
+            &file_path,
+            allow_large.unwrap_or(false),
+            max_lines,
+        )
     })
     .await
     .map_err(|e| e.to_string())?
@@ -427,14 +437,22 @@ pub async fn get_status_files(repo_path: String) -> Result<Vec<FileChange>, Stri
 
 #[tauri::command]
 pub async fn get_file_diff(
+    state: State<'_, AppState>,
     repo_path: String,
     file_path: String,
     staged: bool,
     allow_large: Option<bool>,
 ) -> Result<DiffFile, String> {
+    let max_lines = state.store.load_settings().max_diff_lines;
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || {
-        GitReader::get_file_diff(&path, &file_path, staged, allow_large.unwrap_or(false))
+        GitReader::get_file_diff_with_limit(
+            &path,
+            &file_path,
+            staged,
+            allow_large.unwrap_or(false),
+            max_lines,
+        )
     })
     .await
     .map_err(|e| e.to_string())?
@@ -825,6 +843,79 @@ pub async fn pick_directory(app: AppHandle) -> Result<Option<String>, String> {
     rx.await.map_err(|e| e.to_string())
 }
 
+fn launch_with_editor(editor_pref: &str, target: &Path) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        let app_name = match editor_pref {
+            "vscode" => Some("Visual Studio Code"),
+            "cursor" => Some("Cursor"),
+            "zed" => Some("Zed"),
+            "idea" => Some("IntelliJ IDEA"),
+            _ => None,
+        };
+        let mut cmd = std::process::Command::new("open");
+        if let Some(app) = app_name {
+            cmd.arg("-a").arg(app);
+        }
+        cmd.arg(target).spawn().map_err(|e| e.to_string())?;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let target_str = target.to_string_lossy().to_string();
+        match editor_pref {
+            "vscode" => {
+                std::process::Command::new("cmd")
+                    .args(["/C", "code", &target_str])
+                    .spawn()
+                    .map_err(|e| e.to_string())?;
+            }
+            "cursor" => {
+                std::process::Command::new("cmd")
+                    .args(["/C", "cursor", &target_str])
+                    .spawn()
+                    .map_err(|e| e.to_string())?;
+            }
+            "zed" => {
+                std::process::Command::new("cmd")
+                    .args(["/C", "zed", &target_str])
+                    .spawn()
+                    .map_err(|e| e.to_string())?;
+            }
+            _ => {
+                std::process::Command::new("cmd")
+                    .args(["/C", "start", "", &target_str])
+                    .spawn()
+                    .map_err(|e| e.to_string())?;
+            }
+        }
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let bin = match editor_pref {
+            "vscode" => "code",
+            "cursor" => "cursor",
+            "zed" => "zed",
+            "idea" => "idea",
+            _ => "xdg-open",
+        };
+        std::process::Command::new(bin)
+            .arg(target)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn open_in_editor(state: State<'_, AppState>, path: String) -> Result<(), String> {
+    let target = Path::new(&path);
+    if !target.exists() {
+        return Err(format!("Path does not exist: {path}"));
+    }
+    let settings = state.store.load_settings();
+    launch_with_editor(settings.default_editor.as_str(), target)
+}
+
 #[tauri::command]
 pub async fn open_in_terminal(state: State<'_, AppState>, path: String) -> Result<(), String> {
     if !Path::new(&path).exists() {
@@ -1017,33 +1108,17 @@ pub async fn delete_repo_file(repo_path: String, file_path: String) -> Result<()
 }
 
 #[tauri::command]
-pub async fn open_repo_file(repo_path: String, file_path: String) -> Result<(), String> {
+pub async fn open_repo_file(
+    state: State<'_, AppState>,
+    repo_path: String,
+    file_path: String,
+) -> Result<(), String> {
     let target = resolve_safe_repo_path(&repo_path, &file_path)?;
     if !target.exists() {
         return Err(format!("File does not exist: {file_path}"));
     }
-    #[cfg(target_os = "macos")]
-    {
-        std::process::Command::new("open")
-            .arg(&target)
-            .spawn()
-            .map_err(|e| e.to_string())?;
-    }
-    #[cfg(target_os = "windows")]
-    {
-        std::process::Command::new("cmd")
-            .args(["/C", "start", "", &target.to_string_lossy()])
-            .spawn()
-            .map_err(|e| e.to_string())?;
-    }
-    #[cfg(target_os = "linux")]
-    {
-        std::process::Command::new("xdg-open")
-            .arg(&target)
-            .spawn()
-            .map_err(|e| e.to_string())?;
-    }
-    Ok(())
+    let settings = state.store.load_settings();
+    launch_with_editor(settings.default_editor.as_str(), &target)
 }
 
 #[tauri::command]
