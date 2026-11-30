@@ -969,6 +969,12 @@ fn launch_with_editor(editor_pref: &str, target: &Path) -> Result<(), String> {
                     .spawn()
                     .map_err(|e| e.to_string())?;
             }
+            "idea" => {
+                std::process::Command::new("cmd")
+                    .args(["/C", "idea64", &target_str])
+                    .spawn()
+                    .map_err(|e| e.to_string())?;
+            }
             _ => {
                 std::process::Command::new("cmd")
                     .args(["/C", "start", "", &target_str])

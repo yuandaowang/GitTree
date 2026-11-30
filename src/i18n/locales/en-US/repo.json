@@ -19,6 +19,8 @@
     "tagTooltip": "Create or manage tags",
     "stash": "Stash",
     "stashTooltip": "Stash working tree changes",
+    "editor": "Editor",
+    "editorTooltip": "Open Repository in Default Editor",
     "terminal": "Terminal",
     "terminalTooltip": "Open Repository in Terminal",
     "reloadTooltip": "Reload Repository Status"

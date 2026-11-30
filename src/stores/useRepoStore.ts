@@ -216,6 +216,15 @@ function syncDashboardCard(repoPath: string) {
   void useWorkspaceStore.getState().refreshSingleProjectByPath(repoPath);
 }
 
+function createDefaultSession(): RepoSessionSnapshot {
+  const configuredPageSize =
+    useWorkspaceStore.getState().settings.commitGraphPageSize || INITIAL_GRAPH_LIMIT;
+  return {
+    ...DEFAULT_SESSION,
+    graphLimit: configuredPageSize,
+  };
+}
+
 export const useRepoStore = create<RepoState>((set, get) => ({
   currentRepoPath: null,
   sessions: {},
@@ -225,11 +234,7 @@ export const useRepoStore = create<RepoState>((set, get) => ({
     if (state.currentRepoPath === nextRepoPath) return;
 
     const updatedSessions = saveCurrentSession(state);
-    const defaultPageSize = useWorkspaceStore.getState().settings.commitGraphPageSize || INITIAL_GRAPH_LIMIT;
-    const restored = updatedSessions[nextRepoPath] ?? {
-      ...DEFAULT_SESSION,
-      graphLimit: defaultPageSize,
-    };
+    const restored = updatedSessions[nextRepoPath] ?? createDefaultSession();
 
     set({
       sessions: updatedSessions,
@@ -286,7 +291,7 @@ export const useRepoStore = create<RepoState>((set, get) => ({
   focusProjectCommit: (repoPath, commitId) => {
     const state = get();
     const updatedSessions = saveCurrentSession(state);
-    const base = updatedSessions[repoPath] ?? DEFAULT_SESSION;
+    const base = updatedSessions[repoPath] ?? createDefaultSession();
     const nextSession: RepoSessionSnapshot = {
       ...base,
       viewMode: 'history',

@@ -48,6 +48,10 @@ impl ProjectStore {
         self.data_dir.join("settings.json")
     }
 
+    fn settings_bak_path(&self) -> PathBuf {
+        self.data_dir.join("settings.json.bak")
+    }
+
     pub fn load_projects(&self) -> Vec<Project> {
         let _guard = lock_store();
         let path = self.projects_path();
@@ -208,9 +212,18 @@ impl ProjectStore {
     pub fn load_settings(&self) -> AppSettings {
         let _guard = lock_store();
         let path = self.settings_path();
+        let bak = self.settings_bak_path();
         if path.exists() {
             if let Ok(bytes) = fs::read(&path) {
                 if let Ok(settings) = serde_json::from_slice::<AppSettings>(&bytes) {
+                    return settings.normalized();
+                }
+            }
+        }
+        if bak.exists() {
+            if let Ok(bytes) = fs::read(&bak) {
+                if let Ok(settings) = serde_json::from_slice::<AppSettings>(&bytes) {
+                    let _ = fs::copy(&bak, &path);
                     return settings.normalized();
                 }
             }
@@ -224,10 +237,13 @@ impl ProjectStore {
             fs::create_dir_all(&self.data_dir)?;
         }
         let normalized = settings.clone().normalized();
+        let path = self.settings_path();
+        let bak = self.settings_bak_path();
         let tmp = self.data_dir.join("settings.json.tmp");
         let serialized = serde_json::to_vec_pretty(&normalized)?;
         fs::write(&tmp, serialized)?;
-        fs::rename(&tmp, self.settings_path())?;
+        fs::rename(&tmp, &path)?;
+        let _ = fs::copy(&path, &bak);
         Ok(())
     }
 
@@ -253,6 +269,9 @@ impl ProjectStore {
         }
 
         for project in &mut bundle.projects {
+            if project.local_path.trim().is_empty() || project.id.trim().is_empty() {
+                bail!("Backup contains a project with empty id or localPath");
+            }
             project.labels = normalize_labels(&project.labels).map_err(anyhow::Error::msg)?;
         }
 
@@ -386,5 +405,30 @@ mod tests {
         let loaded = store_b.load_projects();
         assert_eq!(loaded[0].labels, vec!["Backend"]);
         assert!(loaded[0].favorite);
+    }
+
+    #[test]
+    fn test_settings_backup_recovery_and_import_validation() {
+        let dir = tempdir().expect("tempdir");
+        let store = ProjectStore::new(dir.path().to_path_buf());
+
+        let custom = AppSettings {
+            scan_depth: 5,
+            default_editor: "cursor".to_string(),
+            ..AppSettings::default()
+        };
+        store.save_settings(&custom).expect("save settings");
+        assert!(store.settings_bak_path().exists());
+
+        fs::write(store.settings_path(), b"corrupted settings").expect("corrupt settings");
+        let recovered = store.load_settings();
+        assert_eq!(recovered.scan_depth, 5);
+        assert_eq!(recovered.default_editor, "cursor");
+
+        let bad_version = br#"{"version": 2, "exportedAt": "2026-01-01T00:00:00Z", "settings": {"refreshInterval":60,"scanDirectories":[],"defaultTerminal":"default","theme":"system"}, "projects": []}"#;
+        assert!(store.import_backup_bytes(bad_version).is_err());
+
+        let empty_path_bundle = br#"{"version": 1, "exportedAt": "2026-01-01T00:00:00Z", "settings": {"refreshInterval":60,"scanDirectories":[],"defaultTerminal":"default","theme":"system"}, "projects": [{"id":"x","name":"x","localPath":"  ","remoteUrl":null,"remoteHost":"local","projectStatus":"ready","gitStatus":null,"createdAt":"2026-01-01T00:00:00Z","lastSynced":null,"lastActivity":null,"favorite":false,"archived":false,"labels":[]}]}"#;
+        assert!(store.import_backup_bytes(empty_path_bundle).is_err());
     }
 }

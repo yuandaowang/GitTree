@@ -127,7 +127,21 @@ export default function App() {
   useEffect(() => {
     if (!settings.autoFetchInterval || settings.autoFetchInterval <= 0) return;
     const timer = window.setInterval(() => {
-      void autoFetchProjects();
+      void autoFetchProjects().then(() => {
+        const repoState = useRepoStore.getState();
+        if (Object.keys(repoState.sessions).length > 0) {
+          useRepoStore.setState((s) => {
+            const nextSessions: typeof s.sessions = {};
+            for (const [k, snap] of Object.entries(s.sessions)) {
+              nextSessions[k] = { ...snap, lastFetchedAt: 0 };
+            }
+            return { sessions: nextSessions };
+          });
+        }
+        if (repoState.currentRepoPath && !repoState.executingCmd) {
+          void repoState.loadRepoData({ silent: true });
+        }
+      });
     }, settings.autoFetchInterval * 1000);
     return () => window.clearInterval(timer);
   }, [settings.autoFetchInterval, autoFetchProjects]);

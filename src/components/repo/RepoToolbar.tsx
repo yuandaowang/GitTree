@@ -14,6 +14,7 @@ import {
   Archive,
   Tag,
   Terminal,
+  Code2,
   ArrowUp,
   ArrowDown,
 } from 'lucide-react';
@@ -51,6 +52,12 @@ export function RepoToolbar({ project }: RepoToolbarProps) {
   const handleOpenTerminal = () => {
     tauriApi.openInTerminal(project.localPath).catch((err) => {
       toast.error(t('dashboard:toast.terminalFailed', { error: String(err) }));
+    });
+  };
+
+  const handleOpenEditor = () => {
+    tauriApi.openInEditor(project.localPath).catch((err) => {
+      toast.error(t('dashboard:toast.editorFailed', { error: String(err) }));
     });
   };
 
@@ -186,6 +193,16 @@ export function RepoToolbar({ project }: RepoToolbarProps) {
 
       {/* Right Controls */}
       <div className="flex items-center gap-1 text-gray-500">
+        <button
+          type="button"
+          onClick={handleOpenEditor}
+          className="flex items-center gap-1 px-2.5 py-1.5 rounded-md hover:bg-gray-200/60 dark:hover:bg-gray-800 text-xs font-medium text-gray-700 dark:text-gray-300 transition-colors"
+          title={t('repo:toolbar.editorTooltip')}
+        >
+          <Code2 className="w-3.5 h-3.5" />
+          <span>{t('repo:toolbar.editor')}</span>
+        </button>
+
         <button
           type="button"
           onClick={handleOpenTerminal}

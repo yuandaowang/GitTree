@@ -543,4 +543,20 @@ mod tests {
         assert_eq!(norm.commit_graph_page_size, 50);
         assert_eq!(norm.default_diff_mode, "unified");
     }
+
+    #[test]
+    fn test_settings_legacy_vscode_terminal_json_migration() {
+        let legacy_json = r#"{
+            "refreshInterval": 60,
+            "scanDirectories": [],
+            "defaultTerminal": "vscode",
+            "theme": "dark"
+        }"#;
+        let parsed = serde_json::from_str::<AppSettings>(legacy_json)
+            .expect("Legacy vscode terminal settings should deserialize")
+            .normalized();
+        assert_eq!(parsed.default_terminal, "default");
+        assert_eq!(parsed.default_editor, "vscode");
+        assert_eq!(parsed.theme, "dark");
+    }
 }
