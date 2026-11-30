@@ -574,7 +574,11 @@ pub async fn git_unset_local_identity(
 }
 
 #[tauri::command]
-pub async fn get_branches(repo_path: String) -> Result<Vec<BranchInfo>, String> {
+pub async fn get_branches(
+    state: State<'_, AppState>,
+    repo_path: String,
+) -> Result<Vec<BranchInfo>, String> {
+    ensure_registered_repo(&state, &repo_path)?;
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || GitReader::get_branches(&path))
         .await
@@ -582,7 +586,11 @@ pub async fn get_branches(repo_path: String) -> Result<Vec<BranchInfo>, String> 
 }
 
 #[tauri::command]
-pub async fn get_remotes(repo_path: String) -> Result<Vec<RemoteInfo>, String> {
+pub async fn get_remotes(
+    state: State<'_, AppState>,
+    repo_path: String,
+) -> Result<Vec<RemoteInfo>, String> {
+    ensure_registered_repo(&state, &repo_path)?;
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || GitReader::get_remotes(&path))
         .await
@@ -590,7 +598,11 @@ pub async fn get_remotes(repo_path: String) -> Result<Vec<RemoteInfo>, String> {
 }
 
 #[tauri::command]
-pub async fn get_tags(repo_path: String) -> Result<Vec<TagInfo>, String> {
+pub async fn get_tags(
+    state: State<'_, AppState>,
+    repo_path: String,
+) -> Result<Vec<TagInfo>, String> {
+    ensure_registered_repo(&state, &repo_path)?;
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || GitReader::get_tags(&path))
         .await
@@ -598,7 +610,11 @@ pub async fn get_tags(repo_path: String) -> Result<Vec<TagInfo>, String> {
 }
 
 #[tauri::command]
-pub async fn get_stashes(repo_path: String) -> Result<Vec<StashInfo>, String> {
+pub async fn get_stashes(
+    state: State<'_, AppState>,
+    repo_path: String,
+) -> Result<Vec<StashInfo>, String> {
+    ensure_registered_repo(&state, &repo_path)?;
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || GitReader::get_stashes(&path))
         .await
@@ -606,7 +622,11 @@ pub async fn get_stashes(repo_path: String) -> Result<Vec<StashInfo>, String> {
 }
 
 #[tauri::command]
-pub async fn get_worktrees(repo_path: String) -> Result<Vec<WorktreeInfo>, String> {
+pub async fn get_worktrees(
+    state: State<'_, AppState>,
+    repo_path: String,
+) -> Result<Vec<WorktreeInfo>, String> {
+    ensure_registered_repo(&state, &repo_path)?;
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || GitCli::list_worktrees(&path))
         .await
@@ -637,10 +657,12 @@ pub async fn git_add_worktree(
 
 #[tauri::command]
 pub async fn git_remove_worktree(
+    state: State<'_, AppState>,
     repo_path: String,
     worktree_path: String,
     force: bool,
 ) -> Result<GitExecResult, String> {
+    ensure_registered_repo(&state, &repo_path)?;
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || GitCli::remove_worktree(&path, &worktree_path, force))
         .await
@@ -648,7 +670,11 @@ pub async fn git_remove_worktree(
 }
 
 #[tauri::command]
-pub async fn git_prune_worktrees(repo_path: String) -> Result<GitExecResult, String> {
+pub async fn git_prune_worktrees(
+    state: State<'_, AppState>,
+    repo_path: String,
+) -> Result<GitExecResult, String> {
+    ensure_registered_repo(&state, &repo_path)?;
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || GitCli::prune_worktrees(&path))
         .await
@@ -657,9 +683,11 @@ pub async fn git_prune_worktrees(repo_path: String) -> Result<GitExecResult, Str
 
 #[tauri::command]
 pub async fn get_reflog(
+    state: State<'_, AppState>,
     repo_path: String,
     limit: Option<usize>,
 ) -> Result<Vec<ReflogEntry>, String> {
+    ensure_registered_repo(&state, &repo_path)?;
     let path = PathBuf::from(repo_path);
     let max_entries = limit.unwrap_or(100);
     tokio::task::spawn_blocking(move || GitCli::get_reflog(&path, max_entries))
@@ -669,10 +697,12 @@ pub async fn get_reflog(
 
 #[tauri::command]
 pub async fn get_repo_insights(
+    state: State<'_, AppState>,
     repo_path: String,
     window_days: Option<u32>,
     max_commits: Option<usize>,
 ) -> Result<RepoInsightsSummary, String> {
+    ensure_registered_repo(&state, &repo_path)?;
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || {
         GitInsights::collect_repo_insights(&path, window_days, max_commits)
@@ -683,10 +713,12 @@ pub async fn get_repo_insights(
 
 #[tauri::command]
 pub async fn compare_refs(
+    state: State<'_, AppState>,
     repo_path: String,
     base_ref: String,
     head_ref: String,
 ) -> Result<RepoCompareSummary, String> {
+    ensure_registered_repo(&state, &repo_path)?;
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || GitInsights::compare_refs(&path, &base_ref, &head_ref))
         .await
@@ -738,10 +770,12 @@ pub async fn get_stash_diff(
 
 #[tauri::command]
 pub async fn get_commits(
+    state: State<'_, AppState>,
     repo_path: String,
     limit: usize,
     skip: usize,
 ) -> Result<Vec<CommitInfo>, String> {
+    ensure_registered_repo(&state, &repo_path)?;
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || GitReader::get_commits(&path, limit, skip))
         .await
@@ -750,9 +784,11 @@ pub async fn get_commits(
 
 #[tauri::command]
 pub async fn get_commit_files(
+    state: State<'_, AppState>,
     repo_path: String,
     commit_id: String,
 ) -> Result<Vec<CommitFileChange>, String> {
+    ensure_registered_repo(&state, &repo_path)?;
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || GitReader::get_commit_files(&path, &commit_id))
         .await
@@ -907,8 +943,10 @@ pub async fn git_remote_rename(
 
 #[tauri::command]
 pub async fn get_submodules(
+    state: State<'_, AppState>,
     repo_path: String,
 ) -> Result<Vec<crate::models::SubmoduleInfo>, String> {
+    ensure_registered_repo(&state, &repo_path)?;
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || GitReader::get_submodules(&path))
         .await
@@ -1204,7 +1242,11 @@ pub async fn git_rebase(
 }
 
 #[tauri::command]
-pub async fn get_rebase_state(repo_path: String) -> Result<RebaseStateInfo, String> {
+pub async fn get_rebase_state(
+    state: State<'_, AppState>,
+    repo_path: String,
+) -> Result<RebaseStateInfo, String> {
+    ensure_registered_repo(&state, &repo_path)?;
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || GitCli::get_rebase_state(&path))
         .await
@@ -1213,9 +1255,11 @@ pub async fn get_rebase_state(repo_path: String) -> Result<RebaseStateInfo, Stri
 
 #[tauri::command]
 pub async fn get_rebase_commits(
+    state: State<'_, AppState>,
     repo_path: String,
     base_commit_id: String,
 ) -> Result<Vec<CommitInfo>, String> {
+    ensure_registered_repo(&state, &repo_path)?;
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || GitCli::get_rebase_commits(&path, &base_commit_id))
         .await
@@ -1252,7 +1296,11 @@ pub async fn git_rebase_action(
 }
 
 #[tauri::command]
-pub async fn get_bisect_state(repo_path: String) -> Result<BisectStateInfo, String> {
+pub async fn get_bisect_state(
+    state: State<'_, AppState>,
+    repo_path: String,
+) -> Result<BisectStateInfo, String> {
+    ensure_registered_repo(&state, &repo_path)?;
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || GitCli::get_bisect_state(&path))
         .await
@@ -1297,10 +1345,12 @@ pub async fn git_bisect_reset(
 
 #[tauri::command]
 pub async fn git_rename_branch(
+    state: State<'_, AppState>,
     repo_path: String,
     old_name: String,
     new_name: String,
 ) -> Result<GitExecResult, String> {
+    ensure_registered_repo(&state, &repo_path)?;
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || GitCli::rename_branch(&path, &old_name, &new_name))
         .await
@@ -1309,11 +1359,13 @@ pub async fn git_rename_branch(
 
 #[tauri::command]
 pub async fn git_create_tag(
+    state: State<'_, AppState>,
     repo_path: String,
     tag_name: String,
     message: Option<String>,
     target_commit: Option<String>,
 ) -> Result<GitExecResult, String> {
+    ensure_registered_repo(&state, &repo_path)?;
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || {
         GitCli::create_tag(
@@ -1344,7 +1396,12 @@ pub async fn git_push_tag(
 }
 
 #[tauri::command]
-pub async fn git_delete_tag(repo_path: String, tag_name: String) -> Result<GitExecResult, String> {
+pub async fn git_delete_tag(
+    state: State<'_, AppState>,
+    repo_path: String,
+    tag_name: String,
+) -> Result<GitExecResult, String> {
+    ensure_registered_repo(&state, &repo_path)?;
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || GitCli::delete_tag(&path, &tag_name))
         .await
@@ -1367,10 +1424,12 @@ pub async fn git_delete_remote_tag(
 
 #[tauri::command]
 pub async fn git_stash(
+    state: State<'_, AppState>,
     repo_path: String,
     message: Option<String>,
     include_untracked: bool,
 ) -> Result<GitExecResult, String> {
+    ensure_registered_repo(&state, &repo_path)?;
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || GitCli::stash(&path, message.as_deref(), include_untracked))
         .await
@@ -1401,7 +1460,12 @@ pub async fn git_stash_pop(
 }
 
 #[tauri::command]
-pub async fn git_stash_drop(repo_path: String, index: usize) -> Result<GitExecResult, String> {
+pub async fn git_stash_drop(
+    state: State<'_, AppState>,
+    repo_path: String,
+    index: usize,
+) -> Result<GitExecResult, String> {
+    ensure_registered_repo(&state, &repo_path)?;
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || GitCli::stash_drop(&path, index))
         .await
@@ -1410,10 +1474,12 @@ pub async fn git_stash_drop(repo_path: String, index: usize) -> Result<GitExecRe
 
 #[tauri::command]
 pub async fn get_commit_graph(
+    state: State<'_, AppState>,
     repo_path: String,
     limit: usize,
     skip: usize,
 ) -> Result<Vec<GraphNode>, String> {
+    ensure_registered_repo(&state, &repo_path)?;
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || GitGraph::build_graph(&path, limit, skip))
         .await
@@ -1428,6 +1494,7 @@ pub async fn git_create_branch(
     checkout: bool,
     start_point: Option<String>,
 ) -> Result<GitExecResult, String> {
+    ensure_registered_repo(&state, &repo_path)?;
     if checkout {
         ensure_trusted(&state, &repo_path)?;
     }
@@ -1506,10 +1573,12 @@ pub async fn git_delete_remote_branch(
 
 #[tauri::command]
 pub async fn git_set_branch_upstream(
+    state: State<'_, AppState>,
     repo_path: String,
     branch_name: String,
     upstream: Option<String>,
 ) -> Result<GitExecResult, String> {
+    ensure_registered_repo(&state, &repo_path)?;
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || {
         GitCli::set_branch_upstream(&path, &branch_name, upstream.as_deref())

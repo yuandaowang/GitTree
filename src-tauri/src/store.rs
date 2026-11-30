@@ -106,15 +106,18 @@ impl ProjectStore {
         self.write_projects_unlocked(projects)
     }
 
-    pub fn upsert_project(&self, project: Project) -> Result<()> {
+    pub fn upsert_project(&self, mut project: Project) -> Result<()> {
         let _guard = lock_store();
         let mut projects = self.read_projects_unlocked();
         if let Some(existing) = projects
             .iter_mut()
             .find(|p| p.id == project.id || p.local_path == project.local_path)
         {
+            // Trust is changed only through set_project_trust, not by saving the card.
+            project.trusted = existing.trusted;
             *existing = project;
         } else {
+            project.trusted = false;
             projects.push(project);
         }
         self.write_projects_unlocked(&projects)
@@ -477,6 +480,39 @@ mod tests {
 
         let empty_path_bundle = br#"{"version": 1, "exportedAt": "2026-01-01T00:00:00Z", "settings": {"refreshInterval":60,"scanDirectories":[],"defaultTerminal":"default","theme":"system"}, "projects": [{"id":"x","name":"x","localPath":"  ","remoteUrl":null,"remoteHost":"local","projectStatus":"ready","gitStatus":null,"createdAt":"2026-01-01T00:00:00Z","lastSynced":null,"lastActivity":null,"favorite":false,"archived":false,"labels":[]}]}"#;
         assert!(store.import_backup_bytes(empty_path_bundle).is_err());
+    }
+
+    #[test]
+    fn upsert_cannot_grant_trust() {
+        let dir = tempdir().expect("tempdir");
+        let store = ProjectStore::new(dir.path().to_path_buf());
+        let mut project = Project {
+            id: "repo1".to_string(),
+            name: "Repo 1".to_string(),
+            local_path: "/tmp/repo1".to_string(),
+            remote_url: None,
+            remote_host: RemoteHost::Local,
+            project_status: ProjectStatus::Ready,
+            git_status: None,
+            created_at: "2026-01-01T00:00:00Z".to_string(),
+            last_synced: None,
+            last_activity: None,
+            favorite: false,
+            archived: false,
+            labels: Vec::new(),
+            description: None,
+            trusted: true,
+        };
+        store.upsert_project(project.clone()).expect("insert");
+        assert!(!store.load_projects()[0].trusted);
+
+        store.set_project_trust("repo1", true).expect("trust");
+        project.name = "Renamed".to_string();
+        project.trusted = false;
+        store.upsert_project(project).expect("update");
+        let loaded = store.load_projects();
+        assert_eq!(loaded[0].name, "Renamed");
+        assert!(loaded[0].trusted);
     }
 
     #[test]

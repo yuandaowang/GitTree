@@ -1959,10 +1959,14 @@ impl GitCli {
     }
 
     pub fn remove_worktree(repo_path: &Path, worktree_path: &str, force: bool) -> GitExecResult {
+        let Ok(worktree_path) = reject_option_token(worktree_path) else {
+            return invalid_input("Invalid worktree path".to_string());
+        };
         let mut args = vec!["worktree", "remove"];
         if force {
             args.push("--force");
         }
+        args.push("--");
         args.push(worktree_path);
         Self::run_git(repo_path, &args, Duration::from_secs(15))
     }
