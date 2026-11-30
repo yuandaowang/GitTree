@@ -4,6 +4,7 @@ import { useShallow } from 'zustand/react/shallow';
 import type { Project } from '../../types';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { confirmDialog } from '../../stores/useConfirmStore';
+import { Tooltip } from '../common/Tooltip';
 import { labelCatalog, labelColorClass } from '../../lib/labels';
 import { resolveProjectStatusStyle } from '../../lib/projectStatus';
 import { formatRelativeTime } from '../../lib/format';
@@ -648,69 +649,73 @@ export const ProjectCard = React.memo(function ProjectCard({ project }: ProjectC
 
       {/* Bottom Compact Git Status Row */}
       <div className="flex items-center justify-between pt-2 border-t border-gray-100 dark:border-gray-800/80 text-xs">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <span
-            className="inline-flex items-center gap-1.5 min-w-0"
-            title={statusTooltip}
-          >
-            <span
-              className={`w-2 h-2 rounded-full shrink-0 ${statusStyle.dotClass}`}
-              aria-hidden="true"
-            />
-            <span className="font-mono font-bold text-gray-900 dark:text-gray-100 truncate text-[11px] max-w-[140px]">
-              {currentBranch}
+        <div className="flex items-center gap-1.5 min-w-0">
+          <Tooltip content={statusTooltip}>
+            <span className="inline-flex items-center gap-1.5 min-w-0 px-1 py-0.5 -ml-1 rounded hover:bg-gray-100 dark:hover:bg-gray-800/70 transition-colors">
+              <span
+                className={`w-2 h-2 rounded-full shrink-0 ${statusStyle.dotClass}`}
+                aria-hidden="true"
+              />
+              <span className="font-mono font-bold text-gray-900 dark:text-gray-100 truncate text-[11px] max-w-[140px]">
+                {currentBranch}
+              </span>
             </span>
-          </span>
+          </Tooltip>
 
           {hasRemote ? (
-            <div className="flex items-center gap-1.5 text-gray-500 dark:text-gray-400 text-[11px]">
-              <span
-                className={`inline-flex items-center gap-0.5 font-mono ${
-                  ahead > 0 ? 'text-amber-600 dark:text-amber-400 font-bold' : ''
-                }`}
-                title={t('dashboard:card.aheadTooltip', { count: ahead })}
-              >
-                <ArrowUp className="w-3 h-3" />
-                <span>{ahead}</span>
-              </span>
+            <div className="flex items-center gap-0.5 text-gray-500 dark:text-gray-400 text-[11px]">
+              <Tooltip content={t('dashboard:card.aheadTooltip', { count: ahead })}>
+                <span
+                  className={`inline-flex items-center gap-0.5 font-mono px-1.5 py-0.5 rounded hover:bg-gray-100 dark:hover:bg-gray-800/70 transition-colors ${
+                    ahead > 0 ? 'text-amber-600 dark:text-amber-400 font-bold' : ''
+                  }`}
+                >
+                  <ArrowUp className="w-3 h-3" />
+                  <span>{ahead}</span>
+                </span>
+              </Tooltip>
 
-              <span
-                className={`inline-flex items-center gap-0.5 font-mono ${
-                  behind > 0 ? 'text-amber-600 dark:text-amber-400 font-bold' : ''
-                }`}
-                title={t('dashboard:card.behindTooltip', { count: behind })}
-              >
-                <ArrowDown className="w-3 h-3" />
-                <span>{behind}</span>
-              </span>
+              <Tooltip content={t('dashboard:card.behindTooltip', { count: behind })}>
+                <span
+                  className={`inline-flex items-center gap-0.5 font-mono px-1.5 py-0.5 rounded hover:bg-gray-100 dark:hover:bg-gray-800/70 transition-colors ${
+                    behind > 0 ? 'text-amber-600 dark:text-amber-400 font-bold' : ''
+                  }`}
+                >
+                  <ArrowDown className="w-3 h-3" />
+                  <span>{behind}</span>
+                </span>
+              </Tooltip>
             </div>
           ) : (
-            <span className="text-[10px] text-gray-400 font-medium">
+            <span className="text-[10px] text-gray-400 font-medium px-1">
               {t('common:status.notConnected')}
             </span>
           )}
 
-          <span
-            className={`inline-flex items-center gap-0.5 text-[11px] font-mono ${
-              uncommitted > 0
-                ? 'text-rose-600 dark:text-rose-400 font-bold'
-                : 'text-gray-500 dark:text-gray-400'
-            }`}
-            title={t('dashboard:card.uncommittedTooltip', { count: uncommitted })}
-          >
-            <FileDiff className="w-3 h-3" />
-            <span>{uncommitted}</span>
-          </span>
+          <Tooltip content={t('dashboard:card.uncommittedTooltip', { count: uncommitted })}>
+            <span
+              className={`inline-flex items-center gap-0.5 text-[11px] font-mono px-1.5 py-0.5 rounded hover:bg-gray-100 dark:hover:bg-gray-800/70 transition-colors ${
+                uncommitted > 0
+                  ? 'text-rose-600 dark:text-rose-400 font-bold'
+                  : 'text-gray-500 dark:text-gray-400'
+              }`}
+            >
+              <FileDiff className="w-3 h-3" />
+              <span>{uncommitted}</span>
+            </span>
+          </Tooltip>
         </div>
 
-        <button
-          type="button"
-          onClick={handleOpenTerminal}
-          className="p-1 rounded text-gray-400 hover:text-teal-600 hover:bg-teal-50 dark:hover:bg-teal-950/40 transition-colors"
-          title={t('dashboard:card.openTerminalTooltip')}
-        >
-          <Terminal className="w-3.5 h-3.5" />
-        </button>
+        <Tooltip content={t('dashboard:card.openTerminalTooltip')}>
+          <button
+            type="button"
+            onClick={handleOpenTerminal}
+            className="p-1 rounded text-gray-400 hover:text-teal-600 hover:bg-teal-50 dark:hover:bg-teal-950/40 transition-colors"
+            aria-label={t('dashboard:card.openTerminalTooltip')}
+          >
+            <Terminal className="w-3.5 h-3.5" />
+          </button>
+        </Tooltip>
       </div>
     </div>
   );
