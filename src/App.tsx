@@ -1,17 +1,22 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { useTranslation } from 'react-i18next';
-import { X } from 'lucide-react';
+import { X, Copy, Check } from 'lucide-react';
 import { useWorkspaceStore } from './stores/useWorkspaceStore';
 import { useRepoStore } from './stores/useRepoStore';
 import { TabBar } from './components/layout/TabBar';
 import { Dashboard } from './components/dashboard/Dashboard';
 import { RepoWorkspace } from './components/repo/RepoWorkspace';
 import { SettingsModal } from './components/settings/SettingsModal';
-import toast, { Toaster, ToastBar, resolveValue } from 'react-hot-toast';
+import toast, {
+  Toaster,
+  ToastBar,
+  resolveValue,
+  type Toast,
+  type Renderable,
+} from 'react-hot-toast';
 
 export default function App() {
-  const { t } = useTranslation('common');
   const {
     tabs,
     activeTabId,
@@ -222,25 +227,7 @@ export default function App() {
               maxWidth: 'min(440px, calc(100vw - 2rem))',
             }}
           >
-            {({ icon }) => (
-              <div className="flex items-start gap-2.5 px-3.5 py-2.5 rounded-xl bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 border border-gray-200 dark:border-gray-700 shadow-lg text-xs leading-relaxed w-full max-w-[min(440px,calc(100vw-2rem))] overflow-hidden">
-                <div className="shrink-0 mt-0.5">{icon}</div>
-                <div className="flex-1 min-w-0 max-h-36 overflow-y-auto [overflow-wrap:anywhere] whitespace-pre-wrap">
-                  {resolveValue(toastItem.message, toastItem)}
-                </div>
-                {toastItem.type !== 'loading' && (
-                  <button
-                    type="button"
-                    onClick={() => toast.dismiss(toastItem.id)}
-                    aria-label={t('actions.close')}
-                    title={t('actions.close')}
-                    className="shrink-0 mt-0.5 p-0.5 rounded text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition-colors"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
-            )}
+            {({ icon }) => <ToastCard toastItem={toastItem} icon={icon} />}
           </ToastBar>
         )}
       </Toaster>
@@ -263,6 +250,100 @@ export default function App() {
 
       {/* Global Settings Modal */}
       <SettingsModal isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} />
+    </div>
+  );
+}
+
+function ToastCard({ toastItem, icon }: { toastItem: Toast; icon: Renderable }) {
+  const { t } = useTranslation('common');
+  const [copied, setCopied] = useState(false);
+  const msgRef = useRef<HTMLDivElement>(null);
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+      }
+    };
+  }, []);
+
+  const renderedMessage = resolveValue(toastItem.message, toastItem);
+
+  const handleCopy = async () => {
+    const rawText =
+      typeof renderedMessage === 'string'
+        ? renderedMessage
+        : msgRef.current?.innerText?.trim() || '';
+    if (!rawText) return;
+
+    try {
+      await navigator.clipboard.writeText(rawText);
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = rawText;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+    }
+
+    setCopied(true);
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+    }
+    timerRef.current = window.setTimeout(() => setCopied(false), 1800);
+  };
+
+  return (
+    <div className="flex items-start gap-2.5 px-3.5 py-2.5 rounded-xl bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 border border-gray-200 dark:border-gray-700 shadow-lg text-xs leading-relaxed w-full max-w-[min(440px,calc(100vw-2rem))] overflow-hidden">
+      <div className="shrink-0 mt-0.5">{icon}</div>
+      <div
+        ref={msgRef}
+        className="flex-1 min-w-0 max-h-36 overflow-y-auto [overflow-wrap:anywhere] whitespace-pre-wrap select-text"
+      >
+        {renderedMessage}
+      </div>
+      <div className="flex items-center gap-1 shrink-0 mt-0.5">
+        {toastItem.type === 'error' && (
+          <button
+            type="button"
+            onClick={() => void handleCopy()}
+            aria-label={t('actions.copyError')}
+            title={t('actions.copyError')}
+            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium transition-colors ${
+              copied
+                ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                : 'text-gray-500 hover:text-gray-700 hover:bg-gray-100 dark:text-gray-400 dark:hover:text-gray-200 dark:hover:bg-gray-800'
+            }`}
+          >
+            {copied ? (
+              <>
+                <Check className="w-3 h-3 shrink-0" />
+                <span>{t('actions.copied')}</span>
+              </>
+            ) : (
+              <>
+                <Copy className="w-3 h-3 shrink-0" />
+                <span>{t('actions.copy')}</span>
+              </>
+            )}
+          </button>
+        )}
+        {toastItem.type !== 'loading' && (
+          <button
+            type="button"
+            onClick={() => toast.dismiss(toastItem.id)}
+            aria-label={t('actions.close')}
+            title={t('actions.close')}
+            className="p-0.5 rounded text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition-colors"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        )}
+      </div>
     </div>
   );
 }

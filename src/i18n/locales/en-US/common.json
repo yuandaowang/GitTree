@@ -9,6 +9,8 @@
     "browse": "Browse",
     "refresh": "Refresh",
     "copy": "Copy",
+    "copied": "Copied",
+    "copyError": "Copy error log",
     "clear": "Clear",
     "confirm": "Confirm",
     "dismiss": "Dismiss"
