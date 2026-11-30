@@ -3,6 +3,7 @@ use crate::importer::{BitGitImporter, SourceTreeImporter};
 use crate::models::{
     normalize_labels, AppSettings, BranchInfo, CommitFileChange, CommitInfo, DiffFile, FileChange,
     GitExecResult, Project, ProjectStatus, RemoteHost, StashInfo, TagInfo,
+    WorkspaceActivitySummary,
 };
 use crate::scanner::RepositoryScanner;
 use crate::store::ProjectStore;
@@ -281,6 +282,19 @@ pub async fn refresh_all_projects(state: State<'_, AppState>) -> Result<Vec<Proj
         .save_projects(&updated)
         .map_err(|e| e.to_string())?;
     Ok(updated)
+}
+
+#[tauri::command]
+pub async fn get_workspace_activity(
+    state: State<'_, AppState>,
+    project_ids: Option<Vec<String>>,
+) -> Result<WorkspaceActivitySummary, String> {
+    let mut projects = state.store.load_projects();
+    if let Some(ids) = project_ids {
+        let allowed: std::collections::HashSet<String> = ids.into_iter().collect();
+        projects.retain(|p| allowed.contains(&p.id));
+    }
+    Ok(state.git_pool.collect_workspace_activity(projects).await)
 }
 
 #[tauri::command]

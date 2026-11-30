@@ -11,6 +11,7 @@ import type {
   DiffFile,
   GitExecResult,
   AppSettings,
+  WorkspaceActivitySummary,
 } from '../types';
 
 export const tauriApi = {
@@ -40,6 +41,8 @@ export const tauriApi = {
   refreshProjectStatus: (projectId: string) =>
     invoke<Project>('refresh_project_status', { projectId }),
   refreshAllProjects: () => invoke<Project[]>('refresh_all_projects'),
+  getWorkspaceActivity: (projectIds?: string[]) =>
+    invoke<WorkspaceActivitySummary>('get_workspace_activity', { projectIds }),
   getBranches: (repoPath: string) => invoke<BranchInfo[]>('get_branches', { repoPath }),
   getTags: (repoPath: string) => invoke<TagInfo[]>('get_tags', { repoPath }),
   getStashes: (repoPath: string) => invoke<StashInfo[]>('get_stashes', { repoPath }),

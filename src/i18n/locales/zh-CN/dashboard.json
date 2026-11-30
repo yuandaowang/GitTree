@@ -178,6 +178,57 @@
       "successToast": "已从 BitGit 成功导入 {{count}} 个项目及标签！"
     }
   },
+  "activity": {
+    "loading": "正在并发汇总全部仓库提交动态...",
+    "loadFailed": "加载最近动态失败: {{error}}",
+    "kpi": {
+      "commitsYear": "近一年总提交",
+      "commitsSub": "近 7 天 {{week}} 次 · 近 30 天 {{month}} 次",
+      "streak": "连续提交天数",
+      "streakValue": "{{count}} 天",
+      "streakSub": "最长连击: {{max}} 天",
+      "activeRepos": "30 天活跃仓库",
+      "activeReposSub": "{{dirty}} 个待提交 · {{unpushed}} 个待推送",
+      "peakWindow": "高产编码时段",
+      "peakWindowNone": "暂无明显规律",
+      "peakWindowSub": "峰值小时累计 {{count}} 次提交"
+    },
+    "heatmap": {
+      "title": "过去一年共 {{count}} 次代码提交",
+      "subtitle": "点击任意点阵方格，可按当天日期筛选下方提交时间线",
+      "legendLess": "少",
+      "legendMore": "多",
+      "cellTooltip": "{{date}}：共 {{count}} 次提交（涉及 {{repos}} 个仓库）",
+      "cellEmptyTooltip": "{{date}}：无提交记录",
+      "weekdays": {
+        "mon": "周一",
+        "wed": "周三",
+        "fri": "周五"
+      },
+      "selectedDayBadge": "已筛选日期: {{date}}（{{count}} 条）",
+      "clearDayFilter": "清除日期筛选"
+    },
+    "insights": {
+      "topReposTitle": "仓库活跃度排行 (近 30 天)",
+      "topReposEmpty": "暂无活跃仓库提交记录。",
+      "commitsBadge": "{{count}} 次提交",
+      "yearlyCount": "年 {{count}}",
+      "rhythmTitle": "编码节律分布",
+      "hourlyLabel": "24 小时时段分布 (0–23点)",
+      "weekdayLabel": "星期活跃分布",
+      "weekdaysShort": ["一", "二", "三", "四", "五", "六", "日"],
+      "contributorsTitle": "活跃提交者"
+    },
+    "feed": {
+      "tabTimeline": "全局提交时间线",
+      "tabRepositories": "活跃仓库列表 ({{count}})",
+      "emptyTimeline": "当前筛选条件下暂无提交记录。",
+      "emptyDayTimeline": "{{date}} 暂无可展示的明细（仅缓存最近 500 条全局提交）。",
+      "today": "今天",
+      "yesterday": "昨天",
+      "openCommitTooltip": "跳转到该仓库历史图谱查看提交详情"
+    }
+  },
   "toast": {
     "loadFailed": "加载项目列表失败: {{error}}",
     "refreshed": "已刷新 {{count}} 个仓库",

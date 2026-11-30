@@ -51,6 +51,7 @@ pub fn run() {
             commands::git_clone,
             commands::refresh_project_status,
             commands::refresh_all_projects,
+            commands::get_workspace_activity,
             commands::get_branches,
             commands::get_tags,
             commands::get_stashes,

@@ -244,6 +244,69 @@ pub struct GitExecResult {
     pub stderr: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DailyCommitBucket {
+    pub date: String,
+    pub count: usize,
+    pub repo_count: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectActivityRank {
+    pub project_id: String,
+    pub project_name: String,
+    pub local_path: String,
+    pub branch: Option<String>,
+    pub commit_count_30d: usize,
+    pub commit_count_365d: usize,
+    pub last_timestamp: Option<i64>,
+    pub uncommitted_files: usize,
+    pub unpushed_commits: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AuthorActivityStat {
+    pub name: String,
+    pub email: String,
+    pub commit_count: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectCommitEvent {
+    pub project_id: String,
+    pub project_name: String,
+    pub branch: Option<String>,
+    pub commit_id: String,
+    pub short_id: String,
+    pub summary: String,
+    pub author_name: String,
+    pub author_email: String,
+    pub timestamp: i64,
+    pub date_key: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceActivitySummary {
+    pub total_commits_365d: usize,
+    pub total_commits_30d: usize,
+    pub total_commits_7d: usize,
+    pub active_repos_30d: usize,
+    pub total_repos: usize,
+    pub current_streak_days: usize,
+    pub longest_streak_days: usize,
+    pub daily_counts: Vec<DailyCommitBucket>,
+    pub hourly_histogram: Vec<usize>,
+    pub weekday_histogram: Vec<usize>,
+    pub top_projects: Vec<ProjectActivityRank>,
+    pub top_authors: Vec<AuthorActivityStat>,
+    pub recent_commits: Vec<ProjectCommitEvent>,
+}
+
 fn default_language() -> String {
     "system".to_string()
 }

@@ -151,3 +151,56 @@ export interface AppSettings {
   theme: 'light' | 'dark' | 'system';
   language?: LanguagePreference;
 }
+
+export interface DailyCommitBucket {
+  date: string;
+  count: number;
+  repoCount: number;
+}
+
+export interface ProjectActivityRank {
+  projectId: string;
+  projectName: string;
+  localPath: string;
+  branch: string | null;
+  commitCount30d: number;
+  commitCount365d: number;
+  lastTimestamp: number | null;
+  uncommittedFiles: number;
+  unpushedCommits: number;
+}
+
+export interface AuthorActivityStat {
+  name: string;
+  email: string;
+  commitCount: number;
+}
+
+export interface ProjectCommitEvent {
+  projectId: string;
+  projectName: string;
+  branch: string | null;
+  commitId: string;
+  shortId: string;
+  summary: string;
+  authorName: string;
+  authorEmail: string;
+  timestamp: number;
+  dateKey: string;
+}
+
+export interface WorkspaceActivitySummary {
+  totalCommits365d: number;
+  totalCommits30d: number;
+  totalCommits7d: number;
+  activeRepos30d: number;
+  totalRepos: number;
+  currentStreakDays: number;
+  longestStreakDays: number;
+  dailyCounts: DailyCommitBucket[];
+  hourlyHistogram: number[];
+  weekdayHistogram: number[];
+  topProjects: ProjectActivityRank[];
+  topAuthors: AuthorActivityStat[];
+  recentCommits: ProjectCommitEvent[];
+}

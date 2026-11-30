@@ -178,6 +178,57 @@
       "successToast": "Successfully imported {{count}} projects and labels from BitGit!"
     }
   },
+  "activity": {
+    "loading": "Aggregating commit activity across repositories...",
+    "loadFailed": "Failed to load activity analytics: {{error}}",
+    "kpi": {
+      "commitsYear": "Commits (Last 52 Weeks)",
+      "commitsSub": "{{week}} last 7d · {{month}} last 30d",
+      "streak": "Commit Streak",
+      "streakValue": "{{count}} days",
+      "streakSub": "Longest streak: {{max}} days",
+      "activeRepos": "Active Repositories (30d)",
+      "activeReposSub": "{{dirty}} dirty · {{unpushed}} unpushed",
+      "peakWindow": "Peak Coding Window",
+      "peakWindowNone": "No recent pattern",
+      "peakWindowSub": "{{count}} commits in peak hour"
+    },
+    "heatmap": {
+      "title": "{{count}} commits in the last year",
+      "subtitle": "Click any square to filter the commit timeline by date",
+      "legendLess": "Less",
+      "legendMore": "More",
+      "cellTooltip": "{{date}}: {{count}} commits across {{repos}} repos",
+      "cellEmptyTooltip": "{{date}}: No commits",
+      "weekdays": {
+        "mon": "Mon",
+        "wed": "Wed",
+        "fri": "Fri"
+      },
+      "selectedDayBadge": "Filtered: {{date}} ({{count}})",
+      "clearDayFilter": "Clear date filter"
+    },
+    "insights": {
+      "topReposTitle": "Most Active Repositories (30d)",
+      "topReposEmpty": "No repository commits recorded yet.",
+      "commitsBadge": "{{count}} commits",
+      "yearlyCount": "{{count}} / yr",
+      "rhythmTitle": "Coding Rhythm",
+      "hourlyLabel": "By Hour of Day (0–23h)",
+      "weekdayLabel": "By Day of Week",
+      "weekdaysShort": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+      "contributorsTitle": "Top Contributors"
+    },
+    "feed": {
+      "tabTimeline": "Commit Timeline",
+      "tabRepositories": "Repositories ({{count}})",
+      "emptyTimeline": "No commits found for this filter.",
+      "emptyDayTimeline": "No detailed commits cached for {{date}} (showing latest 500 commits across workspace).",
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "openCommitTooltip": "Open commit in repository history"
+    }
+  },
   "toast": {
     "loadFailed": "Failed to load projects: {{error}}",
     "refreshed": "Refreshed {{count}} repositories",

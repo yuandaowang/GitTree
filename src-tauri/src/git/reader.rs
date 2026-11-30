@@ -1,8 +1,10 @@
 use crate::models::{
     BranchInfo, CommitFileChange, CommitInfo, DiffFile, DiffHunk, DiffLine, FileChange,
-    FileStatusKind, GitStatus, StashInfo, TagInfo,
+    FileStatusKind, GitStatus, Project, ProjectCommitEvent, StashInfo, TagInfo,
 };
-use git2::{BranchType, Delta, Diff, DiffOptions, Oid, Repository, StatusOptions};
+use chrono::{Datelike, Timelike};
+use git2::{BranchType, Delta, Diff, DiffOptions, Oid, Repository, Sort, StatusOptions};
+use std::collections::HashMap;
 use std::path::Path;
 
 pub struct GitReader;
@@ -554,6 +556,143 @@ impl GitReader {
 
         collect_diff(&diff, file_path, allow_large)
     }
+
+    pub fn collect_project_activity(
+        project: &Project,
+        start_date: chrono::NaiveDate,
+        end_date: chrono::NaiveDate,
+        cutoff_30d: i64,
+        cutoff_7d: i64,
+    ) -> RepoActivityStats {
+        let mut stats = RepoActivityStats {
+            project_id: project.id.clone(),
+            project_name: project.name.clone(),
+            local_path: project.local_path.clone(),
+            branch: project
+                .git_status
+                .as_ref()
+                .and_then(|s| s.current_branch.clone()),
+            uncommitted_files: project
+                .git_status
+                .as_ref()
+                .map(|s| s.uncommitted_files)
+                .unwrap_or(0),
+            unpushed_commits: project
+                .git_status
+                .as_ref()
+                .map(|s| s.unpushed_commits)
+                .unwrap_or(0),
+            ..Default::default()
+        };
+
+        let Ok(repo) = Repository::open(&project.local_path) else {
+            return stats;
+        };
+
+        if stats.branch.is_none() {
+            stats.branch = repo
+                .head()
+                .ok()
+                .and_then(|h| h.shorthand().map(|s| s.to_string()));
+        }
+
+        let Ok(mut revwalk) = repo.revwalk() else {
+            return stats;
+        };
+        let _ = revwalk.set_sorting(Sort::TIME);
+        if revwalk.push_head().is_err() {
+            return stats;
+        }
+
+        let mut consecutive_older = 0usize;
+
+        for oid_res in revwalk.take(5000) {
+
+            let Ok(oid) = oid_res else { continue };
+            let Ok(commit) = repo.find_commit(oid) else { continue };
+            let secs = commit.time().seconds();
+
+            let Some(utc_dt) = chrono::DateTime::from_timestamp(secs, 0) else {
+                continue;
+            };
+            let local_dt = utc_dt.with_timezone(&chrono::Local);
+            let commit_date = local_dt.date_naive();
+
+            if commit_date < start_date {
+                consecutive_older += 1;
+                if consecutive_older > 32 {
+                    break;
+                }
+                continue;
+            }
+            consecutive_older = 0;
+
+            if commit_date > end_date {
+                continue;
+            }
+
+            if stats.last_timestamp.is_none_or(|prev| secs > prev) {
+                stats.last_timestamp = Some(secs);
+            }
+
+            let date_key = commit_date.format("%Y-%m-%d").to_string();
+            *stats.daily_counts.entry(date_key.clone()).or_insert(0) += 1;
+            stats.hourly_histogram[local_dt.hour() as usize] += 1;
+            stats.weekday_histogram[commit_date.weekday().num_days_from_monday() as usize] += 1;
+
+            stats.count_365d += 1;
+            if secs >= cutoff_30d {
+                stats.count_30d += 1;
+            }
+            if secs >= cutoff_7d {
+                stats.count_7d += 1;
+            }
+
+            let author = commit.author();
+            let author_name = author.name().unwrap_or("Unknown").to_string();
+            let author_email = author.email().unwrap_or("").to_string();
+            let author_key = (author_name.clone(), author_email.clone());
+            *stats.author_counts.entry(author_key).or_insert(0) += 1;
+
+            if stats.recent_commits.len() < 120 {
+                let id_str = oid.to_string();
+                let short_id = id_str[..7.min(id_str.len())].to_string();
+                stats.recent_commits.push(ProjectCommitEvent {
+                    project_id: project.id.clone(),
+                    project_name: project.name.clone(),
+                    branch: stats.branch.clone(),
+                    commit_id: id_str,
+                    short_id,
+                    summary: commit.summary().unwrap_or("").to_string(),
+                    author_name,
+                    author_email,
+                    timestamp: secs,
+                    date_key,
+                });
+            }
+        }
+
+        stats
+    }
+}
+
+#[derive(Default)]
+pub struct RepoActivityStats {
+    pub project_id: String,
+    pub project_name: String,
+    pub local_path: String,
+    pub branch: Option<String>,
+    pub count_365d: usize,
+    pub count_30d: usize,
+    pub count_7d: usize,
+    pub last_timestamp: Option<i64>,
+    pub uncommitted_files: usize,
+    pub unpushed_commits: usize,
+    pub daily_counts: HashMap<String, usize>,
+    pub hourly_histogram: [usize; 24],
+    pub weekday_histogram: [usize; 7],
+    pub author_counts: HashMap<(String, String), usize>,
+    pub recent_commits: Vec<ProjectCommitEvent>,
 }
 
 #[cfg(test)]

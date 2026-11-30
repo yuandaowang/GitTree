@@ -1,5 +1,9 @@
 use crate::git::GitReader;
-use crate::models::{GitStatus, Project, ProjectStatus, RemoteHost};
+use crate::models::{
+    AuthorActivityStat, DailyCommitBucket, GitStatus, Project, ProjectActivityRank,
+    ProjectCommitEvent, ProjectStatus, RemoteHost, WorkspaceActivitySummary,
+};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::sync::Semaphore;
@@ -91,6 +95,185 @@ impl GitPool {
         }
         results
     }
+
+    pub async fn collect_workspace_activity(
+        &self,
+        projects: Vec<Project>,
+    ) -> WorkspaceActivitySummary {
+        let now_local = chrono::Local::now();
+        let end_date = now_local.date_naive();
+        // 53 weeks (371 days) ending today gives a full GitHub-style calendar matrix.
+        let start_date = end_date - chrono::Duration::days(370);
+        let cutoff_30d = now_local.timestamp() - 30 * 86_400;
+        let cutoff_7d = now_local.timestamp() - 7 * 86_400;
+        let total_repos = projects.len();
+
+        let mut handles = Vec::with_capacity(projects.len());
+        for p in projects {
+            let sem = self.semaphore.clone();
+            let handle = tokio::spawn(async move {
+                let _permit = sem.acquire().await.ok();
+                tokio::task::spawn_blocking(move || {
+                    GitReader::collect_project_activity(
+                        &p,
+                        start_date,
+                        end_date,
+                        cutoff_30d,
+                        cutoff_7d,
+                    )
+                })
+                .await
+                .ok()
+            });
+            handles.push(handle);
+        }
+
+        let mut per_repo = Vec::with_capacity(total_repos);
+        for h in handles {
+            if let Ok(Some(stats)) = h.await {
+                per_repo.push(stats);
+            }
+        }
+
+        aggregate_activity_stats(per_repo, start_date, end_date, total_repos)
+    }
+}
+
+pub fn aggregate_activity_stats(
+    per_repo: Vec<crate::git::reader::RepoActivityStats>,
+    start_date: chrono::NaiveDate,
+    end_date: chrono::NaiveDate,
+    total_repos: usize,
+) -> WorkspaceActivitySummary {
+    let mut daily_totals: HashMap<String, (usize, usize)> = HashMap::new();
+    let mut hourly = vec![0usize; 24];
+    let mut weekday = vec![0usize; 7];
+    let mut author_totals: HashMap<(String, String), usize> = HashMap::new();
+    let mut top_projects = Vec::new();
+    let mut recent_commits: Vec<ProjectCommitEvent> = Vec::new();
+
+    let mut total_365d = 0usize;
+    let mut total_30d = 0usize;
+    let mut total_7d = 0usize;
+    let mut active_repos_30d = 0usize;
+
+    for repo in per_repo {
+        total_365d += repo.count_365d;
+        total_30d += repo.count_30d;
+        total_7d += repo.count_7d;
+        if repo.count_30d > 0 {
+            active_repos_30d += 1;
+        }
+
+        for (date_key, cnt) in repo.daily_counts {
+            let entry = daily_totals.entry(date_key).or_insert((0, 0));
+            entry.0 += cnt;
+            entry.1 += 1;
+        }
+
+        for (i, cnt) in repo.hourly_histogram.iter().enumerate() {
+            hourly[i] += cnt;
+        }
+        for (i, cnt) in repo.weekday_histogram.iter().enumerate() {
+            weekday[i] += cnt;
+        }
+        for (author, cnt) in repo.author_counts {
+            *author_totals.entry(author).or_insert(0) += cnt;
+        }
+
+        if repo.count_365d > 0 || repo.uncommitted_files > 0 || repo.unpushed_commits > 0 {
+            top_projects.push(ProjectActivityRank {
+                project_id: repo.project_id,
+                project_name: repo.project_name,
+                local_path: repo.local_path,
+                branch: repo.branch,
+                commit_count_30d: repo.count_30d,
+                commit_count_365d: repo.count_365d,
+                last_timestamp: repo.last_timestamp,
+                uncommitted_files: repo.uncommitted_files,
+                unpushed_commits: repo.unpushed_commits,
+            });
+        }
+
+        recent_commits.extend(repo.recent_commits);
+    }
+
+    let mut daily_counts = Vec::new();
+    let mut longest_streak = 0usize;
+    let mut running_streak = 0usize;
+    let mut cursor = start_date;
+    while cursor <= end_date {
+        let key = cursor.format("%Y-%m-%d").to_string();
+        let (count, repo_count) = daily_totals.get(&key).copied().unwrap_or((0, 0));
+        if count > 0 {
+            running_streak += 1;
+            longest_streak = longest_streak.max(running_streak);
+        } else {
+            running_streak = 0;
+        }
+        daily_counts.push(DailyCommitBucket {
+            date: key,
+            count,
+            repo_count,
+        });
+        cursor += chrono::Duration::days(1);
+    }
+
+    // Current streak: start from today if active, otherwise allow grace back from yesterday
+    let mut current_streak = 0usize;
+    if let Some(last) = daily_counts.last() {
+        let mut idx = if last.count > 0 {
+            daily_counts.len() as isize - 1
+        } else {
+            daily_counts.len() as isize - 2
+        };
+        while idx >= 0 {
+            if daily_counts[idx as usize].count > 0 {
+                current_streak += 1;
+                idx -= 1;
+            } else {
+                break;
+            }
+        }
+    }
+
+    top_projects.sort_by(|a, b| {
+        b.commit_count_30d
+            .cmp(&a.commit_count_30d)
+            .then_with(|| b.commit_count_365d.cmp(&a.commit_count_365d))
+            .then_with(|| b.last_timestamp.cmp(&a.last_timestamp))
+    });
+    top_projects.truncate(8);
+
+    let mut top_authors: Vec<AuthorActivityStat> = author_totals
+        .into_iter()
+        .map(|((name, email), commit_count)| AuthorActivityStat {
+            name,
+            email,
+            commit_count,
+        })
+        .collect();
+    top_authors.sort_by_key(|a| std::cmp::Reverse(a.commit_count));
+    top_authors.truncate(6);
+
+    recent_commits.sort_by_key(|a| std::cmp::Reverse(a.timestamp));
+    recent_commits.truncate(500);
+
+    WorkspaceActivitySummary {
+        total_commits_365d: total_365d,
+        total_commits_30d: total_30d,
+        total_commits_7d: total_7d,
+        active_repos_30d,
+        total_repos,
+        current_streak_days: current_streak,
+        longest_streak_days: longest_streak,
+        daily_counts,
+        hourly_histogram: hourly,
+        weekday_histogram: weekday,
+        top_projects,
+        top_authors,
+        recent_commits,
+    }
 }
 
 pub fn compute_project_status(git: &GitStatus) -> ProjectStatus {
@@ -116,4 +299,52 @@ pub fn compute_project_status(git: &GitStatus) -> ProjectStatus {
         return ProjectStatus::NeedsPull;
     }
     ProjectStatus::Synced
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::git::reader::RepoActivityStats;
+    use chrono::NaiveDate;
+
+    #[test]
+    fn test_aggregate_activity_stats_streaks_and_buckets() {
+        let d1 = NaiveDate::from_ymd_opt(2026, 11, 28).expect("d1");
+        let d2 = NaiveDate::from_ymd_opt(2026, 11, 29).expect("d2");
+        let d3 = NaiveDate::from_ymd_opt(2026, 11, 30).expect("d3");
+
+        let mut repo_a = RepoActivityStats {
+            project_id: "a".to_string(),
+            project_name: "RepoA".to_string(),
+            local_path: "/tmp/a".to_string(),
+            count_365d: 3,
+            count_30d: 3,
+            count_7d: 3,
+            ..Default::default()
+        };
+        repo_a.daily_counts.insert("2026-11-28".to_string(), 1);
+        repo_a.daily_counts.insert("2026-11-29".to_string(), 2);
+
+        let mut repo_b = RepoActivityStats {
+            project_id: "b".to_string(),
+            project_name: "RepoB".to_string(),
+            local_path: "/tmp/b".to_string(),
+            count_365d: 1,
+            count_30d: 1,
+            count_7d: 1,
+            ..Default::default()
+        };
+        repo_b.daily_counts.insert("2026-11-29".to_string(), 1);
+        assert!(d2 > d1 && d3 > d2);
+
+        let summary = aggregate_activity_stats(vec![repo_a, repo_b], d1, d3, 2);
+        assert_eq!(summary.total_commits_365d, 4);
+        assert_eq!(summary.active_repos_30d, 2);
+        assert_eq!(summary.daily_counts.len(), 3);
+        assert_eq!(summary.daily_counts[1].count, 3);
+        assert_eq!(summary.daily_counts[1].repo_count, 2);
+        // Grace streak from yesterday (Nov 29 & Nov 28 = 2 days)
+        assert_eq!(summary.current_streak_days, 2);
+        assert_eq!(summary.longest_streak_days, 2);
+    }
 }

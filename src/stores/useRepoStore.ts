@@ -43,6 +43,7 @@ interface RepoState {
   currentRepoPath: string | null;
   sessions: Record<string, RepoSessionSnapshot>;
   setRepoPath: (path: string) => void;
+  focusProjectCommit: (repoPath: string, commitId: string) => void;
 
   viewMode: RepoViewMode;
   setViewMode: (mode: RepoViewMode) => void;
@@ -181,6 +182,30 @@ export const useRepoStore = create<RepoState>((set, get) => ({
       graphLimit: 300,
     });
     void get().loadRepoData();
+  },
+
+  focusProjectCommit: (repoPath, commitId) => {
+    const state = get();
+    const updatedSessions = saveCurrentSession(state);
+    const base = updatedSessions[repoPath] ?? DEFAULT_SESSION;
+    const nextSession: RepoSessionSnapshot = {
+      ...base,
+      viewMode: 'history',
+      selectedCommitId: commitId,
+    };
+
+    if (state.currentRepoPath === repoPath) {
+      set({
+        sessions: { ...updatedSessions, [repoPath]: nextSession },
+        viewMode: 'history',
+      });
+      void get().setSelectedCommitId(commitId);
+      return;
+    }
+
+    set({
+      sessions: { ...updatedSessions, [repoPath]: nextSession },
+    });
   },
 
   viewMode: 'history',
