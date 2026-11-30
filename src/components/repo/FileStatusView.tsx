@@ -8,7 +8,7 @@ import { DiffViewer } from './DiffViewer';
 import { FileContextMenu, type FileContextTarget } from './FileContextMenu';
 import { SplitResizer, usePersistentSplit } from './SplitResizer';
 import { FileHistoryModal } from './dialogs/FileHistoryModal';
-import { Plus, Minus, RotateCcw, GitCommit, EyeOff, CheckSquare } from 'lucide-react';
+import { Plus, Minus, RotateCcw, GitCommit, EyeOff, CheckSquare, FolderGit2 } from 'lucide-react';
 import type { FileChange } from '../../types';
 
 export function FileStatusView() {
@@ -474,6 +474,9 @@ export function FileRow({
         <span className={`w-3.5 text-center font-mono text-[10px] shrink-0 ${statusColor}`}>
           {statusBadge}
         </span>
+        {file.isSubmodule && (
+          <FolderGit2 className="w-3 h-3 shrink-0 text-violet-500" aria-label={t('fileStatus.submodule')} />
+        )}
         <span className="truncate text-[11px]" title={file.path}>
           {file.path}
         </span>

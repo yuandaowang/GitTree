@@ -10,7 +10,7 @@ import { tauriApi } from '../../../lib/tauri';
 import toast from 'react-hot-toast';
 
 export function RemoteModal() {
-  const { t } = useTranslation('repo');
+  const { t } = useTranslation(['repo', 'common']);
   const { activeModal, setActiveModal, currentRepoPath, remotes, loadRepoData } = useRepoStore(
     useShallow((s) => ({
       activeModal: s.activeModal,
@@ -57,7 +57,7 @@ export function RemoteModal() {
             <GitFork className="w-4 h-4 text-teal-600" />
             {t('dialogs.remote.title')}
           </h2>
-          <button type="button" onClick={() => setActiveModal(null)} className="text-gray-400">
+          <button type="button" onClick={() => setActiveModal(null)} aria-label={t('common:actions.close')} className="text-gray-400">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -84,8 +84,8 @@ export function RemoteModal() {
                 });
               }}
             >
-              <input name="name" defaultValue={remote.name} className="h-8 px-2 font-mono rounded border border-gray-200 dark:border-gray-700 bg-transparent" />
-              <input name="url" defaultValue={remote.url} className="h-8 px-2 font-mono rounded border border-gray-200 dark:border-gray-700 bg-transparent" />
+              <input name="name" aria-label={t('dialogs.remote.name')} defaultValue={remote.name} className="h-8 px-2 font-mono rounded border border-gray-200 dark:border-gray-700 bg-transparent" />
+              <input name="url" aria-label={t('dialogs.remote.url')} defaultValue={remote.url} className="h-8 px-2 font-mono rounded border border-gray-200 dark:border-gray-700 bg-transparent" />
               <div className="flex gap-1">
                 <button type="submit" disabled={busy} className="px-2 py-1 rounded bg-teal-600 text-white">{t('dialogs.remote.save')}</button>
                 <button
@@ -115,7 +115,7 @@ export function RemoteModal() {
             }}
           >
             <input value={name} onChange={(event) => setName(event.target.value)} placeholder={t('dialogs.remote.name')} className="h-8 px-2 font-mono rounded border border-gray-200 dark:border-gray-700 bg-transparent" />
-            <input value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://..." className="h-8 px-2 font-mono rounded border border-gray-200 dark:border-gray-700 bg-transparent" />
+            <input value={url} onChange={(event) => setUrl(event.target.value)} aria-label={t('dialogs.remote.url')} placeholder="https://..." className="h-8 px-2 font-mono rounded border border-gray-200 dark:border-gray-700 bg-transparent" />
             <button type="submit" disabled={busy || !name.trim() || !url.trim()} className="px-2 py-1 rounded bg-teal-600 text-white disabled:opacity-40">
               {t('dialogs.remote.add')}
             </button>

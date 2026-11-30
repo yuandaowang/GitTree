@@ -124,7 +124,7 @@
   "openDataDir": "Open in Finder",
   "exportDiagnostics": "Export Diagnostics",
   "exportingDiagnostics": "Exporting...",
-  "diagnosticsExportHint": "Includes the app version, OS, Git version, settings, repository status counts, and recent Git commands. Credentials are removed. Repository paths and the default clone directory are left out.",
+  "diagnosticsExportHint": "Includes the app version, OS, Git version, settings, repository status counts, and recent Git commands. Credentials are removed, your home directory appears as ~, and the default clone directory is left out. Command arguments can still contain paths outside your home directory.",
   "toast": {
     "saved": "Settings saved",
     "saveFailed": "Failed to save settings: {{error}}",

@@ -229,6 +229,16 @@ export function reconcileRepoTabs(
     const project = byId.get(tab.projectId);
     if (!project || seen.has(tab.id)) continue;
     seen.add(tab.id);
+    const submodulePrefix = `sm:${project.id}:`;
+    if (tab.id.startsWith(submodulePrefix)) {
+      tabs.push({
+        id: tab.id,
+        title: tab.title || project.name,
+        repoPath: joinRepoPath(project.localPath, tab.id.slice(submodulePrefix.length)),
+        projectId: project.id,
+      });
+      continue;
+    }
     const keepsOwnPath = tab.id.startsWith('wt:') || tab.id.startsWith('sm:');
     tabs.push({
       id: keepsOwnPath ? tab.id : project.id,
@@ -239,6 +249,26 @@ export function reconcileRepoTabs(
   }
   const activeTabId = tabs.some((tab) => tab.id === saved.activeTabId) ? saved.activeTabId : 'home';
   return { activeTabId, tabs };
+}
+
+export function joinRepoPath(base: string, relative: string): string {
+  return `${base.replace(/[\\/]+$/, '')}/${relative.replace(/^[\\/]+/, '')}`;
+}
+
+/**
+ * Tab id and path for a submodule opened from `parentRepoPath`. The id is keyed by the path
+ * relative to the owning project, so nested submodules get distinct tabs that survive a move.
+ */
+export function submoduleTabTarget(
+  project: Pick<Project, 'id' | 'localPath'>,
+  parentRepoPath: string,
+  submodulePath: string
+): { id: string; repoPath: string } {
+  const repoPath = joinRepoPath(parentRepoPath, submodulePath);
+  const root = project.localPath.replace(/[\\/]+$/, '');
+  const insideRoot = repoPath.startsWith(`${root}/`) || repoPath.startsWith(`${root}\\`);
+  const relative = insideRoot ? repoPath.slice(root.length + 1).replace(/\\/g, '/') : submodulePath;
+  return { id: `sm:${project.id}:${relative}`, repoPath };
 }
 
 export function sortProjects(list: Project[], sortBy: BoardSortBy): Project[] {

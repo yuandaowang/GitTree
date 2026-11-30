@@ -62,6 +62,7 @@
     }
   },
   "card": {
+    "submodules": "子模块",
     "dragModeBanner": "拖拽排序中 — 移动卡片可实时动态换位，松手保存 · Esc 取消",
     "dragSourceBadge": "正在拖拽此卡片...",
     "dragDropHereBadge": "松手移至此处",

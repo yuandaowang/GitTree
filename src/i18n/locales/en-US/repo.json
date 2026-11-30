@@ -59,7 +59,25 @@
     "worktrees": "Worktrees ({{count}})",
     "submodules": "Submodules ({{count}})",
     "noSubmodules": "No submodules",
-    "submoduleUpdate": "Initialize and update",
+    "submoduleActions": {
+      "updateAll": "Initialize and update all",
+      "updateRemote": "Update to remote latest",
+      "sync": "Sync URLs",
+      "add": "Add submodule",
+      "open": "Open in a new tab",
+      "updateOne": "Initialize and update this submodule",
+      "remove": "Remove submodule",
+      "url": "Repository URL",
+      "path": "Path",
+      "submit": "Add",
+      "cancel": "Cancel",
+      "openFailed": "No tracked project owns this repository, so the submodule tab cannot open.",
+      "failed": "Submodule command failed: {{error}}",
+      "done": "Submodules updated",
+      "removeTitle": "Remove submodule",
+      "removeConfirm": "Remove submodule \"{{path}}\"? This deinitializes it, deletes its working directory and its cache in .git/modules, and stages the removal. The submodule's own remote is not affected.",
+      "updateRemoteConfirm": "Update every submodule to the newest commit of its remote-tracking branch? The submodule pointers recorded by this repository will change and need a separate commit."
+    },
     "submoduleStatus": {
       "uninitialized": "Not initialized",
       "clean": "Clean",
@@ -135,6 +153,7 @@
     }
   },
   "fileStatus": {
+    "submodule": "Submodule",
     "stagedChanges": "Staged Changes",
     "unstagedChanges": "Unstaged Changes",
     "unstageAll": "Unstage All",
@@ -220,6 +239,14 @@
     }
   },
   "diff": {
+    "submoduleTitle": "Submodule commit change",
+    "submoduleHead": "Last commit",
+    "submoduleIndex": "Staged",
+    "submoduleWorkdir": "Checked out",
+    "submoduleNone": "none",
+    "submoduleDirty": "The submodule working tree also has uncommitted changes.",
+    "submoduleOpen": "Open the submodule to see the changes",
+    "submoduleLoadFailed": "Could not read the submodule: {{error}}",
     "computing": "Computing diff...",
     "emptyPrompt": "Select a file to preview diff",
     "stagedBadge": "Staged",
@@ -367,6 +394,7 @@
       "setUpstream": "Set upstream tracking branch (`-u`)",
       "forceWithLease": "Force push safely (--force-with-lease)",
       "forceWithLeaseHint": "Replaces the remote branch only when it still matches what you last fetched. This is not offered for bulk push.",
+      "forceIfIncludesUnavailable": "Git is older than 2.30, so --force-if-includes cannot be added. If you fetched without merging the remote commits, this push can overwrite them.",
       "confirmProtected": "Type {{branch}} to force-push this protected branch",
       "submit": "Push",
       "submitting": "Pushing..."
@@ -410,6 +438,7 @@
       "title": "Remotes",
       "empty": "This repository has no remotes yet.",
       "name": "Name",
+      "url": "URL",
       "add": "Add",
       "save": "Save",
       "remove": "Remove",
@@ -742,6 +771,7 @@
     "pushDone": "Push completed successfully",
     "pushFailed": "Push failed: {{error}}",
     "pushRejected": "The remote rejected this push. Confirm a safe force push in the dialog.",
+    "pushRejectedPullFirst": "The remote has commits you do not have, so the push was rejected. Pull and merge them, then push again.",
     "pushError": "Push error: {{error}}",
     "cherryPickDone": "Cherry-picked \"{{sha}}\"",
     "cherryPickFailed": "Cherry-pick needs attention: {{error}}",

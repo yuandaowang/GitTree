@@ -1,5 +1,5 @@
 use crate::models::{
-    BranchInfo, CommitFileChange, CommitInfo, ConflictFile, DiffFile, DiffHunk, DiffLine, FileChange,
+    BranchInfo, CommitFileChange, CommitInfo, ConflictFile, ConflictKind, DiffFile, DiffHunk, DiffLine, FileChange,
     FileStatusKind, GitStatus, Project, ProjectCommitEvent, RemoteInfo, RepoHygieneReport,
     StashInfo, TagInfo, WorktreeInfo,
 };
@@ -8,7 +8,7 @@ use git2::{
     BranchType, Delta, Diff, DiffFindOptions, DiffOptions, Oid, Repository, RepositoryState, Sort,
     Status, StatusOptions, Tree,
 };
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 pub struct GitReader;
@@ -485,15 +485,13 @@ impl GitReader {
         })
     }
 
+    /// List the submodules recorded by `.gitmodules` or the index, with their checkout state.
     pub fn get_submodules(repo_path: &Path) -> Result<Vec<crate::models::SubmoduleInfo>, String> {
+        use crate::models::SubmoduleState;
+
         let repo = Repository::open(repo_path).map_err(|err| err.to_string())?;
         let modules = repo.submodules().map_err(|err| err.to_string())?;
-        let gitmodules = std::fs::read_to_string(repo_path.join(".gitmodules")).unwrap_or_default();
-        let configured_paths: Vec<String> = gitmodules
-            .lines()
-            .filter_map(|line| line.trim().strip_prefix("path ="))
-            .map(|path| path.trim().to_string())
-            .collect();
+        let configured_paths = gitmodules_paths(repo_path);
         let mut list = Vec::new();
         for module in modules {
             let path = module.path().to_string_lossy().replace('\\', "/");
@@ -506,25 +504,26 @@ impl GitReader {
                 continue;
             }
             let initialized = repo_path.join(module.path()).join(".git").exists();
-            let dirty = if initialized {
-                module.open().ok().is_some_and(|sub_repo| {
-                    sub_repo.statuses(None).ok().is_some_and(|statuses| {
-                        statuses
-                            .iter()
-                            .any(|entry| entry.status() != Status::CURRENT)
-                    })
-                })
-            } else {
-                false
-            };
+            let dirty = initialized
+                && module.open().ok().is_some_and(|sub_repo| {
+                    let mut options = StatusOptions::new();
+                    options
+                        .include_untracked(true)
+                        .recurse_untracked_dirs(false)
+                        .include_ignored(false);
+                    sub_repo
+                        .statuses(Some(&mut options))
+                        .ok()
+                        .is_some_and(|statuses| !statuses.is_empty())
+                });
             let status = if !initialized {
-                "uninitialized"
+                SubmoduleState::Uninitialized
             } else if dirty {
-                "dirty"
+                SubmoduleState::Dirty
             } else if head_id != index_id || index_id != workdir_id {
-                "pointer_mismatch"
+                SubmoduleState::PointerMismatch
             } else {
-                "clean"
+                SubmoduleState::Clean
             };
             list.push(crate::models::SubmoduleInfo {
                 name,
@@ -534,7 +533,7 @@ impl GitReader {
                 head_id,
                 index_id,
                 workdir_id,
-                status: status.to_string(),
+                status,
             });
         }
         list.sort_by(|a, b| a.path.cmp(&b.path));
@@ -872,83 +871,49 @@ impl GitReader {
             .statuses(Some(&mut status_opts))
             .map_err(|e| e.to_string())?;
 
+        let submodule_paths: HashSet<String> = repo
+            .submodules()
+            .map(|modules| {
+                modules
+                    .iter()
+                    .map(|module| module.path().to_string_lossy().replace('\\', "/"))
+                    .collect()
+            })
+            .unwrap_or_default();
+
         let mut changes = Vec::new();
         for entry in statuses.iter() {
             let path = entry.path().unwrap_or("").to_string();
             let s = entry.status();
+            let is_submodule = submodule_paths.contains(path.trim_end_matches('/'));
+            let mut push = |status: FileStatusKind, is_staged: bool| {
+                changes.push(FileChange {
+                    path: path.clone(),
+                    old_path: None,
+                    status,
+                    is_staged,
+                    is_submodule,
+                });
+            };
 
             if s.is_conflicted() {
-                changes.push(FileChange {
-                    path: path.clone(),
-                    old_path: None,
-                    status: FileStatusKind::Conflicted,
-                    is_staged: false,
-                });
+                push(FileStatusKind::Conflicted, false);
                 continue;
             }
-            if s.is_wt_new() {
-                changes.push(FileChange {
-                    path: path.clone(),
-                    old_path: None,
-                    status: FileStatusKind::Untracked,
-                    is_staged: false,
-                });
-            }
-            if s.is_wt_modified() {
-                changes.push(FileChange {
-                    path: path.clone(),
-                    old_path: None,
-                    status: FileStatusKind::Modified,
-                    is_staged: false,
-                });
-            }
-            if s.is_wt_deleted() {
-                changes.push(FileChange {
-                    path: path.clone(),
-                    old_path: None,
-                    status: FileStatusKind::Deleted,
-                    is_staged: false,
-                });
-            }
-            if s.is_wt_renamed() {
-                changes.push(FileChange {
-                    path: path.clone(),
-                    old_path: None,
-                    status: FileStatusKind::Renamed,
-                    is_staged: false,
-                });
-            }
-            if s.is_index_new() {
-                changes.push(FileChange {
-                    path: path.clone(),
-                    old_path: None,
-                    status: FileStatusKind::Added,
-                    is_staged: true,
-                });
-            }
-            if s.is_index_modified() {
-                changes.push(FileChange {
-                    path: path.clone(),
-                    old_path: None,
-                    status: FileStatusKind::Modified,
-                    is_staged: true,
-                });
-            }
-            if s.is_index_deleted() {
-                changes.push(FileChange {
-                    path: path.clone(),
-                    old_path: None,
-                    status: FileStatusKind::Deleted,
-                    is_staged: true,
-                });
-            }
-            if s.is_index_renamed() {
-                changes.push(FileChange {
-                    path: path.clone(),
-                    old_path: None,
-                    status: FileStatusKind::Renamed,
-                    is_staged: true,
-                });
+            let checks = [
+                (s.is_wt_new(), FileStatusKind::Untracked, false),
+                (s.is_wt_modified(), FileStatusKind::Modified, false),
+                (s.is_wt_deleted(), FileStatusKind::Deleted, false),
+                (s.is_wt_renamed(), FileStatusKind::Renamed, false),
+                (s.is_index_new(), FileStatusKind::Added, true),
+                (s.is_index_modified(), FileStatusKind::Modified, true),
+                (s.is_index_deleted(), FileStatusKind::Deleted, true),
+                (s.is_index_renamed(), FileStatusKind::Renamed, true),
+            ];
+            for (hit, status, is_staged) in checks {
+                if hit {
+                    push(status, is_staged);
+                }
             }
         }
 
@@ -1414,28 +1379,28 @@ impl GitReader {
         } else {
             None
         };
-        let is_binary = our_bytes.as_deref().is_some_and(bytes_look_binary)
-            || their_bytes.as_deref().is_some_and(bytes_look_binary)
-            || working_bytes.as_deref().is_some_and(bytes_look_binary);
+        let not_text =
+            |bytes: &[u8]| bytes_look_binary(bytes) || std::str::from_utf8(bytes).is_err();
+        let is_binary = our_bytes.as_deref().is_some_and(not_text)
+            || their_bytes.as_deref().is_some_and(not_text)
+            || working_bytes.as_deref().is_some_and(not_text);
 
         let conflict_kind = if is_binary {
-            "binary"
+            ConflictKind::Binary
         } else if our_id.is_some() && their_id.is_none() {
-            "deleted_by_them"
+            ConflictKind::DeletedByThem
         } else if our_id.is_none() && their_id.is_some() {
-            "deleted_by_us"
+            ConflictKind::DeletedByUs
         } else if our_id.is_some() && their_id.is_some() && !has_ancestor {
-            "both_added"
+            ConflictKind::BothAdded
         } else {
-            "content"
+            ConflictKind::Content
         };
 
-        let working = if is_binary {
-            String::new()
-        } else {
-            working_bytes
-                .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-                .unwrap_or_default()
+        // Saving lossily decoded text would corrupt other encodings, so those count as binary.
+        let working = match working_bytes {
+            Some(bytes) if !is_binary => String::from_utf8(bytes).unwrap_or_default(),
+            _ => String::new(),
         };
 
         Ok(ConflictFile {
@@ -1443,7 +1408,7 @@ impl GitReader {
             working,
             is_replay,
             current_on_top: !is_replay,
-            conflict_kind: conflict_kind.to_string(),
+            conflict_kind,
             is_binary,
         })
     }
@@ -1475,6 +1440,8 @@ impl GitReader {
         Err(format!("No conflict found for {file_path}"))
     }
 
+    /// Replace `target` through a sibling temp file so a crash never leaves half a file,
+    /// keeping the original permissions such as the executable bit.
     pub(crate) fn write_file_atomic(target: &Path, bytes: &[u8]) -> Result<(), String> {
         let parent = target
             .parent()
@@ -1484,6 +1451,12 @@ impl GitReader {
             .ok_or_else(|| "File has no name".to_string())?;
         let tmp = parent.join(format!(".{}.gittree-tmp", file_name.to_string_lossy()));
         std::fs::write(&tmp, bytes).map_err(|err| err.to_string())?;
+        if let Ok(metadata) = std::fs::metadata(target) {
+            if let Err(err) = std::fs::set_permissions(&tmp, metadata.permissions()) {
+                let _ = std::fs::remove_file(&tmp);
+                return Err(err.to_string());
+            }
+        }
         if let Err(err) = std::fs::rename(&tmp, target) {
             let _ = std::fs::remove_file(&tmp);
             return Err(err.to_string());
@@ -1493,6 +1466,26 @@ impl GitReader {
 }
 
 const MAX_CONFLICT_BYTES: usize = 2_000_000;
+
+fn gitmodules_paths(repo_path: &Path) -> Vec<String> {
+    let file = repo_path.join(".gitmodules");
+    if !file.is_file() {
+        return Vec::new();
+    }
+    let Ok(config) = git2::Config::open(&file) else {
+        return Vec::new();
+    };
+    let Ok(mut entries) = config.entries(Some(r"submodule\..*\.path")) else {
+        return Vec::new();
+    };
+    let mut paths = Vec::new();
+    while let Some(Ok(entry)) = entries.next() {
+        if let Some(value) = entry.value() {
+            paths.push(value.replace('\\', "/"));
+        }
+    }
+    paths
+}
 
 fn bytes_look_binary(bytes: &[u8]) -> bool {
     bytes.iter().take(8000).any(|byte| *byte == 0)
@@ -1785,7 +1778,7 @@ mod tests {
         assert!(!merged.success, "expected a merge conflict");
 
         let conflict = GitReader::get_conflict_file(temp.path(), "notes.txt").expect("conflict");
-        assert_eq!(conflict.conflict_kind, "content");
+        assert_eq!(conflict.conflict_kind, ConflictKind::Content);
         assert!(conflict.current_on_top);
         assert!(!conflict.is_replay);
         assert!(conflict.working.contains("<<<<<<<"));
@@ -1833,7 +1826,7 @@ mod tests {
         let conflict = GitReader::get_conflict_file(temp.path(), "conflict.txt").expect("conflict");
         assert!(conflict.is_replay);
         assert!(!conflict.current_on_top);
-        assert_eq!(conflict.conflict_kind, "content");
+        assert_eq!(conflict.conflict_kind, ConflictKind::Content);
     }
 
     #[test]
@@ -1856,11 +1849,72 @@ mod tests {
         let merged = crate::git::GitCli::merge_branch(temp.path(), "feature", false);
         assert!(!merged.success);
         let conflict = GitReader::get_conflict_file(temp.path(), "keep.txt").expect("conflict");
-        assert_eq!(conflict.conflict_kind, "deleted_by_them");
+        assert_eq!(conflict.conflict_kind, ConflictKind::DeletedByThem);
         crate::commands::resolve_delete_conflict_sync(temp.path(), "keep.txt", true).expect("keep");
         assert_eq!(
             std::fs::read_to_string(temp.path().join("keep.txt")).expect("read"),
             "main edit\n"
         );
+    }
+
+    #[test]
+    fn test_save_conflict_resolution_refuses_files_without_a_conflict() {
+        let temp = tempdir().expect("tempdir");
+        let repo = Repository::init(temp.path()).expect("init");
+        init_identity(&repo);
+        std::fs::write(temp.path().join("plain.txt"), "original\n").expect("write");
+        assert!(crate::git::GitCli::stage_file(temp.path(), "plain.txt").success);
+        assert!(crate::git::GitCli::commit(temp.path(), "base", false).success);
+
+        let result =
+            crate::commands::save_conflict_resolution_sync(temp.path(), "plain.txt", "x\n", false);
+
+        assert!(result.is_err());
+        assert_eq!(
+            std::fs::read_to_string(temp.path().join("plain.txt")).expect("read"),
+            "original\n"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_write_file_atomic_keeps_the_executable_bit() {
+        use std::os::unix::fs::PermissionsExt;
+        let temp = tempdir().expect("tempdir");
+        let script = temp.path().join("run.sh");
+        std::fs::write(&script, "old\n").expect("write");
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+
+        GitReader::write_file_atomic(&script, b"new\n").expect("atomic write");
+
+        let mode = std::fs::metadata(&script).expect("metadata").permissions().mode();
+        assert_eq!(mode & 0o777, 0o755);
+        assert_eq!(std::fs::read_to_string(&script).expect("read"), "new\n");
+    }
+
+    #[test]
+    fn test_non_utf8_conflict_is_not_offered_as_editable_text() {
+        let temp = tempdir().expect("tempdir");
+        let repo = Repository::init(temp.path()).expect("init");
+        init_identity(&repo);
+        let gbk_base: &[u8] = &[0xc4, 0xe3, 0xba, 0xc3, b'\n'];
+        std::fs::write(temp.path().join("gbk.txt"), gbk_base).expect("write");
+        assert!(crate::git::GitCli::stage_file(temp.path(), "gbk.txt").success);
+        assert!(crate::git::GitCli::commit(temp.path(), "base", false).success);
+        let main = head_branch(temp.path());
+        assert!(crate::git::GitCli::checkout(temp.path(), "feature", true).success);
+        std::fs::write(temp.path().join("gbk.txt"), [0xca, 0xc0, b'\n']).expect("write");
+        assert!(crate::git::GitCli::stage_file(temp.path(), "gbk.txt").success);
+        assert!(crate::git::GitCli::commit(temp.path(), "feature", false).success);
+        assert!(crate::git::GitCli::checkout(temp.path(), &main, false).success);
+        std::fs::write(temp.path().join("gbk.txt"), [0xbd, 0xe7, b'\n']).expect("write");
+        assert!(crate::git::GitCli::stage_file(temp.path(), "gbk.txt").success);
+        assert!(crate::git::GitCli::commit(temp.path(), "main", false).success);
+        assert!(!crate::git::GitCli::merge_branch(temp.path(), "feature", false).success);
+
+        let conflict = GitReader::get_conflict_file(temp.path(), "gbk.txt").expect("conflict");
+
+        assert_eq!(conflict.conflict_kind, ConflictKind::Binary);
+        assert!(conflict.working.is_empty());
     }
 }

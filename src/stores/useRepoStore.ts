@@ -16,6 +16,7 @@ import type {
 } from '../types';
 import { tauriApi } from '../lib/tauri';
 import { UNCOMMITTED_COMMIT_ID } from '../lib/commitGraph';
+import { historyWasRewritten } from '../lib/forcePush';
 import { useWorkspaceStore } from './useWorkspaceStore';
 import i18n from '../i18n';
 import toast from 'react-hot-toast';
@@ -1812,8 +1813,13 @@ export const useRepoStore = create<RepoState>((set, get) => ({
       }
       const rejected = /non-fast-forward|\[rejected\]/i.test(res.stderr);
       if (rejected && !forceWithLease) {
-        toast.error(i18n.t('repo:toast.pushRejected'));
-        set({ activeModal: 'push', pushPreset: { remote, branch, forceWithLease: true } });
+        const reflog = await tauriApi.getReflog(currentRepoPath, 10).catch(() => []);
+        if (historyWasRewritten(reflog)) {
+          toast.error(i18n.t('repo:toast.pushRejected'));
+          set({ activeModal: 'push', pushPreset: { remote, branch, forceWithLease: true } });
+        } else {
+          toast.error(i18n.t('repo:toast.pushRejectedPullFirst'));
+        }
         return false;
       }
       toast.error(i18n.t('repo:toast.pushFailed', { error: res.stderr }));

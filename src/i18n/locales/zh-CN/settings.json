@@ -124,7 +124,7 @@
   "openDataDir": "在访达中打开",
   "exportDiagnostics": "导出诊断信息",
   "exportingDiagnostics": "导出中...",
-  "diagnosticsExportHint": "包含应用版本、系统、Git 版本、设置和仓库状态分布，以及最近的 Git 命令记录。凭据会被移除，仓库路径和默认克隆目录不会写入。",
+  "diagnosticsExportHint": "包含应用版本、系统、Git 版本、设置和仓库状态分布，以及最近的 Git 命令记录。凭据会被移除，用户主目录显示为 ~，默认克隆目录不会写入；命令参数里仍可能出现主目录以外的路径。",
   "toast": {
     "saved": "设置已保存",
     "saveFailed": "保存设置失败: {{error}}",

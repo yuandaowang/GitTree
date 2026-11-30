@@ -26,6 +26,7 @@ import {
   writeWorkspaceSession,
   reconcileRepoTabs,
   sortProjects,
+  submoduleTabTarget,
   type BoardDensity,
   type BoardGroupBy,
   type BoardLayout,
@@ -59,7 +60,8 @@ interface WorkspaceState {
   activeTabId: string;
   openRepoTab: (project: Project) => void;
   openWorktreeTab: (parentProject: Project, worktree: WorktreeInfo) => void;
-  openSubmoduleTab: (parentProject: Project, submodulePath: string, title: string) => void;
+  /** Returns false when no tracked project owns `parentRepoPath`. */
+  openSubmoduleTab: (parentRepoPath: string, submodulePath: string, title: string) => boolean;
   closeTab: (tabId: string) => void;
   setActiveTab: (tabId: string) => void;
 
@@ -248,28 +250,32 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     });
   },
 
-  openSubmoduleTab: (parentProject, submodulePath, title) => {
-    const tabId = `sm:${parentProject.id}:${submodulePath}`;
-    const repoPath = `${parentProject.localPath.replace(/\/$/, '')}/${submodulePath}`;
-    const { tabs } = get();
-    const existing = tabs.find((tab) => tab.id === tabId);
-    if (existing) {
-      set({ activeTabId: existing.id });
-      return;
+  openSubmoduleTab: (parentRepoPath, submodulePath, title) => {
+    const { tabs, projects } = get();
+    const parentTab = tabs.find((tab) => tab.type === 'repo' && tab.repoPath === parentRepoPath);
+    const owner =
+      projects.find((project) => project.id === parentTab?.projectId) ??
+      projects.find((project) => project.localPath === parentRepoPath);
+    if (!owner) return false;
+    const target = submoduleTabTarget(owner, parentRepoPath, submodulePath);
+    if (tabs.some((tab) => tab.id === target.id)) {
+      set({ activeTabId: target.id });
+      return true;
     }
     set({
       tabs: [
         ...tabs,
         {
-          id: tabId,
-          title: `${parentProject.name} · ${title}`,
+          id: target.id,
+          title: `${owner.name} · ${title}`,
           type: 'repo',
-          repoPath,
-          projectId: parentProject.id,
+          repoPath: target.repoPath,
+          projectId: owner.id,
         },
       ],
-      activeTabId: tabId,
+      activeTabId: target.id,
     });
+    return true;
   },
 
   openWorktreeTab: (parentProject: Project, worktree: WorktreeInfo) => {

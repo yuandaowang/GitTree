@@ -757,6 +757,9 @@ pub async fn git_submodule_update(
     remote: bool,
     path: Option<String>,
 ) -> Result<GitExecResult, String> {
+    if let Some(sub_path) = path.as_deref().filter(|sub_path| !sub_path.is_empty()) {
+        resolve_safe_repo_path(&repo_path, sub_path)?;
+    }
     let repo = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || {
         GitCli::submodule_update(&repo, init, remote, path.as_deref())
@@ -1309,24 +1312,39 @@ pub(crate) struct DiagnosticsReport<'a> {
     pub project_count: usize,
     pub status_counts: &'a BTreeMap<String, usize>,
     pub calls: &'a [GitCallRecord],
+    /// Replaced by `~` wherever it appears, so exported paths do not reveal the account name.
+    pub home_dir: Option<&'a str>,
 }
 
-/// Build the diagnostics document. Clone directories are omitted and Git output is sanitized again.
+/// Build the diagnostics document. Clone directories are omitted, the home directory is
+/// shortened to `~`, and Git output is sanitized again.
 pub(crate) fn render_diagnostics_json(report: DiagnosticsReport<'_>) -> Result<String, String> {
+    let home = report
+        .home_dir
+        .map(|home| home.trim_end_matches(['/', '\\']))
+        .filter(|home| !home.is_empty());
+    let clean = |text: &str| {
+        let text = sanitize_recorded_text(text);
+        match home {
+            Some(home) => text.replace(home, "~"),
+            None => text,
+        }
+    };
     let mut exported_settings = report.settings.clone();
     exported_settings.default_clone_dir.clear();
+    exported_settings.scan_directories = exported_settings
+        .scan_directories
+        .iter()
+        .map(|dir| clean(dir))
+        .collect();
     let recent_git_calls: Vec<GitCallRecord> = report
         .calls
         .iter()
         .map(|call| GitCallRecord {
-            args: call
-                .args
-                .iter()
-                .map(|arg| sanitize_recorded_text(arg))
-                .collect(),
+            args: call.args.iter().map(|arg| clean(arg)).collect(),
             duration_ms: call.duration_ms,
             code: call.code,
-            stderr: sanitize_recorded_text(&call.stderr)
+            stderr: clean(&call.stderr)
                 .chars()
                 .take(500)
                 .collect(),
@@ -1387,6 +1405,7 @@ pub async fn export_diagnostics(
         let counts = project_status_counts(&projects);
         let git_version = GitCli::git_version();
         let calls = GitCli::recent_git_calls();
+        let home_dir = dirs::home_dir().map(|home| home.to_string_lossy().into_owned());
         render_diagnostics_json(DiagnosticsReport {
             app_version: env!("CARGO_PKG_VERSION"),
             os: std::env::consts::OS,
@@ -1396,6 +1415,7 @@ pub async fn export_diagnostics(
             project_count: projects.len(),
             status_counts: &counts,
             calls: &calls,
+            home_dir: home_dir.as_deref(),
         })
     })
     .await
@@ -1787,12 +1807,18 @@ fn content_has_conflict_markers(content: &str) -> bool {
     })
 }
 
+/// Write the merged text of a conflicted file, and stage it once no markers remain.
+/// Only paths that are still unmerged text conflicts can be written.
 pub(crate) fn save_conflict_resolution_sync(
     repo_path: &Path,
     file_path: &str,
     content: &str,
     stage: bool,
 ) -> Result<(), String> {
+    let info = GitReader::get_conflict_file(repo_path, file_path)?;
+    if info.is_binary {
+        return Err("Binary conflicts cannot be saved as text".to_string());
+    }
     if stage && content_has_conflict_markers(content) {
         return Err("Unresolved conflict markers remain".to_string());
     }
@@ -1811,13 +1837,19 @@ pub(crate) fn save_conflict_resolution_sync(
     Ok(())
 }
 
+/// Settle a modify/delete conflict by keeping the surviving side or deleting the file.
 pub(crate) fn resolve_delete_conflict_sync(
     repo_path: &Path,
     file_path: &str,
     keep: bool,
 ) -> Result<(), String> {
+    use crate::models::ConflictKind;
+
     let info = GitReader::get_conflict_file(repo_path, file_path)?;
-    if info.conflict_kind != "deleted_by_us" && info.conflict_kind != "deleted_by_them" {
+    if !matches!(
+        info.conflict_kind,
+        ConflictKind::DeletedByUs | ConflictKind::DeletedByThem
+    ) {
         return Err("This file is not a delete conflict".to_string());
     }
     if keep {
@@ -2067,10 +2099,10 @@ mod tests {
     }
 
     #[test]
-    fn test_diagnostics_export_redacts_secrets_and_clone_dir() {
+    fn test_diagnostics_export_redacts_secrets_clone_dir_and_home() {
         let settings = AppSettings {
             default_clone_dir: "/Users/me/secret-clones".into(),
-            scan_directories: vec!["/work".into()],
+            scan_directories: vec!["/work".into(), "/Users/me/code".into()],
             ..AppSettings::default()
         };
         let mut counts = BTreeMap::new();
@@ -2080,6 +2112,7 @@ mod tests {
                 "clone".into(),
                 "https://user:sekret@github.com/acme/app.git".into(),
                 "http.extraHeader=Authorization: Bearer sekret".into(),
+                "/Users/me/code/app".into(),
             ],
             duration_ms: 12,
             code: 0,
@@ -2094,10 +2127,13 @@ mod tests {
             project_count: 2,
             status_counts: &counts,
             calls: &calls,
+            home_dir: Some("/Users/me/"),
         })
         .expect("json");
         assert!(!json.contains("sekret"), "{json}");
         assert!(!json.contains("secret-clones"), "{json}");
+        assert!(!json.contains("/Users/me"), "{json}");
+        assert!(json.contains("~/code/app"), "{json}");
         assert!(json.contains("/work"));
         assert!(json.contains("https://***@github.com/acme/app.git"));
         assert!(json.contains("\"ready\": 2"));

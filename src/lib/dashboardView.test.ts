@@ -6,6 +6,7 @@ import {
   readDashboardView,
   reconcileRepoTabs,
   sortProjects,
+  submoduleTabTarget,
   writeDashboardView,
   type DashboardFilterCriteria,
 } from './dashboardView';
@@ -162,7 +163,7 @@ describe('readDashboardView', () => {
 describe('reconcileRepoTabs', () => {
   const projects = [project({ id: 'p1', name: 'Renamed', localPath: '/new/path' })];
 
-  it('drops missing projects and refreshes the main tab path while keeping worktree paths', () => {
+  it('drops missing projects, refreshes project and submodule paths, and keeps worktree paths', () => {
     const session = reconcileRepoTabs(
       {
         activeTabId: 'gone',
@@ -179,8 +180,32 @@ describe('reconcileRepoTabs', () => {
     expect(session.tabs).toEqual([
       { id: 'p1', title: 'Renamed', repoPath: '/new/path', projectId: 'p1' },
       { id: 'wt:p1:/tmp/wt', title: 'Feature', repoPath: '/tmp/wt', projectId: 'p1' },
-      { id: 'sm:p1:libs/child', title: 'Child', repoPath: '/tmp/child', projectId: 'p1' },
+      { id: 'sm:p1:libs/child', title: 'Child', repoPath: '/new/path/libs/child', projectId: 'p1' },
     ]);
+  });
+});
+
+describe('submoduleTabTarget', () => {
+  const owner = { id: 'p1', localPath: '/repos/app/' };
+
+  it('keys a direct submodule by its path inside the project', () => {
+    expect(submoduleTabTarget(owner, '/repos/app', 'libs/child')).toEqual({
+      id: 'sm:p1:libs/child',
+      repoPath: '/repos/app/libs/child',
+    });
+  });
+
+  it('keys a nested submodule by its full path from the project root', () => {
+    expect(submoduleTabTarget(owner, '/repos/app/libs/child', 'vendor/deep')).toEqual({
+      id: 'sm:p1:libs/child/vendor/deep',
+      repoPath: '/repos/app/libs/child/vendor/deep',
+    });
+  });
+
+  it('normalizes Windows separators in the tab id', () => {
+    expect(submoduleTabTarget({ id: 'p2', localPath: 'C:\\repos\\app' }, 'C:\\repos\\app', 'libs\\child').id).toBe(
+      'sm:p2:libs/child'
+    );
   });
 });
 

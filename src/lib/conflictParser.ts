@@ -1,12 +1,13 @@
 export interface ConflictBlock {
+  /** Sequential from 0, so it doubles as the block's position in the file. */
   id: number;
-  current: string;
-  incoming: string;
-  base: string | null;
+  current: string[];
+  incoming: string[];
+  base: string[] | null;
 }
 
 export type ConflictSegment =
-  | { kind: 'text'; text: string }
+  | { kind: 'text'; lines: string[] }
   | { kind: 'conflict'; block: ConflictBlock };
 
 export interface ParsedConflicts {
@@ -22,17 +23,28 @@ export interface BlockResolution {
   manual: string;
 }
 
-const START = /^<{7}(?:\s|$)/;
-const BASE = /^\|{7}(?:\s|$)/;
-const MID = /^={7}(?:\s|$)/;
-const END = /^>{7}(?:\s|$)/;
+const START = /^(<{7,})(?:\s|$)/;
 
-/** Parse Git conflict markers. Returns null when the markers are incomplete or nested. */
+function markerTest(char: string, size: number): RegExp {
+  return new RegExp(`^\\${char}{${size}}(?:\\s|$)`);
+}
+
+/** Split text into lines, ignoring one trailing newline so `"a\n"` is a single line. */
+export function splitLines(text: string): string[] {
+  if (text === '') return [];
+  const lines = text.split(/\r?\n/);
+  if (lines.length > 1 && lines[lines.length - 1] === '') lines.pop();
+  return lines;
+}
+
+/**
+ * Parse Git conflict markers, including diff3 ancestors and a custom `conflict-marker-size`.
+ * Returns null when the markers are incomplete or nested.
+ */
 export function parseConflicts(source: string, currentOnTop: boolean): ParsedConflicts | null {
   const newline: '\n' | '\r\n' = source.includes('\r\n') ? '\r\n' : '\n';
   const trailingNewline = source.endsWith('\n');
-  const lines = source.split(/\r?\n/);
-  if (trailingNewline && lines[lines.length - 1] === '') lines.pop();
+  const lines = splitLines(source);
 
   const segments: ConflictSegment[] = [];
   let text: string[] = [];
@@ -41,16 +53,23 @@ export function parseConflicts(source: string, currentOnTop: boolean): ParsedCon
 
   const flush = () => {
     if (text.length === 0) return;
-    segments.push({ kind: 'text', text: text.join(newline) });
+    segments.push({ kind: 'text', lines: text });
     text = [];
   };
 
   while (index < lines.length) {
-    if (!START.test(lines[index])) {
+    const start = START.exec(lines[index]);
+    if (!start) {
       text.push(lines[index]);
       index += 1;
       continue;
     }
+
+    const size = start[1].length;
+    const nestedStart = markerTest('<', size);
+    const baseMarker = markerTest('|', size);
+    const midMarker = markerTest('=', size);
+    const endMarker = markerTest('>', size);
 
     flush();
     index += 1;
@@ -62,20 +81,20 @@ export function parseConflicts(source: string, currentOnTop: boolean): ParsedCon
 
     while (index < lines.length) {
       const line = lines[index];
-      if (START.test(line)) return null;
-      if (BASE.test(line)) {
+      if (nestedStart.test(line)) return null;
+      if (baseMarker.test(line)) {
         if (base || sawMiddle) return null;
         base = [];
         index += 1;
         continue;
       }
-      if (MID.test(line)) {
+      if (midMarker.test(line)) {
         if (sawMiddle) return null;
         sawMiddle = true;
         index += 1;
         continue;
       }
-      if (END.test(line)) {
+      if (endMarker.test(line)) {
         if (!sawMiddle) return null;
         closed = true;
         index += 1;
@@ -91,15 +110,13 @@ export function parseConflicts(source: string, currentOnTop: boolean): ParsedCon
     }
 
     if (!closed) return null;
-    const topText = top.join(newline);
-    const bottomText = bottom.join(newline);
     segments.push({
       kind: 'conflict',
       block: {
         id: nextId,
-        current: currentOnTop ? topText : bottomText,
-        incoming: currentOnTop ? bottomText : topText,
-        base: base ? base.join(newline) : null,
+        current: currentOnTop ? top : bottom,
+        incoming: currentOnTop ? bottom : top,
+        base,
       },
     });
     nextId += 1;
@@ -110,21 +127,15 @@ export function parseConflicts(source: string, currentOnTop: boolean): ParsedCon
   return { newline, trailingNewline, segments };
 }
 
-function joinSides(first: string, second: string, newline: string): string {
-  if (!first) return second;
-  if (!second) return first;
-  return `${first}${newline}${second}`;
-}
-
 /** Rebuild the file from resolved blocks. Returns null while any block is still unset. */
 export function renderResolution(
   parsed: ParsedConflicts,
   choices: Record<number, BlockResolution>
 ): string | null {
-  const parts: string[] = [];
+  const lines: string[] = [];
   for (const segment of parsed.segments) {
     if (segment.kind === 'text') {
-      parts.push(segment.text);
+      lines.push(...segment.lines);
       continue;
     }
     const choice = choices[segment.block.id];
@@ -132,25 +143,25 @@ export function renderResolution(
     const { current, incoming } = segment.block;
     switch (choice.choice) {
       case 'current':
-        parts.push(current);
+        lines.push(...current);
         break;
       case 'incoming':
-        parts.push(incoming);
+        lines.push(...incoming);
         break;
       case 'both-current':
-        parts.push(joinSides(current, incoming, parsed.newline));
+        lines.push(...current, ...incoming);
         break;
       case 'both-incoming':
-        parts.push(joinSides(incoming, current, parsed.newline));
+        lines.push(...incoming, ...current);
         break;
       case 'manual':
-        parts.push(choice.manual);
+        lines.push(...splitLines(choice.manual));
         break;
       default:
         return null;
     }
   }
-  let text = parts.join(parsed.newline);
-  if (parsed.trailingNewline && !text.endsWith('\n')) text += parsed.newline;
-  return text;
+  if (lines.length === 0) return '';
+  const text = lines.join(parsed.newline);
+  return parsed.trailingNewline ? text + parsed.newline : text;
 }

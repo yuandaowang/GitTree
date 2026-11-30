@@ -6,6 +6,7 @@ import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { confirmDialog } from '../../stores/useConfirmStore';
 import { FileBlameModal } from './dialogs/FileBlameModal';
 import { ConflictEditor } from './ConflictEditor';
+import { SubmoduleDiffSummary } from './SubmoduleDiffSummary';
 import type { DiffFile, DiffHunk, DiffLine } from '../../types';
 import {
   FileDiff,
@@ -124,13 +125,11 @@ export function DiffViewer({
   const effectivePath = filePathOverride !== undefined ? filePathOverride : selectedFilePath;
   const effectiveLoading = loadingOverride !== undefined ? loadingOverride : loadingDiff;
 
-  const activeFileStatus = useMemo(() => {
+  const activeFile = useMemo(() => {
     if (diffOverride !== undefined || !selectedFilePath) return null;
-    return (
-      files.find((f) => f.path === selectedFilePath && f.isStaged === selectedFileStaged)?.status ??
-      null
-    );
+    return files.find((f) => f.path === selectedFilePath && f.isStaged === selectedFileStaged) ?? null;
   }, [diffOverride, files, selectedFilePath, selectedFileStaged]);
+  const activeFileStatus = activeFile?.status ?? null;
 
   const canPatchHunks =
     diffOverride === undefined &&
@@ -192,6 +191,10 @@ export function DiffViewer({
     effectivePath
   ) {
     return <ConflictEditor repoPath={currentRepoPath} filePath={effectivePath} />;
+  }
+
+  if (activeFile?.isSubmodule && currentRepoPath) {
+    return <SubmoduleDiffSummary repoPath={currentRepoPath} path={activeFile.path} staged={activeFile.isStaged} />;
   }
 
   if (!effectivePath || !effectiveDiff) {

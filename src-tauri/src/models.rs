@@ -237,6 +237,9 @@ pub struct FileChange {
     pub old_path: Option<String>,
     pub status: FileStatusKind,
     pub is_staged: bool,
+    /// The path is a submodule gitlink, so its diff is a commit pointer change.
+    #[serde(default)]
+    pub is_submodule: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -283,9 +286,20 @@ pub struct ConflictFile {
     /// The user's changes are the top half of the conflict marker.
     /// False during rebase, cherry-pick, and revert.
     pub current_on_top: bool,
-    /// `content`, `both_added`, `deleted_by_us`, `deleted_by_them`, or `binary`.
-    pub conflict_kind: String,
+    pub conflict_kind: ConflictKind,
     pub is_binary: bool,
+}
+
+/// How an unmerged path conflicts, which decides what the conflict editor can offer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConflictKind {
+    Content,
+    BothAdded,
+    DeletedByUs,
+    DeletedByThem,
+    /// Binary or non-UTF-8 content that cannot be edited as text.
+    Binary,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -512,8 +526,18 @@ pub struct SubmoduleInfo {
     pub head_id: Option<String>,
     pub index_id: Option<String>,
     pub workdir_id: Option<String>,
-    /// `uninitialized`, `clean`, `pointer_mismatch`, or `dirty`.
-    pub status: String,
+    pub status: SubmoduleState,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SubmoduleState {
+    Uninitialized,
+    Clean,
+    /// The checked-out commit differs from the commit recorded by the parent.
+    PointerMismatch,
+    /// The submodule working tree has tracked changes or untracked files.
+    Dirty,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

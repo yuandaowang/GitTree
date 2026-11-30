@@ -59,7 +59,25 @@
     "worktrees": "工作树 ({{count}})",
     "submodules": "子模块 ({{count}})",
     "noSubmodules": "没有子模块",
-    "submoduleUpdate": "初始化并更新",
+    "submoduleActions": {
+      "updateAll": "初始化并更新全部",
+      "updateRemote": "更新到远程最新",
+      "sync": "同步地址",
+      "add": "添加子模块",
+      "open": "在新标签打开",
+      "updateOne": "初始化并更新此子模块",
+      "remove": "移除子模块",
+      "url": "仓库地址",
+      "path": "放置路径",
+      "submit": "添加",
+      "cancel": "取消",
+      "openFailed": "未找到这个仓库所属的项目，无法打开子模块标签。",
+      "failed": "子模块操作失败: {{error}}",
+      "done": "子模块已更新",
+      "removeTitle": "移除子模块",
+      "removeConfirm": "移除子模块“{{path}}”？会取消注册、删除工作目录和 .git/modules 中的缓存，并暂存这次删除。子模块远程仓库不受影响。",
+      "updateRemoteConfirm": "把所有子模块更新到各自远程跟踪分支的最新提交？父仓库记录的子模块指针会随之变化，需要你另行提交。"
+    },
     "submoduleStatus": {
       "uninitialized": "未初始化",
       "clean": "干净",
@@ -135,6 +153,7 @@
     }
   },
   "fileStatus": {
+    "submodule": "子模块",
     "stagedChanges": "已暂存变更",
     "unstagedChanges": "未暂存变更",
     "unstageAll": "全部取消暂存",
@@ -220,6 +239,14 @@
     }
   },
   "diff": {
+    "submoduleTitle": "子模块提交变化",
+    "submoduleHead": "上次提交",
+    "submoduleIndex": "暂存区",
+    "submoduleWorkdir": "当前检出",
+    "submoduleNone": "无",
+    "submoduleDirty": "子模块工作区还有未提交的改动。",
+    "submoduleOpen": "打开子模块查看详细改动",
+    "submoduleLoadFailed": "无法读取子模块信息: {{error}}",
     "computing": "正在计算差异...",
     "emptyPrompt": "从左侧选择文件以预览变更对比",
     "stagedBadge": "已暂存",
@@ -367,6 +394,7 @@
       "setUpstream": "设置上游追踪分支 (`-u`)",
       "forceWithLease": "安全强推（--force-with-lease）",
       "forceWithLeaseHint": "仅当远程分支仍与你上次抓取的记录一致时才会覆盖。批量推送不提供强推。",
+      "forceIfIncludesUnavailable": "当前 Git 低于 2.30，无法附加 --force-if-includes。如果抓取后还没合并远程提交，强推可能覆盖别人的提交。",
       "confirmProtected": "输入 {{branch}} 以确认强推这个受保护分支",
       "submit": "立即推送",
       "submitting": "推送中..."
@@ -410,6 +438,7 @@
       "title": "远程仓库",
       "empty": "这个仓库还没有远程。",
       "name": "名称",
+      "url": "地址",
       "add": "添加",
       "save": "保存",
       "remove": "删除",
@@ -742,6 +771,7 @@
     "pushDone": "Push 推送成功",
     "pushFailed": "Push 失败: {{error}}",
     "pushRejected": "远程拒绝了这次推送。可以在对话框里确认安全强推。",
+    "pushRejectedPullFirst": "远程有本地没有的提交，推送被拒绝。请先拉取并合并，再推送。",
     "pushError": "Push 出错: {{error}}",
     "cherryPickDone": "已拣选提交“{{sha}}”",
     "cherryPickFailed": "Cherry-pick 需要注意: {{error}}",

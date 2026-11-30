@@ -87,7 +87,7 @@ export interface SubmoduleInfo {
   headId: string | null;
   indexId: string | null;
   workdirId: string | null;
-  status: 'uninitialized' | 'clean' | 'pointer_mismatch' | 'dirty' | string;
+  status: 'uninitialized' | 'clean' | 'pointer_mismatch' | 'dirty';
 }
 
 export interface RemoteInfo {
@@ -132,6 +132,7 @@ export interface FileChange {
   oldPath: string | null;
   status: FileStatusKind;
   isStaged: boolean;
+  isSubmodule?: boolean;
 }
 
 export interface CommitFileChange {
@@ -172,7 +173,7 @@ export interface ConflictFile {
   working: string;
   isReplay: boolean;
   currentOnTop: boolean;
-  conflictKind: 'content' | 'both_added' | 'deleted_by_us' | 'deleted_by_them' | 'binary' | string;
+  conflictKind: 'content' | 'both_added' | 'deleted_by_us' | 'deleted_by_them' | 'binary';
   isBinary: boolean;
 }
 

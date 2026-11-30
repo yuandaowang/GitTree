@@ -15,6 +15,7 @@ import {
   updateFloatingDragPosition,
 } from '../../lib/cardDragFlip';
 import { RepoSparkline } from './RepoSparkline';
+import { ProjectSubmoduleRows } from './ProjectSubmoduleRows';
 import toast from 'react-hot-toast';
 import {
   Star,
@@ -739,6 +740,8 @@ export const ProjectCard = React.memo(function ProjectCard({
           </button>
         )}
       </div>
+
+      {git?.hasSubmodules && <ProjectSubmoduleRows repoPath={project.localPath} />}
 
       {/* Detail Density Extra Metadata */}
       {density === 'detail' && (

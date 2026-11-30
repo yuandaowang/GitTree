@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import type { AppSettings, DiagnosticsInfo, DiffViewMode, LanguagePreference } from '../../types';
 import { ACCENT_COLOR_PRESETS } from '../../lib/settings';
+import { parseProtectedBranches } from '../../lib/protectedBranch';
 import { tauriApi } from '../../lib/tauri';
 
 interface TabProps {
@@ -72,6 +73,37 @@ function SettingsToggle({
         className="mt-0.5 w-4 h-4 rounded border-gray-300 dark:border-gray-600 text-teal-600 focus:ring-teal-500 cursor-pointer shrink-0"
       />
     </label>
+  );
+}
+
+/** Keeps the raw text while typing so a trailing comma survives until the next name is entered. */
+function BranchListInput({
+  value,
+  onChange,
+  placeholder,
+}: {
+  value: string[];
+  onChange: (next: string[]) => void;
+  placeholder?: string;
+}) {
+  const joined = value.join(', ');
+  const [text, setText] = useState(joined);
+
+  useEffect(() => {
+    setText((current) => (parseProtectedBranches(current).join(', ') === joined ? current : joined));
+  }, [joined]);
+
+  return (
+    <input
+      value={text}
+      onChange={(e) => {
+        setText(e.target.value);
+        onChange(parseProtectedBranches(e.target.value));
+      }}
+      onBlur={() => setText(joined)}
+      className={INPUT_CLASS}
+      placeholder={placeholder}
+    />
   );
 }
 
@@ -292,15 +324,9 @@ export function GitSyncTab({ draft, updateDraft }: TabProps) {
       />
 
       <SettingsField label={t('protectedBranches')} description={t('protectedBranchesDesc')}>
-        <input
-          value={draft.protectedBranches.join(', ')}
-          onChange={(e) =>
-            updateDraft(
-              'protectedBranches',
-              e.target.value.split(',').map((item) => item.trim()).filter(Boolean)
-            )
-          }
-          className={INPUT_CLASS}
+        <BranchListInput
+          value={draft.protectedBranches}
+          onChange={(next) => updateDraft('protectedBranches', next)}
           placeholder="main, master, release/*"
         />
       </SettingsField>

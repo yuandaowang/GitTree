@@ -31,6 +31,7 @@ export function ConflictEditor({ repoPath, filePath }: ConflictEditorProps) {
   const [choices, setChoices] = useState<Record<number, BlockResolution>>({});
   const [busy, setBusy] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const [focusIndex, setFocusIndex] = useState(-1);
   const blockRefs = useRef<Array<HTMLDivElement | null>>([]);
 
   useEffect(() => {
@@ -43,6 +44,7 @@ export function ConflictEditor({ repoPath, filePath }: ConflictEditorProps) {
         if (cancelled) return;
         setConflict(next);
         setChoices({});
+        setFocusIndex(-1);
       })
       .catch((err: unknown) => {
         if (!cancelled) setError(String(err));
@@ -63,11 +65,11 @@ export function ConflictEditor({ repoPath, filePath }: ConflictEditorProps) {
     return parseConflicts(conflict.working, conflict.currentOnTop);
   }, [conflict]);
 
-  const blocks = parsed?.segments.filter((segment) => segment.kind === 'conflict') ?? [];
-  const remaining = blocks.filter((segment) => {
-    if (segment.kind !== 'conflict') return false;
-    return (choices[segment.block.id]?.choice ?? 'unset') === 'unset';
-  }).length;
+  const blockCount = parsed?.segments.filter((segment) => segment.kind === 'conflict').length ?? 0;
+  let remaining = 0;
+  for (let id = 0; id < blockCount; id += 1) {
+    if ((choices[id]?.choice ?? 'unset') === 'unset') remaining += 1;
+  }
 
   const refresh = async () => {
     await loadRepoData({ silent: true });
@@ -94,13 +96,14 @@ export function ConflictEditor({ repoPath, filePath }: ConflictEditorProps) {
   };
 
   const jump = (direction: 1 | -1) => {
-    if (blocks.length === 0) return;
-    const currentIndex = blocks.findIndex((segment) => {
-      if (segment.kind !== 'conflict') return false;
-      return (choices[segment.block.id]?.choice ?? 'unset') === 'unset';
-    });
-    const start = currentIndex === -1 ? 0 : currentIndex;
-    const next = (start + direction + blocks.length) % blocks.length;
+    if (blockCount === 0) return;
+    const next =
+      focusIndex === -1
+        ? direction === 1
+          ? 0
+          : blockCount - 1
+        : (focusIndex + direction + blockCount) % blockCount;
+    setFocusIndex(next);
     blockRefs.current[next]?.scrollIntoView({ block: 'center' });
   };
 
@@ -248,54 +251,62 @@ export function ConflictEditor({ repoPath, filePath }: ConflictEditorProps) {
           if (segment.kind === 'text') {
             return (
               <pre key={`text-${index}`} className="font-mono whitespace-pre-wrap text-gray-600 dark:text-gray-300">
-                {segment.text}
+                {segment.lines.join('\n')}
               </pre>
             );
           }
-          const choice = choices[segment.block.id]?.choice ?? 'unset';
-          const blockIndex = blocks.findIndex((item) => item.kind === 'conflict' && item.block.id === segment.block.id);
+          const { block } = segment;
+          const choice = choices[block.id]?.choice ?? 'unset';
+          const sideText = (lines: string[]) => (lines.length > 0 ? lines.join('\n') : t('conflictEditor.emptySide'));
           return (
             <div
-              key={segment.block.id}
+              key={block.id}
               ref={(node) => {
-                blockRefs.current[blockIndex] = node;
+                blockRefs.current[block.id] = node;
               }}
-              className="rounded-lg border border-amber-200 dark:border-amber-900 overflow-hidden"
+              className={`rounded-lg border overflow-hidden ${
+                focusIndex === block.id
+                  ? 'border-teal-500 ring-1 ring-teal-500/40'
+                  : 'border-amber-200 dark:border-amber-900'
+              }`}
             >
               <div className="px-3 py-1.5 bg-amber-50 dark:bg-amber-950/40 flex flex-wrap gap-1">
                 {CHOICES.map((item) => (
                   <button
                     key={item}
                     type="button"
-                    onClick={() => setChoice(segment.block.id, item, segment.block.current)}
+                    onClick={() => {
+                      setFocusIndex(block.id);
+                      setChoice(block.id, item, block.current.join('\n'));
+                    }}
                     className={`px-2 py-0.5 rounded ${choice === item ? 'bg-teal-600 text-white' : 'bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700'}`}
                   >
                     {t(`conflictEditor.choice.${item}`)}
                   </button>
                 ))}
               </div>
-              {segment.block.base !== null && (
+              {block.base !== null && (
                 <pre className="px-3 py-2 font-mono whitespace-pre-wrap text-gray-400 border-t border-amber-100 dark:border-amber-950">
-                  {t('conflictEditor.base')}: {segment.block.base || t('conflictEditor.emptySide')}
+                  {t('conflictEditor.base')}: {sideText(block.base)}
                 </pre>
               )}
               <div className="grid grid-cols-2 border-t border-amber-100 dark:border-amber-950">
                 <pre className="px-3 py-2 font-mono whitespace-pre-wrap border-r border-amber-100 dark:border-amber-950">
                   <span className="block text-[10px] text-gray-400 mb-1">{t('conflictEditor.current')}</span>
-                  {segment.block.current || t('conflictEditor.emptySide')}
+                  {sideText(block.current)}
                 </pre>
                 <pre className="px-3 py-2 font-mono whitespace-pre-wrap">
                   <span className="block text-[10px] text-gray-400 mb-1">{t('conflictEditor.incoming')}</span>
-                  {segment.block.incoming || t('conflictEditor.emptySide')}
+                  {sideText(block.incoming)}
                 </pre>
               </div>
               {choice === 'manual' && (
                 <textarea
-                  value={choices[segment.block.id]?.manual ?? ''}
+                  value={choices[block.id]?.manual ?? ''}
                   onChange={(event) =>
                     setChoices((current) => ({
                       ...current,
-                      [segment.block.id]: { choice: 'manual', manual: event.target.value },
+                      [block.id]: { choice: 'manual', manual: event.target.value },
                     }))
                   }
                   className="w-full min-h-20 px-3 py-2 font-mono border-t border-amber-100 dark:border-amber-950 bg-white dark:bg-gray-950"

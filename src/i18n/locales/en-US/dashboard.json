@@ -62,6 +62,7 @@
     }
   },
   "card": {
+    "submodules": "Submodules",
     "dragModeBanner": "Reordering — Move card to rearrange live, release to save · Esc to cancel",
     "dragSourceBadge": "Dragging card...",
     "dragDropHereBadge": "Drop here to move",

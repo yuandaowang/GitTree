@@ -4,6 +4,8 @@ import { useShallow } from 'zustand/react/shallow';
 import { useRepoStore } from '../../../stores/useRepoStore';
 import { useWorkspaceStore } from '../../../stores/useWorkspaceStore';
 import { isProtectedBranch } from '../../../lib/protectedBranch';
+import { lacksForceIfIncludes } from '../../../lib/forcePush';
+import { tauriApi } from '../../../lib/tauri';
 import { useEscapeKey } from '../../../hooks/useEscapeKey';
 import { Upload, X } from 'lucide-react';
 
@@ -36,6 +38,21 @@ export function PushModal() {
   const [setUpstream, setSetUpstream] = useState(true);
   const [forceWithLease, setForceWithLease] = useState(false);
   const [confirmBranch, setConfirmBranch] = useState('');
+  const [oldGit, setOldGit] = useState(false);
+
+  useEffect(() => {
+    if (!forceWithLease) return;
+    let cancelled = false;
+    void tauriApi
+      .getDiagnosticsInfo()
+      .then((info) => {
+        if (!cancelled) setOldGit(lacksForceIfIncludes(info.gitVersion));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [forceWithLease]);
 
   useEffect(() => {
     if (activeModal !== 'push') return;
@@ -82,7 +99,9 @@ export function PushModal() {
             <span>{t('repo:dialogs.push.title')}</span>
           </h2>
           <button
+            type="button"
             onClick={() => setActiveModal(null)}
+            aria-label={t('common:actions.close')}
             className="p-1 rounded-md text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
           >
             <X className="w-4 h-4" />
@@ -174,6 +193,11 @@ export function PushModal() {
             <span>
               <span className="block text-gray-700 dark:text-gray-300">{t('repo:dialogs.push.forceWithLease')}</span>
               <span className="block text-[11px] text-gray-500 mt-0.5">{t('repo:dialogs.push.forceWithLeaseHint')}</span>
+              {forceWithLease && oldGit && (
+                <span className="block text-[11px] text-amber-700 dark:text-amber-300 mt-1">
+                  {t('repo:dialogs.push.forceIfIncludesUnavailable')}
+                </span>
+              )}
             </span>
           </label>
 
