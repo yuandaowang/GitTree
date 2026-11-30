@@ -121,10 +121,7 @@ impl ProjectStore {
             {
                 let mut merged_labels = existing.labels.clone();
                 for lbl in item.labels {
-                    if !merged_labels
-                        .iter()
-                        .any(|e| e.eq_ignore_ascii_case(&lbl))
-                    {
+                    if !merged_labels.iter().any(|e| e.eq_ignore_ascii_case(&lbl)) {
                         merged_labels.push(lbl);
                     }
                 }
@@ -153,10 +150,8 @@ impl ProjectStore {
 
     pub fn reorder_projects(&self, ordered_ids: &[String]) -> Result<Vec<Project>> {
         let mut projects = self.load_projects();
-        let mut by_id: std::collections::HashMap<String, Project> = projects
-            .drain(..)
-            .map(|p| (p.id.clone(), p))
-            .collect();
+        let mut by_id: std::collections::HashMap<String, Project> =
+            projects.drain(..).map(|p| (p.id.clone(), p)).collect();
 
         let mut reordered = Vec::with_capacity(by_id.len());
         for id in ordered_ids {
@@ -187,7 +182,11 @@ impl ProjectStore {
         self.save_projects(&projects)
     }
 
-    pub fn set_project_description(&self, project_id: &str, description: Option<String>) -> Result<()> {
+    pub fn set_project_description(
+        &self,
+        project_id: &str,
+        description: Option<String>,
+    ) -> Result<()> {
         let cleaned = description
             .map(|s| s.trim().chars().take(240).collect::<String>())
             .filter(|s| !s.is_empty());
@@ -325,7 +324,9 @@ mod tests {
             description: None,
         };
 
-        store.save_projects(std::slice::from_ref(&p1)).expect("save");
+        store
+            .save_projects(std::slice::from_ref(&p1))
+            .expect("save");
         let loaded = store.load_projects();
         assert_eq!(loaded.len(), 1);
         assert_eq!(loaded[0].id, "repo1");

@@ -50,7 +50,9 @@ impl GitGraph {
                 break;
             }
             let Ok(oid) = oid_res else { continue };
-            let Ok(commit) = repo.find_commit(oid) else { continue };
+            let Ok(commit) = repo.find_commit(oid) else {
+                continue;
+            };
 
             let author = commit.author();
             let parent_ids: Vec<String> = commit.parent_ids().map(|p| p.to_string()).collect();
@@ -74,8 +76,9 @@ impl GitGraph {
         let mut nodes = Vec::new();
 
         for commit in raw_commits {
-            let current_lane = if let Some(idx) =
-                active_lanes.iter().position(|l| l.as_deref() == Some(&commit.id))
+            let current_lane = if let Some(idx) = active_lanes
+                .iter()
+                .position(|l| l.as_deref() == Some(&commit.id))
             {
                 idx
             } else if let Some(empty_idx) = active_lanes.iter().position(|l| l.is_none()) {
@@ -112,17 +115,16 @@ impl GitGraph {
                         to_lane: target_lane,
                     });
                 } else {
-                    let dest_lane =
-                        if p_idx == 0 && active_lanes.get(current_lane).is_none_or(|l| l.is_none())
-                        {
-                            current_lane
-                        } else if let Some(empty_idx) = active_lanes.iter().position(|l| l.is_none())
-                        {
-                            empty_idx
-                        } else {
-                            active_lanes.push(None);
-                            active_lanes.len() - 1
-                        };
+                    let dest_lane = if p_idx == 0
+                        && active_lanes.get(current_lane).is_none_or(|l| l.is_none())
+                    {
+                        current_lane
+                    } else if let Some(empty_idx) = active_lanes.iter().position(|l| l.is_none()) {
+                        empty_idx
+                    } else {
+                        active_lanes.push(None);
+                        active_lanes.len() - 1
+                    };
 
                     active_lanes[dest_lane] = Some(parent_id.clone());
                     edges.push(GraphEdge {

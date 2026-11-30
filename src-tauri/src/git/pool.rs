@@ -179,11 +179,7 @@ impl GitPool {
                 let _permit = sem.acquire().await.ok();
                 tokio::task::spawn_blocking(move || {
                     GitReader::collect_project_activity(
-                        &p,
-                        start_date,
-                        end_date,
-                        cutoff_30d,
-                        cutoff_7d,
+                        &p, start_date, end_date, cutoff_30d, cutoff_7d,
                     )
                 })
                 .await

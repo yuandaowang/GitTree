@@ -118,9 +118,8 @@ pub(crate) fn push_arg_list(
 
 fn git_at_least(major: u32, minor: u32) -> bool {
     static PARSED: OnceLock<(u32, u32)> = OnceLock::new();
-    let (found_major, found_minor) = PARSED.get_or_init(|| {
-        parse_git_version(&GitCli::git_version()).unwrap_or((0, 0))
-    });
+    let (found_major, found_minor) =
+        PARSED.get_or_init(|| parse_git_version(&GitCli::git_version()).unwrap_or((0, 0)));
     (*found_major, *found_minor) >= (major, minor)
 }
 
@@ -188,10 +187,8 @@ impl RebaseScratchDir {
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_nanos())
             .unwrap_or(0);
-        let dir = std::env::temp_dir().join(format!(
-            "gittree-rebase-{}-{nanos}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("gittree-rebase-{}-{nanos}", std::process::id()));
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         Ok(Self(dir))
     }
@@ -255,8 +252,7 @@ impl GitCli {
                 .chars()
                 .take(500)
                 .collect();
-            let duration_ms =
-                u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+            let duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
             global_git_call_log().record(GitCallRecord {
                 args: recorded_args,
                 duration_ms,
@@ -538,13 +534,11 @@ impl GitCli {
         }
         let target = modules_root.join(&name);
         if target.exists() {
-            let root = modules_root
-                .canonicalize()
-                .map_err(|err| err.to_string())?;
+            let root = modules_root.canonicalize().map_err(|err| err.to_string())?;
             let canonical = target.canonicalize().map_err(|err| err.to_string())?;
             if canonical == root || !canonical.starts_with(&root) {
                 return Err(
-                    "Refusing to delete a submodule gitdir outside .git/modules".to_string(),
+                    "Refusing to delete a submodule gitdir outside .git/modules".to_string()
                 );
             }
             std::fs::remove_dir_all(canonical).map_err(|err| err.to_string())?;
@@ -684,7 +678,11 @@ impl GitCli {
     }
 
     pub fn stage_file(repo_path: &Path, file_path: &str) -> GitExecResult {
-        Self::run_git(repo_path, &["add", "--", file_path], Duration::from_secs(10))
+        Self::run_git(
+            repo_path,
+            &["add", "--", file_path],
+            Duration::from_secs(10),
+        )
     }
 
     pub fn unstage_file(repo_path: &Path, file_path: &str) -> GitExecResult {
@@ -908,18 +906,22 @@ impl GitCli {
             }
         };
 
-        let (patch, _old_count, new_count) =
-            match Self::build_hunk_patch(file_path, hunk, selected_line_indices, reverse_from_new) {
-                Ok(res) => res,
-                Err(e) => {
-                    return GitExecResult {
-                        success: false,
-                        code: -1,
-                        stdout: String::new(),
-                        stderr: e,
-                    };
-                }
-            };
+        let (patch, _old_count, new_count) = match Self::build_hunk_patch(
+            file_path,
+            hunk,
+            selected_line_indices,
+            reverse_from_new,
+        ) {
+            Ok(res) => res,
+            Err(e) => {
+                return GitExecResult {
+                    success: false,
+                    code: -1,
+                    stdout: String::new(),
+                    stderr: e,
+                };
+            }
+        };
 
         // If unstaging all lines of a newly added file (not in HEAD), remove it cleanly from the index.
         if action == "unstage" && hunk.old_start == 0 && hunk.old_lines == 0 && new_count == 0 {
@@ -1041,11 +1043,7 @@ impl GitCli {
         Self::run_git(repo_path, &args, Duration::from_secs(10))
     }
 
-    pub fn push_tag(
-        repo_path: &Path,
-        remote: &str,
-        tag_name: Option<&str>,
-    ) -> GitExecResult {
+    pub fn push_tag(repo_path: &Path, remote: &str, tag_name: Option<&str>) -> GitExecResult {
         Self::push_tag_with_timeout(repo_path, remote, tag_name, Duration::from_secs(60))
     }
 
@@ -1068,10 +1066,18 @@ impl GitCli {
 
     pub fn delete_remote_tag(repo_path: &Path, remote: &str, tag_name: &str) -> GitExecResult {
         let refspec = format!(":refs/tags/{tag_name}");
-        Self::run_git(repo_path, &["push", remote, &refspec], Duration::from_secs(30))
+        Self::run_git(
+            repo_path,
+            &["push", remote, &refspec],
+            Duration::from_secs(30),
+        )
     }
 
-    pub fn stash(repo_path: &Path, message: Option<&str>, include_untracked: bool) -> GitExecResult {
+    pub fn stash(
+        repo_path: &Path,
+        message: Option<&str>,
+        include_untracked: bool,
+    ) -> GitExecResult {
         let mut args = vec!["stash", "push"];
         if include_untracked {
             args.push("-u");
@@ -1085,22 +1091,38 @@ impl GitCli {
 
     pub fn stash_apply(repo_path: &Path, index: usize) -> GitExecResult {
         let target = format!("stash@{{{index}}}");
-        Self::run_git(repo_path, &["stash", "apply", &target], Duration::from_secs(15))
+        Self::run_git(
+            repo_path,
+            &["stash", "apply", &target],
+            Duration::from_secs(15),
+        )
     }
 
     pub fn stash_pop(repo_path: &Path, index: usize) -> GitExecResult {
         let target = format!("stash@{{{index}}}");
-        Self::run_git(repo_path, &["stash", "pop", &target], Duration::from_secs(15))
+        Self::run_git(
+            repo_path,
+            &["stash", "pop", &target],
+            Duration::from_secs(15),
+        )
     }
 
     pub fn stash_drop(repo_path: &Path, index: usize) -> GitExecResult {
         let target = format!("stash@{{{index}}}");
-        Self::run_git(repo_path, &["stash", "drop", &target], Duration::from_secs(15))
+        Self::run_git(
+            repo_path,
+            &["stash", "drop", &target],
+            Duration::from_secs(15),
+        )
     }
 
     pub fn delete_branch(repo_path: &Path, branch_name: &str, force: bool) -> GitExecResult {
         let flag = if force { "-D" } else { "-d" };
-        Self::run_git(repo_path, &["branch", flag, branch_name], Duration::from_secs(10))
+        Self::run_git(
+            repo_path,
+            &["branch", flag, branch_name],
+            Duration::from_secs(10),
+        )
     }
 
     /// Trimmed remote name, rejecting option-like names and characters Git refuses in refs.
@@ -1109,9 +1131,10 @@ impl GitCli {
         if name.is_empty() || name.starts_with('-') || name.len() > 100 {
             return Err("Invalid remote name".to_string());
         }
-        if name.chars().any(|ch| {
-            ch.is_whitespace() || matches!(ch, ':' | '?' | '*' | '[' | '\\' | '^' | '~')
-        }) {
+        if name
+            .chars()
+            .any(|ch| ch.is_whitespace() || matches!(ch, ':' | '?' | '*' | '[' | '\\' | '^' | '~'))
+        {
             return Err("Invalid remote name".to_string());
         }
         Ok(name.to_string())
@@ -1128,7 +1151,10 @@ impl GitCli {
 
     /// `git remote add` after validating both the name and the URL.
     pub fn add_remote(repo_path: &Path, name: &str, url: &str) -> GitExecResult {
-        match (Self::validate_remote_name(name), Self::validate_remote_url(url)) {
+        match (
+            Self::validate_remote_name(name),
+            Self::validate_remote_url(url),
+        ) {
             (Ok(name), Ok(url)) => Self::run_git(
                 repo_path,
                 &["remote", "add", &name, &url],
@@ -1167,7 +1193,10 @@ impl GitCli {
 
     /// `git remote set-url` for the fetch URL of an existing remote.
     pub fn set_remote_url(repo_path: &Path, name: &str, url: &str) -> GitExecResult {
-        match (Self::validate_remote_name(name), Self::validate_remote_url(url)) {
+        match (
+            Self::validate_remote_name(name),
+            Self::validate_remote_url(url),
+        ) {
             (Ok(name), Ok(url)) => Self::run_git(
                 repo_path,
                 &["remote", "set-url", &name, &url],
@@ -1339,7 +1368,11 @@ impl GitCli {
         )
     }
 
-    pub fn revert_commit(repo_path: &Path, commit_id: &str, mainline: Option<u32>) -> GitExecResult {
+    pub fn revert_commit(
+        repo_path: &Path,
+        commit_id: &str,
+        mainline: Option<u32>,
+    ) -> GitExecResult {
         if let Some(parent_idx) = mainline {
             let parent_str = parent_idx.to_string();
             Self::run_git(
@@ -1370,7 +1403,11 @@ impl GitCli {
                 };
             }
         };
-        Self::run_git(repo_path, &["reset", flag, commit_id], Duration::from_secs(15))
+        Self::run_git(
+            repo_path,
+            &["reset", flag, commit_id],
+            Duration::from_secs(15),
+        )
     }
 
     pub fn rebase(repo_path: &Path, upstream: &str) -> GitExecResult {
@@ -1407,13 +1444,11 @@ impl GitCli {
                     Duration::from_secs(10),
                 )
             }
-            None => {
-                Self::run_git(
-                    repo_path,
-                    &["branch", "--unset-upstream", trimmed_branch],
-                    Duration::from_secs(10),
-                )
-            }
+            None => Self::run_git(
+                repo_path,
+                &["branch", "--unset-upstream", trimmed_branch],
+                Duration::from_secs(10),
+            ),
         }
     }
 
@@ -1433,8 +1468,16 @@ impl GitCli {
 
     pub fn get_global_identity() -> Result<GlobalGitIdentity, String> {
         let cwd = std::env::temp_dir();
-        let name_res = Self::run_git(&cwd, &["config", "--global", "--get", "user.name"], Duration::from_secs(5));
-        let email_res = Self::run_git(&cwd, &["config", "--global", "--get", "user.email"], Duration::from_secs(5));
+        let name_res = Self::run_git(
+            &cwd,
+            &["config", "--global", "--get", "user.name"],
+            Duration::from_secs(5),
+        );
+        let email_res = Self::run_git(
+            &cwd,
+            &["config", "--global", "--get", "user.email"],
+            Duration::from_secs(5),
+        );
 
         // `git config --get` exits with code 1 when a key is simply unset.
         let name = if name_res.success {
@@ -1820,7 +1863,11 @@ impl GitCli {
                 };
 
                 lines_out.push(BlameLineInfo {
-                    line_no: if cur_line_no > 0 { cur_line_no } else { total_lines },
+                    line_no: if cur_line_no > 0 {
+                        cur_line_no
+                    } else {
+                        total_lines
+                    },
                     commit_id: cur_sha.clone(),
                     short_id,
                     author_name: if cached.author_name.is_empty() {
@@ -1895,7 +1942,12 @@ impl GitCli {
         let head_name = state_dir.as_ref().and_then(|dir| {
             std::fs::read_to_string(dir.join("head-name"))
                 .ok()
-                .map(|s| s.trim().strip_prefix("refs/heads/").unwrap_or(s.trim()).to_string())
+                .map(|s| {
+                    s.trim()
+                        .strip_prefix("refs/heads/")
+                        .unwrap_or(s.trim())
+                        .to_string()
+                })
                 .filter(|s| !s.is_empty())
         });
 
@@ -2081,14 +2133,14 @@ impl GitCli {
             };
         }
 
-        let seq_editor = format!("cp {}", posix_shell_quote(&normalize_posix_path(&todo_path)));
+        let seq_editor = format!(
+            "cp {}",
+            posix_shell_quote(&normalize_posix_path(&todo_path))
+        );
         let res = Self::run_git_with_env(
             repo_path,
             &["rebase", "-i", base_commit_id.trim()],
-            &[
-                ("GIT_SEQUENCE_EDITOR", &seq_editor),
-                ("GIT_EDITOR", "true"),
-            ],
+            &[("GIT_SEQUENCE_EDITOR", &seq_editor), ("GIT_EDITOR", "true")],
             Duration::from_secs(60),
         );
 
@@ -2271,7 +2323,11 @@ impl GitCli {
                 stderr: "Bad and good references cannot be empty".to_string(),
             };
         }
-        Self::run_git(repo_path, &["bisect", "start", bad, good], Duration::from_secs(15))
+        Self::run_git(
+            repo_path,
+            &["bisect", "start", bad, good],
+            Duration::from_secs(15),
+        )
     }
 
     pub fn bisect_step(repo_path: &Path, verdict: &str) -> GitExecResult {
@@ -2324,7 +2380,9 @@ mod tests {
             let repo = git2::Repository::init(dir).expect("init");
             let mut config = repo.config().expect("config");
             config.set_str("user.name", "Tester").expect("name");
-            config.set_str("user.email", "tester@example.com").expect("email");
+            config
+                .set_str("user.email", "tester@example.com")
+                .expect("email");
             std::fs::write(dir.join("README.md"), "x\n").expect("write");
             assert!(GitCli::stage_file(dir, "README.md").success);
             assert!(GitCli::commit(dir, "init", false).success);
@@ -2344,7 +2402,9 @@ mod tests {
         let child_repo = git2::Repository::init(&child).expect("init child");
         let mut child_config = child_repo.config().expect("config");
         child_config.set_str("user.name", "Tester").expect("name");
-        child_config.set_str("user.email", "tester@example.com").expect("email");
+        child_config
+            .set_str("user.email", "tester@example.com")
+            .expect("email");
         std::fs::write(child.join("README.md"), "child\n").expect("write");
         assert!(GitCli::stage_file(&child, "README.md").success);
         assert!(GitCli::commit(&child, "child", false).success);
@@ -2353,7 +2413,9 @@ mod tests {
         let parent_repo = git2::Repository::init(&parent).expect("init parent");
         let mut parent_config = parent_repo.config().expect("config");
         parent_config.set_str("user.name", "Tester").expect("name");
-        parent_config.set_str("user.email", "tester@example.com").expect("email");
+        parent_config
+            .set_str("user.email", "tester@example.com")
+            .expect("email");
         std::fs::write(parent.join("README.md"), "parent\n").expect("write");
         assert!(GitCli::stage_file(&parent, "README.md").success);
         assert!(GitCli::commit(&parent, "parent", false).success);
@@ -2422,17 +2484,25 @@ mod tests {
         let repo = git2::Repository::init(temp.path()).expect("init");
         let mut config = repo.config().expect("config");
         config.set_str("user.name", "Tester").expect("name");
-        config.set_str("user.email", "tester@example.com").expect("email");
+        config
+            .set_str("user.email", "tester@example.com")
+            .expect("email");
         assert!(GitCli::validate_remote_name("-bad").is_err());
         assert!(GitCli::validate_remote_url("-url").is_err());
-        assert!(GitCli::add_remote(temp.path(), "upstream", "https://example.com/upstream.git").success);
+        assert!(
+            GitCli::add_remote(temp.path(), "upstream", "https://example.com/upstream.git").success
+        );
         assert!(GitCli::rename_remote(temp.path(), "upstream", "fork").success);
-        assert!(GitCli::set_remote_url(temp.path(), "fork", "https://example.com/fork.git").success);
+        assert!(
+            GitCli::set_remote_url(temp.path(), "fork", "https://example.com/fork.git").success
+        );
         let remotes = crate::git::GitReader::get_remotes(temp.path()).expect("remotes");
         assert_eq!(remotes[0].name, "fork");
         assert_eq!(remotes[0].url, "https://example.com/fork.git");
         assert!(GitCli::remove_remote(temp.path(), "fork").success);
-        assert!(crate::git::GitReader::get_remotes(temp.path()).expect("empty").is_empty());
+        assert!(crate::git::GitReader::get_remotes(temp.path())
+            .expect("empty")
+            .is_empty());
     }
 
     #[test]
@@ -2447,7 +2517,8 @@ mod tests {
 
     #[test]
     fn test_redact_secrets_removes_credentials() {
-        let input = "fatal: could not read from https://user:secret_tok_123@github.com/org/repo.git";
+        let input =
+            "fatal: could not read from https://user:secret_tok_123@github.com/org/repo.git";
         let redacted = redact_secrets(input);
         assert!(!redacted.contains("secret_tok_123"));
         assert!(redacted.contains("https://***@github.com/org/repo.git"));
@@ -2463,7 +2534,11 @@ mod tests {
         assert!(untracked.exists());
 
         let discard = GitCli::discard_file(temp.path(), "temp_junk.log");
-        assert!(discard.success, "discard untracked failed: {}", discard.stderr);
+        assert!(
+            discard.success,
+            "discard untracked failed: {}",
+            discard.stderr
+        );
         assert!(!untracked.exists());
 
         let ig = GitCli::add_to_gitignore(temp.path(), "*.log");
@@ -2478,7 +2553,9 @@ mod tests {
         let repo = git2::Repository::init(temp.path()).expect("init");
         let mut config = repo.config().expect("config");
         config.set_str("user.name", "Tester").expect("name");
-        config.set_str("user.email", "tester@example.com").expect("email");
+        config
+            .set_str("user.email", "tester@example.com")
+            .expect("email");
 
         let file_path = temp.path().join("notes.txt");
         std::fs::write(&file_path, b"hello\n").expect("write");
@@ -2491,7 +2568,10 @@ mod tests {
 
         let stop = GitCli::stop_tracking(temp.path(), "notes.txt");
         assert!(stop.success, "stop_tracking failed: {}", stop.stderr);
-        assert!(file_path.exists(), "stop_tracking should keep working tree file");
+        assert!(
+            file_path.exists(),
+            "stop_tracking should keep working tree file"
+        );
     }
 
     #[test]
@@ -2500,7 +2580,9 @@ mod tests {
         let repo = git2::Repository::init(temp.path()).expect("init");
         let mut config = repo.config().expect("config");
         config.set_str("user.name", "Tester").expect("name");
-        config.set_str("user.email", "tester@example.com").expect("email");
+        config
+            .set_str("user.email", "tester@example.com")
+            .expect("email");
 
         let file_path = temp.path().join("app.txt");
         std::fs::write(&file_path, b"v1\n").expect("write v1");
@@ -2511,7 +2593,12 @@ mod tests {
         assert!(GitCli::stage_file(temp.path(), "app.txt").success);
         assert!(GitCli::commit(temp.path(), "Commit v2", false).success);
 
-        let head_oid = repo.head().expect("head").target().expect("oid").to_string();
+        let head_oid = repo
+            .head()
+            .expect("head")
+            .target()
+            .expect("oid")
+            .to_string();
         let bad_reset = GitCli::reset_to_commit(temp.path(), &head_oid, "bogus");
         assert!(!bad_reset.success);
 
@@ -2529,7 +2616,9 @@ mod tests {
         let repo = git2::Repository::init(temp.path()).expect("init");
         let mut config = repo.config().expect("config");
         config.set_str("user.name", "Tester").expect("name");
-        config.set_str("user.email", "tester@example.com").expect("email");
+        config
+            .set_str("user.email", "tester@example.com")
+            .expect("email");
 
         std::fs::write(temp.path().join("README.md"), b"init\n").expect("write");
         assert!(GitCli::stage_file(temp.path(), "README.md").success);
@@ -2544,8 +2633,13 @@ mod tests {
         assert!(GitCli::fetch(temp.path(), "origin").success);
 
         let expected_upstream = format!("origin/{branch_name}");
-        let set_res = GitCli::set_branch_upstream(temp.path(), &branch_name, Some(&expected_upstream));
-        assert!(set_res.success, "set_branch_upstream failed: {}", set_res.stderr);
+        let set_res =
+            GitCli::set_branch_upstream(temp.path(), &branch_name, Some(&expected_upstream));
+        assert!(
+            set_res.success,
+            "set_branch_upstream failed: {}",
+            set_res.stderr
+        );
 
         let local_branch = repo
             .find_branch(&branch_name, git2::BranchType::Local)
@@ -2568,7 +2662,9 @@ mod tests {
         let repo = git2::Repository::init(temp.path()).expect("init");
         let mut config = repo.config().expect("config");
         config.set_str("user.name", "Tester").expect("name");
-        config.set_str("user.email", "tester@example.com").expect("email");
+        config
+            .set_str("user.email", "tester@example.com")
+            .expect("email");
 
         let file_path = temp.path().join("demo.txt");
         std::fs::write(&file_path, "line1\nline2\nline3\nline4\n").expect("write base");
@@ -2579,8 +2675,8 @@ mod tests {
         std::fs::write(&file_path, "line1\nline2_a\nline2_b\nline3\nline4_a\n")
             .expect("write modified");
 
-        let wt_diff = GitReader::get_file_diff(temp.path(), "demo.txt", false, false)
-            .expect("wt diff");
+        let wt_diff =
+            GitReader::get_file_diff(temp.path(), "demo.txt", false, false).expect("wt diff");
         assert_eq!(wt_diff.hunks.len(), 1);
         let hunk = &wt_diff.hunks[0];
 
@@ -2604,7 +2700,11 @@ mod tests {
             Some(&partial_indices),
             "stage",
         );
-        assert!(stage_res.success, "partial stage failed: {}", stage_res.stderr);
+        assert!(
+            stage_res.success,
+            "partial stage failed: {}",
+            stage_res.stderr
+        );
 
         // Remaining unstaged diff should contain +line2_b and -line4/+line4_a
         let remaining_wt = GitReader::get_file_diff(temp.path(), "demo.txt", false, false)
@@ -2612,30 +2712,35 @@ mod tests {
         assert!(!remaining_wt.hunks.is_empty());
 
         // Staged diff should contain -line2 and +line2_a
-        let staged_diff = GitReader::get_file_diff(temp.path(), "demo.txt", true, false)
-            .expect("staged diff");
+        let staged_diff =
+            GitReader::get_file_diff(temp.path(), "demo.txt", true, false).expect("staged diff");
         assert_eq!(staged_diff.hunks.len(), 1);
         let staged_hunk = &staged_diff.hunks[0];
-        assert!(staged_hunk.lines.iter().any(|l| l.origin == "+" && l.content == "line2_a\n"));
-        assert!(!staged_hunk.lines.iter().any(|l| l.origin == "+" && l.content == "line2_b\n"));
+        assert!(staged_hunk
+            .lines
+            .iter()
+            .any(|l| l.origin == "+" && l.content == "line2_a\n"));
+        assert!(!staged_hunk
+            .lines
+            .iter()
+            .any(|l| l.origin == "+" && l.content == "line2_b\n"));
 
         // Unstage the full staged hunk
-        let unstage_res = GitCli::apply_hunk_patch(
-            temp.path(),
-            "demo.txt",
-            staged_hunk,
-            None,
-            "unstage",
+        let unstage_res =
+            GitCli::apply_hunk_patch(temp.path(), "demo.txt", staged_hunk, None, "unstage");
+        assert!(
+            unstage_res.success,
+            "unstage hunk failed: {}",
+            unstage_res.stderr
         );
-        assert!(unstage_res.success, "unstage hunk failed: {}", unstage_res.stderr);
 
-        let staged_after = GitReader::get_file_diff(temp.path(), "demo.txt", true, false)
-            .expect("staged after");
+        let staged_after =
+            GitReader::get_file_diff(temp.path(), "demo.txt", true, false).expect("staged after");
         assert!(staged_after.hunks.is_empty());
 
         // Discard only '+line2_b\n' from working tree
-        let full_wt = GitReader::get_file_diff(temp.path(), "demo.txt", false, false)
-            .expect("full wt");
+        let full_wt =
+            GitReader::get_file_diff(temp.path(), "demo.txt", false, false).expect("full wt");
         let full_hunk = &full_wt.hunks[0];
         let discard_idx: Vec<usize> = full_hunk
             .lines
@@ -2651,7 +2756,11 @@ mod tests {
             Some(&discard_idx),
             "discard",
         );
-        assert!(discard_res.success, "partial discard failed: {}", discard_res.stderr);
+        assert!(
+            discard_res.success,
+            "partial discard failed: {}",
+            discard_res.stderr
+        );
         let final_content = std::fs::read_to_string(&file_path).expect("read final");
         assert_eq!(final_content, "line1\nline2_a\nline3\nline4_a\n");
     }
@@ -2666,7 +2775,9 @@ mod tests {
         let repo = git2::Repository::init(&main_dir).expect("init");
         let mut config = repo.config().expect("config");
         config.set_str("user.name", "Tester").expect("name");
-        config.set_str("user.email", "tester@example.com").expect("email");
+        config
+            .set_str("user.email", "tester@example.com")
+            .expect("email");
 
         std::fs::write(main_dir.join("app.txt"), "v1\n").expect("write v1");
         assert!(GitCli::stage_file(&main_dir, "app.txt").success);
@@ -2731,28 +2842,50 @@ mod tests {
         let repo = git2::Repository::init(temp.path()).expect("init");
         let mut config = repo.config().expect("config");
         config.set_str("user.name", "Tester").expect("name");
-        config.set_str("user.email", "tester@example.com").expect("email");
+        config
+            .set_str("user.email", "tester@example.com")
+            .expect("email");
 
         std::fs::write(temp.path().join("base.txt"), "base\n").expect("write base");
         assert!(GitCli::stage_file(temp.path(), "base.txt").success);
         assert!(GitCli::commit(temp.path(), "Base commit", false).success);
-        let base_oid = repo.head().expect("head").target().expect("oid").to_string();
+        let base_oid = repo
+            .head()
+            .expect("head")
+            .target()
+            .expect("oid")
+            .to_string();
 
         // Add 3 independent-file commits: C1, C2, C3
         std::fs::write(temp.path().join("f1.txt"), "one\n").expect("w1");
         assert!(GitCli::stage_file(temp.path(), "f1.txt").success);
         assert!(GitCli::commit(temp.path(), "C1", false).success);
-        let c1_oid = repo.head().expect("head").target().expect("oid").to_string();
+        let c1_oid = repo
+            .head()
+            .expect("head")
+            .target()
+            .expect("oid")
+            .to_string();
 
         std::fs::write(temp.path().join("f2.txt"), "two\n").expect("w2");
         assert!(GitCli::stage_file(temp.path(), "f2.txt").success);
         assert!(GitCli::commit(temp.path(), "C2", false).success);
-        let c2_oid = repo.head().expect("head").target().expect("oid").to_string();
+        let c2_oid = repo
+            .head()
+            .expect("head")
+            .target()
+            .expect("oid")
+            .to_string();
 
         std::fs::write(temp.path().join("f3.txt"), "three\n").expect("w3");
         assert!(GitCli::stage_file(temp.path(), "f3.txt").success);
         assert!(GitCli::commit(temp.path(), "C3", false).success);
-        let c3_oid = repo.head().expect("head").target().expect("oid").to_string();
+        let c3_oid = repo
+            .head()
+            .expect("head")
+            .target()
+            .expect("oid")
+            .to_string();
 
         let list = GitCli::get_rebase_commits(temp.path(), &base_oid).expect("get_rebase_commits");
         assert_eq!(list.len(), 3);
@@ -2779,7 +2912,11 @@ mod tests {
         ];
 
         let rebase_res = GitCli::run_interactive_rebase(temp.path(), &base_oid, &plan);
-        assert!(rebase_res.success, "interactive rebase failed: {}", rebase_res.stderr);
+        assert!(
+            rebase_res.success,
+            "interactive rebase failed: {}",
+            rebase_res.stderr
+        );
 
         let after = GitCli::get_rebase_commits(temp.path(), &base_oid).expect("after");
         assert_eq!(after.len(), 1);
@@ -2795,20 +2932,32 @@ mod tests {
         let repo = git2::Repository::init(temp.path()).expect("init");
         let mut config = repo.config().expect("config");
         config.set_str("user.name", "Tester").expect("name");
-        config.set_str("user.email", "tester@example.com").expect("email");
+        config
+            .set_str("user.email", "tester@example.com")
+            .expect("email");
 
         let mut oids = Vec::new();
         for idx in 1..=5 {
             std::fs::write(temp.path().join("step.txt"), format!("step {idx}\n")).expect("write");
             assert!(GitCli::stage_file(temp.path(), "step.txt").success);
             assert!(GitCli::commit(temp.path(), &format!("Step {idx}"), false).success);
-            oids.push(repo.head().expect("head").target().expect("oid").to_string());
+            oids.push(
+                repo.head()
+                    .expect("head")
+                    .target()
+                    .expect("oid")
+                    .to_string(),
+            );
         }
 
         // Suppose Step 3 (oids[2]) introduced the bug: Step 1..2 good, Step 3..5 bad.
         let culprit_target = &oids[2];
         let start_res = GitCli::bisect_start(temp.path(), &oids[4], &oids[0]);
-        assert!(start_res.success, "bisect_start failed: {}", start_res.stderr);
+        assert!(
+            start_res.success,
+            "bisect_start failed: {}",
+            start_res.stderr
+        );
 
         for _ in 0..6 {
             let state = GitCli::get_bisect_state(temp.path()).expect("bisect state");
@@ -2835,7 +2984,11 @@ mod tests {
         );
 
         let reset_res = GitCli::bisect_reset(temp.path());
-        assert!(reset_res.success, "bisect_reset failed: {}", reset_res.stderr);
+        assert!(
+            reset_res.success,
+            "bisect_reset failed: {}",
+            reset_res.stderr
+        );
         let after_reset = GitCli::get_bisect_state(temp.path()).expect("after reset");
         assert!(!after_reset.active);
     }
@@ -2846,7 +2999,9 @@ mod tests {
         let repo = git2::Repository::init(temp.path()).expect("init");
         let mut config = repo.config().expect("config");
         config.set_str("user.name", "Tester").expect("name");
-        config.set_str("user.email", "tester@example.com").expect("email");
+        config
+            .set_str("user.email", "tester@example.com")
+            .expect("email");
 
         // Base commit
         std::fs::write(temp.path().join("conflict.txt"), "base\n").expect("write base");
@@ -2870,7 +3025,8 @@ mod tests {
 
         // Advance base branch with conflicting upstream change
         assert!(GitCli::checkout(temp.path(), &base_branch, false).success);
-        std::fs::write(temp.path().join("conflict.txt"), "upstream change\n").expect("write upstream");
+        std::fs::write(temp.path().join("conflict.txt"), "upstream change\n")
+            .expect("write upstream");
         assert!(GitCli::stage_file(temp.path(), "conflict.txt").success);
         assert!(GitCli::commit(temp.path(), "upstream work", false).success);
 
@@ -2885,7 +3041,11 @@ mod tests {
 
         // Resolving with "ours" during rebase must keep "my local change\n", NOT "upstream change\n"!
         let resolved = GitCli::resolve_conflict(temp.path(), "conflict.txt", "ours");
-        assert!(resolved.success, "resolve_conflict failed: {}", resolved.stderr);
+        assert!(
+            resolved.success,
+            "resolve_conflict failed: {}",
+            resolved.stderr
+        );
         let content = std::fs::read_to_string(temp.path().join("conflict.txt")).expect("read");
         assert_eq!(content, "my local change\n");
     }
@@ -2896,36 +3056,70 @@ mod tests {
         let origin = root.path().join("origin.git");
         let local = root.path().join("local");
         let other = root.path().join("other");
-        assert!(GitCli::run_git(
-            root.path(),
-            &["init", "--bare", origin.to_str().expect("origin")],
-            Duration::from_secs(10),
-        )
-        .success);
+        assert!(
+            GitCli::run_git(
+                root.path(),
+                &["init", "--bare", origin.to_str().expect("origin")],
+                Duration::from_secs(10),
+            )
+            .success
+        );
         let origin_url = origin.to_string_lossy().to_string();
-        assert!(GitCli::clone_repo(&origin_url, &local).success, "clone local");
+        assert!(
+            GitCli::clone_repo(&origin_url, &local).success,
+            "clone local"
+        );
         let repo = git2::Repository::open(&local).expect("open");
         let mut config = repo.config().expect("config");
         config.set_str("user.name", "Tester").expect("name");
-        config.set_str("user.email", "tester@example.com").expect("email");
+        config
+            .set_str("user.email", "tester@example.com")
+            .expect("email");
         std::fs::write(local.join("README.md"), "one\n").expect("write");
         assert!(GitCli::stage_file(&local, "README.md").success);
         assert!(GitCli::commit(&local, "one", false).success);
-        let branch = GitCli::run_git(&local, &["rev-parse", "--abbrev-ref", "HEAD"], Duration::from_secs(5))
-            .stdout
-            .trim()
-            .to_string();
-        assert!(GitCli::push_with_timeout(&local, "origin", Some(&branch), true, Duration::from_secs(20)).success);
+        let branch = GitCli::run_git(
+            &local,
+            &["rev-parse", "--abbrev-ref", "HEAD"],
+            Duration::from_secs(5),
+        )
+        .stdout
+        .trim()
+        .to_string();
+        assert!(
+            GitCli::push_with_timeout(
+                &local,
+                "origin",
+                Some(&branch),
+                true,
+                Duration::from_secs(20)
+            )
+            .success
+        );
 
-        assert!(GitCli::clone_repo(&origin_url, &other).success, "clone other");
+        assert!(
+            GitCli::clone_repo(&origin_url, &other).success,
+            "clone other"
+        );
         let other_repo = git2::Repository::open(&other).expect("open other");
         let mut other_config = other_repo.config().expect("config");
         other_config.set_str("user.name", "Other").expect("name");
-        other_config.set_str("user.email", "other@example.com").expect("email");
+        other_config
+            .set_str("user.email", "other@example.com")
+            .expect("email");
         std::fs::write(other.join("README.md"), "other\n").expect("write");
         assert!(GitCli::stage_file(&other, "README.md").success);
         assert!(GitCli::commit(&other, "other", false).success);
-        assert!(GitCli::push_with_timeout(&other, "origin", Some(&branch), false, Duration::from_secs(20)).success);
+        assert!(
+            GitCli::push_with_timeout(
+                &other,
+                "origin",
+                Some(&branch),
+                false,
+                Duration::from_secs(20)
+            )
+            .success
+        );
 
         std::fs::write(local.join("README.md"), "local\n").expect("write");
         assert!(GitCli::stage_file(&local, "README.md").success);
@@ -2952,12 +3146,19 @@ mod tests {
         let repo = git2::Repository::init(temp.path()).expect("init");
         let mut config = repo.config().expect("config");
         config.set_str("user.name", "Tester").expect("name");
-        config.set_str("user.email", "tester@example.com").expect("email");
+        config
+            .set_str("user.email", "tester@example.com")
+            .expect("email");
 
         std::fs::write(temp.path().join("c.txt"), "0\n").expect("write");
         assert!(GitCli::stage_file(temp.path(), "c.txt").success);
         assert!(GitCli::commit(temp.path(), "base", false).success);
-        let base_oid = repo.head().expect("head").target().expect("oid").to_string();
+        let base_oid = repo
+            .head()
+            .expect("head")
+            .target()
+            .expect("oid")
+            .to_string();
 
         for i in 1..=105 {
             std::fs::write(temp.path().join("c.txt"), format!("{i}\n")).expect("write");
@@ -2975,7 +3176,9 @@ mod tests {
         let repo = git2::Repository::init(temp.path()).expect("init");
         let mut config = repo.config().expect("config");
         config.set_str("user.name", "Tester").expect("name");
-        config.set_str("user.email", "tester@example.com").expect("email");
+        config
+            .set_str("user.email", "tester@example.com")
+            .expect("email");
 
         std::fs::write(temp.path().join("old_name.txt"), "line1\nline2\n").expect("write");
         assert!(GitCli::stage_file(temp.path(), "old_name.txt").success);
@@ -3055,7 +3258,14 @@ mod tests {
     fn test_force_push_args_add_if_includes_only_with_a_lease() {
         assert_eq!(
             push_arg_list(true, true, true, "origin", Some("main")),
-            ["push", "--force-with-lease", "--force-if-includes", "-u", "origin", "main"]
+            [
+                "push",
+                "--force-with-lease",
+                "--force-if-includes",
+                "-u",
+                "origin",
+                "main"
+            ]
         );
         assert_eq!(
             push_arg_list(false, false, true, "origin", Some(" ")),
@@ -3083,6 +3293,9 @@ mod tests {
         assert!(crate::models::is_protected_branch("main", &patterns));
         assert!(crate::models::is_protected_branch("release/1.2", &patterns));
         assert!(!crate::models::is_protected_branch("release", &patterns));
-        assert!(!crate::models::is_protected_branch("feature/main", &patterns));
+        assert!(!crate::models::is_protected_branch(
+            "feature/main",
+            &patterns
+        ));
     }
 }

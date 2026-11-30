@@ -39,11 +39,7 @@ fn short_sha(oid: Oid) -> String {
     }
 }
 
-fn collect_diff_paths(
-    repo: &Repository,
-    base_oid: Oid,
-    target_oid: Oid,
-) -> HashSet<String> {
+fn collect_diff_paths(repo: &Repository, base_oid: Oid, target_oid: Oid) -> HashSet<String> {
     let mut paths = HashSet::new();
     let Ok(base_tree) = repo.find_commit(base_oid).and_then(|c| c.tree()) else {
         return paths;
@@ -153,7 +149,8 @@ impl GitInsights {
             };
 
             let delta_count = diff.deltas().len();
-            let attribute_churn = delta_count <= BULK_COMMIT_FILE_THRESHOLD || analyzed_commits <= 3;
+            let attribute_churn =
+                delta_count <= BULK_COMMIT_FILE_THRESHOLD || analyzed_commits <= 3;
             let author_name = commit
                 .author()
                 .name()
@@ -639,13 +636,19 @@ mod tests {
         let repo = Repository::init(temp.path()).expect("init");
         let mut cfg = repo.config().expect("config");
         cfg.set_str("user.name", "Alice").expect("name");
-        cfg.set_str("user.email", "alice@example.com").expect("email");
+        cfg.set_str("user.email", "alice@example.com")
+            .expect("email");
 
         std::fs::create_dir_all(temp.path().join("src")).expect("mkdir");
         std::fs::write(temp.path().join("src/main.rs"), "fn main() {}\n").expect("write");
         assert!(GitCli::stage_file(temp.path(), "src/main.rs").success);
         assert!(GitCli::commit(temp.path(), "feat: init main", false).success);
-        let base_oid = repo.head().expect("head").target().expect("oid").to_string();
+        let base_oid = repo
+            .head()
+            .expect("head")
+            .target()
+            .expect("oid")
+            .to_string();
 
         // Create a second branch and add a commit on it
         let base_commit = repo.find_commit(Oid::from_str(&base_oid).unwrap()).unwrap();
@@ -661,17 +664,25 @@ mod tests {
         assert!(GitCli::stage_file(temp.path(), "src/main.rs").success);
         assert!(GitCli::commit(temp.path(), "fix: print v2", false).success);
 
-        let insights =
-            GitInsights::collect_repo_insights(temp.path(), Some(90), Some(1000)).expect("insights");
+        let insights = GitInsights::collect_repo_insights(temp.path(), Some(90), Some(1000))
+            .expect("insights");
         assert_eq!(insights.analyzed_commits, 2);
         assert_eq!(insights.total_files, 1);
         assert_eq!(insights.files[0].path, "src/main.rs");
         assert_eq!(insights.files[0].touch_count, 2);
         assert_eq!(insights.directory_ownership[0].directory, "src");
         assert_eq!(insights.directory_ownership[0].bus_factor, 1);
-        assert!(insights.branch_divergence.iter().any(|b| b.name == "feature/ui" && b.is_merged));
+        assert!(insights
+            .branch_divergence
+            .iter()
+            .any(|b| b.name == "feature/ui" && b.is_merged));
 
-        let head_oid = repo.head().expect("head").target().expect("oid").to_string();
+        let head_oid = repo
+            .head()
+            .expect("head")
+            .target()
+            .expect("oid")
+            .to_string();
         let compare =
             GitInsights::compare_refs(temp.path(), &base_oid, &head_oid).expect("compare");
         assert_eq!(compare.commits.len(), 1);
@@ -705,17 +716,25 @@ mod tests {
         assert!(GitCli::stage_file(temp.path(), "src/main.rs").success);
         assert!(GitCli::commit(temp.path(), "feat: pair 2", false).success);
 
-        let insights2 =
-            GitInsights::collect_repo_insights(temp.path(), Some(90), Some(1000)).expect("insights2");
+        let insights2 = GitInsights::collect_repo_insights(temp.path(), Some(90), Some(1000))
+            .expect("insights2");
         assert!(!insights2.coupling_pairs.is_empty());
         assert_eq!(insights2.coupling_pairs[0].file_a, "src/lib.rs");
         assert_eq!(insights2.coupling_pairs[0].file_b, "src/main.rs");
         assert_eq!(insights2.coupling_pairs[0].co_changes, 2);
 
         // Verify renamed file detection and diff in compare_refs / get_compare_file_diff
-        let pre_rename_oid = repo.head().expect("head").target().expect("oid").to_string();
-        std::fs::rename(temp.path().join("src/lib.rs"), temp.path().join("src/utils.rs"))
-            .expect("rename lib to utils");
+        let pre_rename_oid = repo
+            .head()
+            .expect("head")
+            .target()
+            .expect("oid")
+            .to_string();
+        std::fs::rename(
+            temp.path().join("src/lib.rs"),
+            temp.path().join("src/utils.rs"),
+        )
+        .expect("rename lib to utils");
         std::fs::write(
             temp.path().join("src/utils.rs"),
             "pub fn b() {}\npub fn renamed() {}\n",
@@ -729,11 +748,15 @@ mod tests {
         assert!(rm_res.success);
         assert!(GitCli::stage_file(temp.path(), "src/utils.rs").success);
         assert!(GitCli::commit(temp.path(), "refactor: rename lib to utils", false).success);
-        let post_rename_oid = repo.head().expect("head").target().expect("oid").to_string();
+        let post_rename_oid = repo
+            .head()
+            .expect("head")
+            .target()
+            .expect("oid")
+            .to_string();
 
-        let renamed_cmp =
-            GitInsights::compare_refs(temp.path(), &pre_rename_oid, &post_rename_oid)
-                .expect("compare rename");
+        let renamed_cmp = GitInsights::compare_refs(temp.path(), &pre_rename_oid, &post_rename_oid)
+            .expect("compare rename");
         let renamed_entry = renamed_cmp
             .files
             .iter()

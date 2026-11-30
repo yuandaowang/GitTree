@@ -140,14 +140,19 @@ pub fn normalize_labels(input: &[String]) -> Result<Vec<String>, String> {
             continue;
         }
         if label.chars().count() > MAX_LABEL_CHARS {
-            return Err(format!("Label \"{label}\" is longer than {MAX_LABEL_CHARS} characters"));
+            return Err(format!(
+                "Label \"{label}\" is longer than {MAX_LABEL_CHARS} characters"
+            ));
         }
         if !label.chars().all(label_char_allowed) {
             return Err(format!(
                 "Label \"{label}\" can only use letters, numbers, spaces, hyphens, or CJK characters"
             ));
         }
-        if labels.iter().any(|existing: &String| existing.eq_ignore_ascii_case(&label)) {
+        if labels
+            .iter()
+            .any(|existing: &String| existing.eq_ignore_ascii_case(&label))
+        {
             continue;
         }
         labels.push(label);
@@ -766,7 +771,10 @@ impl AppSettings {
         let mut protected = Vec::new();
         for pattern in &self.protected_branches {
             let pattern = pattern.trim();
-            if pattern.is_empty() || pattern.len() > 100 || protected.iter().any(|item: &String| item == pattern) {
+            if pattern.is_empty()
+                || pattern.len() > 100
+                || protected.iter().any(|item: &String| item == pattern)
+            {
                 continue;
             }
             protected.push(pattern.to_string());
@@ -820,7 +828,7 @@ mod tests {
     fn test_label_normalization() {
         let input = vec![
             "  Quant ".to_string(),
-            "quant".to_string(), // duplicate case insensitive
+            "quant".to_string(),       // duplicate case insensitive
             "量化 策略-1".to_string(), // CJK + hyphen + space
         ];
         let normalized = normalize_labels(&input).expect("Should normalize valid labels");

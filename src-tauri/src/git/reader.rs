@@ -1,7 +1,7 @@
 use crate::models::{
-    BranchInfo, CommitFileChange, CommitInfo, ConflictFile, ConflictKind, DiffFile, DiffHunk, DiffLine, FileChange,
-    FileStatusKind, GitStatus, Project, ProjectCommitEvent, RemoteInfo, RepoHygieneReport,
-    StashInfo, TagInfo, WorktreeInfo,
+    BranchInfo, CommitFileChange, CommitInfo, ConflictFile, ConflictKind, DiffFile, DiffHunk,
+    DiffLine, FileChange, FileStatusKind, GitStatus, Project, ProjectCommitEvent, RemoteInfo,
+    RepoHygieneReport, StashInfo, TagInfo, WorktreeInfo,
 };
 use chrono::{Datelike, Timelike};
 use git2::{
@@ -185,7 +185,13 @@ pub(crate) fn collect_tree_file_diff(
             .deltas()
             .any(|d| d.new_file().path() == Some(target) || d.old_file().path() == Some(target));
         if has_match {
-            return collect_diff_with_filter(&full_diff, file_path, true, allow_large, max_diff_lines);
+            return collect_diff_with_filter(
+                &full_diff,
+                file_path,
+                true,
+                allow_large,
+                max_diff_lines,
+            );
         }
     }
 
@@ -343,7 +349,8 @@ impl GitReader {
                     if let (Some(local_oid), Some(upstream_oid)) =
                         (branch.get().target(), upstream.get().target())
                     {
-                        if let Ok((ahead, behind)) = repo.graph_ahead_behind(local_oid, upstream_oid)
+                        if let Ok((ahead, behind)) =
+                            repo.graph_ahead_behind(local_oid, upstream_oid)
                         {
                             unpushed_commits = ahead;
                             behind_commits = behind;
@@ -374,10 +381,8 @@ impl GitReader {
             | Status::INDEX_DELETED
             | Status::INDEX_RENAMED
             | Status::INDEX_TYPECHANGE;
-        let wt_modified_mask = Status::WT_MODIFIED
-            | Status::WT_DELETED
-            | Status::WT_RENAMED
-            | Status::WT_TYPECHANGE;
+        let wt_modified_mask =
+            Status::WT_MODIFIED | Status::WT_DELETED | Status::WT_RENAMED | Status::WT_TYPECHANGE;
 
         for entry in statuses.iter() {
             let st = entry.status();
@@ -500,7 +505,11 @@ impl GitReader {
             let index_id = module.index_id().map(|oid| oid.to_string());
             let workdir_id = module.workdir_id().map(|oid| oid.to_string());
             // A staged removal still has a gitlink in HEAD. Hide it once .gitmodules no longer lists it.
-            if index_id.is_none() && !configured_paths.iter().any(|configured| configured == &path) {
+            if index_id.is_none()
+                && !configured_paths
+                    .iter()
+                    .any(|configured| configured == &path)
+            {
                 continue;
             }
             let initialized = repo_path.join(module.path()).join(".git").exists();
@@ -736,7 +745,12 @@ impl GitReader {
             .diff_tree_to_tree(parent_tree.as_ref(), Some(&stash_tree), None)
             .map_err(|e| e.to_string())?;
 
-        collect_diff(&diff, &format!("stash@{{{index}}}"), allow_large, max_diff_lines)
+        collect_diff(
+            &diff,
+            &format!("stash@{{{index}}}"),
+            allow_large,
+            max_diff_lines,
+        )
     }
 
     pub fn get_commits(
@@ -759,7 +773,9 @@ impl GitReader {
                 break;
             }
             let Ok(oid) = oid_res else { continue };
-            let Ok(commit) = repo.find_commit(oid) else { continue };
+            let Ok(commit) = repo.find_commit(oid) else {
+                continue;
+            };
 
             let author = commit.author();
             let parent_ids = commit.parent_ids().map(|p| p.to_string()).collect();
@@ -1013,9 +1029,10 @@ impl GitReader {
         const MAX_ACTIVITY_WALK: usize = 50_000;
 
         for oid_res in revwalk.take(MAX_ACTIVITY_WALK) {
-
             let Ok(oid) = oid_res else { continue };
-            let Ok(commit) = repo.find_commit(oid) else { continue };
+            let Ok(commit) = repo.find_commit(oid) else {
+                continue;
+            };
             let secs = commit.time().seconds();
 
             let Some(utc_dt) = chrono::DateTime::from_timestamp(secs, 0) else {
@@ -1145,9 +1162,8 @@ impl GitReader {
             .filter_map(|e| e.ok())
         {
             if entry.file_type().is_file() {
-                git_dir_bytes = git_dir_bytes.saturating_add(
-                    entry.metadata().map(|m| m.len()).unwrap_or(0),
-                );
+                git_dir_bytes =
+                    git_dir_bytes.saturating_add(entry.metadata().map(|m| m.len()).unwrap_or(0));
             }
         }
         report.git_dir_size_bytes = git_dir_bytes;
@@ -1290,7 +1306,9 @@ impl GitReader {
             let Some(wt_root) = dot_git_path.parent() else {
                 continue;
             };
-            let resolved_root = wt_root.canonicalize().unwrap_or_else(|_| wt_root.to_path_buf());
+            let resolved_root = wt_root
+                .canonicalize()
+                .unwrap_or_else(|_| wt_root.to_path_buf());
             let is_prunable = !resolved_root.exists();
             let is_locked = meta_dir.join("locked").exists();
 
@@ -1555,17 +1573,24 @@ mod tests {
         assert_eq!(commit_files.len(), 1);
         assert_eq!(commit_files[0].path, "README.md");
 
-        let commit_diff =
-            GitReader::get_commit_file_diff(temp.path(), &commit_oid.to_string(), "README.md", false)
-                .expect("commit diff");
+        let commit_diff = GitReader::get_commit_file_diff(
+            temp.path(),
+            &commit_oid.to_string(),
+            "README.md",
+            false,
+        )
+        .expect("commit diff");
         assert_eq!(commit_diff.added_lines, 1);
 
         let commit_obj = repo.find_object(commit_oid, None).expect("find commit obj");
         repo.tag_lightweight("v0.1.0", &commit_obj, false)
             .expect("create lightweight tag");
 
-        std::fs::write(temp.path().join("Cargo.toml"), "[package]\nname = \"demo\"\n")
-            .expect("write Cargo.toml");
+        std::fs::write(
+            temp.path().join("Cargo.toml"),
+            "[package]\nname = \"demo\"\n",
+        )
+        .expect("write Cargo.toml");
 
         let status = GitReader::get_repo_status(temp.path()).expect("get status");
         assert!(status.is_repo);
@@ -1581,7 +1606,10 @@ mod tests {
         assert_eq!(status.stash_count, 0);
         assert_eq!(status.latest_tag.as_deref(), Some("v0.1.0"));
         assert_eq!(status.tech_stack, vec!["Rust".to_string()]);
-        assert_eq!(status.last_commit_summary.as_deref(), Some("Initial commit"));
+        assert_eq!(
+            status.last_commit_summary.as_deref(),
+            Some("Initial commit")
+        );
         assert_eq!(status.last_commit_author.as_deref(), Some("Test User"));
         assert_eq!(
             status.last_commit_short_id.as_deref(),
@@ -1617,7 +1645,9 @@ mod tests {
         {
             let mut config = repo.config().expect("config");
             config.set_str("user.name", "Local Override").expect("name");
-            config.set_str("user.email", "local@work.test").expect("email");
+            config
+                .set_str("user.email", "local@work.test")
+                .expect("email");
         }
 
         std::fs::write(temp.path().join("init.txt"), b"init\n").expect("write");
@@ -1691,7 +1721,13 @@ mod tests {
         assert!(GitReader::collect_linked_worktrees(&main_dir).is_empty());
 
         let wt_output = std::process::Command::new("git")
-            .args(["worktree", "add", "-b", "feat/card", wt_dir.to_str().expect("path")])
+            .args([
+                "worktree",
+                "add",
+                "-b",
+                "feat/card",
+                wt_dir.to_str().expect("path"),
+            ])
             .current_dir(&main_dir)
             .output()
             .expect("git worktree add");
@@ -1745,14 +1781,20 @@ mod tests {
     fn init_identity(repo: &Repository) {
         let mut config = repo.config().expect("config");
         config.set_str("user.name", "Tester").expect("name");
-        config.set_str("user.email", "tester@example.com").expect("email");
+        config
+            .set_str("user.email", "tester@example.com")
+            .expect("email");
     }
 
     fn head_branch(path: &Path) -> String {
-        crate::git::GitCli::run_git(path, &["rev-parse", "--abbrev-ref", "HEAD"], std::time::Duration::from_secs(5))
-            .stdout
-            .trim()
-            .to_string()
+        crate::git::GitCli::run_git(
+            path,
+            &["rev-parse", "--abbrev-ref", "HEAD"],
+            std::time::Duration::from_secs(5),
+        )
+        .stdout
+        .trim()
+        .to_string()
     }
 
     #[test]
@@ -1793,10 +1835,17 @@ mod tests {
         );
         assert!(rejected.is_err());
 
-        crate::commands::save_conflict_resolution_sync(temp.path(), "notes.txt", "resolved\n", true)
-            .expect("save");
+        crate::commands::save_conflict_resolution_sync(
+            temp.path(),
+            "notes.txt",
+            "resolved\n",
+            true,
+        )
+        .expect("save");
         let files = GitReader::get_status_files(temp.path()).expect("status");
-        assert!(files.iter().all(|file| file.status != FileStatusKind::Conflicted));
+        assert!(files
+            .iter()
+            .all(|file| file.status != FileStatusKind::Conflicted));
     }
 
     #[test]
@@ -1887,7 +1936,10 @@ mod tests {
 
         GitReader::write_file_atomic(&script, b"new\n").expect("atomic write");
 
-        let mode = std::fs::metadata(&script).expect("metadata").permissions().mode();
+        let mode = std::fs::metadata(&script)
+            .expect("metadata")
+            .permissions()
+            .mode();
         assert_eq!(mode & 0o777, 0o755);
         assert_eq!(std::fs::read_to_string(&script).expect("read"), "new\n");
     }

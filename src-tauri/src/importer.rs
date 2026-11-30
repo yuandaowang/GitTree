@@ -1,6 +1,4 @@
-use crate::models::{
-    normalize_labels, Project, ProjectStatus, RemoteHost, MAX_LABEL_CHARS,
-};
+use crate::models::{normalize_labels, Project, ProjectStatus, RemoteHost, MAX_LABEL_CHARS};
 use anyhow::{Context, Result};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -120,13 +118,11 @@ fn walk_sourcetree_node(
                 && git2::Repository::open(repo_dir).is_ok();
 
             if is_git && seen_paths.insert(local_path.clone()) {
-                let remote_url = git2::Repository::open(repo_dir)
-                    .ok()
-                    .and_then(|repo| {
-                        repo.find_remote("origin")
-                            .ok()
-                            .and_then(|r| r.url().map(|u| u.to_string()))
-                    });
+                let remote_url = git2::Repository::open(repo_dir).ok().and_then(|repo| {
+                    repo.find_remote("origin")
+                        .ok()
+                        .and_then(|r| r.url().map(|u| u.to_string()))
+                });
 
                 let display_name = if name.is_empty() {
                     repo_dir
@@ -288,7 +284,10 @@ mod tests {
         // 10: missing_repo path
 
         let mut top_arr = Dictionary::new();
-        top_arr.insert("NS.objects".into(), Value::Array(vec![Value::Uid(Uid::new(2))]));
+        top_arr.insert(
+            "NS.objects".into(),
+            Value::Array(vec![Value::Uid(Uid::new(2))]),
+        );
 
         let mut group = Dictionary::new();
         group.insert("isLeaf".into(), Value::Integer(0.into()));

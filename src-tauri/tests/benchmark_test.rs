@@ -56,7 +56,11 @@ fn test_multirepo_batch_read_performance() {
 
     assert_eq!(successful_checks, 50);
     // In-process git2 status check should easily take less than 15ms per repo!
-    assert!(elapsed.as_millis() < 5000, "50 repos took too long: {:?}", elapsed);
+    assert!(
+        elapsed.as_millis() < 5000,
+        "50 repos took too long: {:?}",
+        elapsed
+    );
 }
 
 #[test]

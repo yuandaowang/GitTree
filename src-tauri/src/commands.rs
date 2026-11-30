@@ -4,9 +4,9 @@ use crate::importer::SourceTreeImporter;
 use crate::models::{
     normalize_labels, AppSettings, BisectStateInfo, BranchInfo, CommitFileChange, CommitInfo,
     DiagnosticsInfo, DiffFile, DiffHunk, FileBlameResult, FileChange, GitExecResult,
-    GlobalGitIdentity, Project, ProjectStatus, RebaseStateInfo, RebaseTodoItem, ReflogEntry, RemoteHost, RemoteInfo,
-    RepoCompareSummary, RepoInsightsSummary, StashInfo, TagInfo, WorkspaceActivitySummary,
-    WorkspaceHygieneSummary, WorkspaceImportResult, WorktreeInfo,
+    GlobalGitIdentity, Project, ProjectStatus, RebaseStateInfo, RebaseTodoItem, ReflogEntry,
+    RemoteHost, RemoteInfo, RepoCompareSummary, RepoInsightsSummary, StashInfo, TagInfo,
+    WorkspaceActivitySummary, WorkspaceHygieneSummary, WorkspaceImportResult, WorktreeInfo,
 };
 use crate::scanner::RepositoryScanner;
 use crate::store::ProjectStore;
@@ -36,7 +36,10 @@ fn fnv1a_hash(bytes: &[u8]) -> u64 {
 #[tauri::command]
 pub async fn list_projects(state: State<'_, AppState>) -> Result<Vec<Project>, String> {
     let projects = state.store.load_projects();
-    let paths: Vec<PathBuf> = projects.iter().map(|p| PathBuf::from(&p.local_path)).collect();
+    let paths: Vec<PathBuf> = projects
+        .iter()
+        .map(|p| PathBuf::from(&p.local_path))
+        .collect();
     state.watcher.sync_paths(paths);
     Ok(projects)
 }
@@ -178,7 +181,10 @@ pub async fn toggle_favorite(
 }
 
 #[tauri::command]
-pub async fn toggle_archive(state: State<'_, AppState>, project_id: String) -> Result<bool, String> {
+pub async fn toggle_archive(
+    state: State<'_, AppState>,
+    project_id: String,
+) -> Result<bool, String> {
     state
         .store
         .toggle_archive(&project_id)
@@ -200,8 +206,9 @@ pub async fn preview_sourcetree_projects(
 ) -> Result<Vec<Project>, String> {
     let cache_path = match custom_path.filter(|s| !s.trim().is_empty()) {
         Some(p) => PathBuf::from(p),
-        None => SourceTreeImporter::locate_sourcetree_cache()
-            .ok_or_else(|| "Could not locate SourceTree browser.plist on this system".to_string())?,
+        None => SourceTreeImporter::locate_sourcetree_cache().ok_or_else(|| {
+            "Could not locate SourceTree browser.plist on this system".to_string()
+        })?,
     };
     tokio::task::spawn_blocking(move || SourceTreeImporter::import_from_file(&cache_path))
         .await
@@ -217,8 +224,9 @@ pub async fn import_sourcetree_projects(
 ) -> Result<Vec<Project>, String> {
     let cache_path = match custom_path.filter(|s| !s.trim().is_empty()) {
         Some(p) => PathBuf::from(p),
-        None => SourceTreeImporter::locate_sourcetree_cache()
-            .ok_or_else(|| "Could not locate SourceTree browser.plist on this system".to_string())?,
+        None => SourceTreeImporter::locate_sourcetree_cache().ok_or_else(|| {
+            "Could not locate SourceTree browser.plist on this system".to_string()
+        })?,
     };
 
     let mut imported =
@@ -518,7 +526,10 @@ pub async fn git_prune_worktrees(repo_path: String) -> Result<GitExecResult, Str
 }
 
 #[tauri::command]
-pub async fn get_reflog(repo_path: String, limit: Option<usize>) -> Result<Vec<ReflogEntry>, String> {
+pub async fn get_reflog(
+    repo_path: String,
+    limit: Option<usize>,
+) -> Result<Vec<ReflogEntry>, String> {
     let path = PathBuf::from(repo_path);
     let max_entries = limit.unwrap_or(100);
     tokio::task::spawn_blocking(move || GitCli::get_reflog(&path, max_entries))
@@ -681,9 +692,11 @@ pub async fn git_fetch(
     let use_prune = prune.unwrap_or(settings.fetch_prune);
     let timeout = Duration::from_secs(settings.git_command_timeout_secs);
     let path = PathBuf::from(repo_path);
-    tokio::task::spawn_blocking(move || GitCli::fetch_with_options(&path, &remote, use_prune, timeout))
-        .await
-        .map_err(|e| e.to_string())
+    tokio::task::spawn_blocking(move || {
+        GitCli::fetch_with_options(&path, &remote, use_prune, timeout)
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -743,7 +756,9 @@ pub async fn git_remote_rename(
 }
 
 #[tauri::command]
-pub async fn get_submodules(repo_path: String) -> Result<Vec<crate::models::SubmoduleInfo>, String> {
+pub async fn get_submodules(
+    repo_path: String,
+) -> Result<Vec<crate::models::SubmoduleInfo>, String> {
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || GitReader::get_submodules(&path))
         .await
@@ -790,10 +805,7 @@ pub async fn git_submodule_add(
 }
 
 #[tauri::command]
-pub async fn git_submodule_remove(
-    repo_path: String,
-    path: String,
-) -> Result<(), String> {
+pub async fn git_submodule_remove(repo_path: String, path: String) -> Result<(), String> {
     resolve_safe_repo_path(&repo_path, &path)?;
     let repo = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || GitCli::remove_submodule(&repo, &path))
@@ -807,7 +819,10 @@ pub async fn git_remote_set_url(
     name: String,
     url: String,
 ) -> Result<GitExecResult, String> {
-    run_remote_change(repo_path, move |path| GitCli::set_remote_url(path, &name, &url)).await
+    run_remote_change(repo_path, move |path| {
+        GitCli::set_remote_url(path, &name, &url)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -904,10 +919,7 @@ pub async fn git_apply_hunk(
 }
 
 #[tauri::command]
-pub async fn add_to_gitignore(
-    repo_path: String,
-    pattern: String,
-) -> Result<GitExecResult, String> {
+pub async fn add_to_gitignore(repo_path: String, pattern: String) -> Result<GitExecResult, String> {
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || GitCli::add_to_gitignore(&path, &pattern))
         .await
@@ -951,7 +963,10 @@ pub async fn git_merge(
 }
 
 #[tauri::command]
-pub async fn git_cherry_pick(repo_path: String, commit_id: String) -> Result<GitExecResult, String> {
+pub async fn git_cherry_pick(
+    repo_path: String,
+    commit_id: String,
+) -> Result<GitExecResult, String> {
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || GitCli::cherry_pick(&path, &commit_id))
         .await
@@ -1088,7 +1103,12 @@ pub async fn git_create_tag(
 ) -> Result<GitExecResult, String> {
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || {
-        GitCli::create_tag(&path, &tag_name, message.as_deref(), target_commit.as_deref())
+        GitCli::create_tag(
+            &path,
+            &tag_name,
+            message.as_deref(),
+            target_commit.as_deref(),
+        )
     })
     .await
     .map_err(|e| e.to_string())
@@ -1138,11 +1158,9 @@ pub async fn git_stash(
     include_untracked: bool,
 ) -> Result<GitExecResult, String> {
     let path = PathBuf::from(repo_path);
-    tokio::task::spawn_blocking(move || {
-        GitCli::stash(&path, message.as_deref(), include_untracked)
-    })
-    .await
-    .map_err(|e| e.to_string())
+    tokio::task::spawn_blocking(move || GitCli::stash(&path, message.as_deref(), include_untracked))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -1225,11 +1243,9 @@ pub async fn git_delete_remote_branch(
     branch_name: String,
 ) -> Result<GitExecResult, String> {
     let path = PathBuf::from(repo_path);
-    tokio::task::spawn_blocking(move || {
-        GitCli::delete_remote_branch(&path, &remote, &branch_name)
-    })
-    .await
-    .map_err(|e| e.to_string())
+    tokio::task::spawn_blocking(move || GitCli::delete_remote_branch(&path, &remote, &branch_name))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -1256,7 +1272,10 @@ pub async fn save_settings(
     state: State<'_, AppState>,
     settings: AppSettings,
 ) -> Result<(), String> {
-    state.store.save_settings(&settings).map_err(|e| e.to_string())
+    state
+        .store
+        .save_settings(&settings)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -1344,10 +1363,7 @@ pub(crate) fn render_diagnostics_json(report: DiagnosticsReport<'_>) -> Result<S
             args: call.args.iter().map(|arg| clean(arg)).collect(),
             duration_ms: call.duration_ms,
             code: call.code,
-            stderr: clean(&call.stderr)
-                .chars()
-                .take(500)
-                .collect(),
+            stderr: clean(&call.stderr).chars().take(500).collect(),
         })
         .collect();
     serde_json::to_string_pretty(&DiagnosticsExport {
