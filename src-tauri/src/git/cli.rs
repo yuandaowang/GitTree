@@ -1,6 +1,6 @@
 use crate::models::{
-    BlameLineInfo, DiffHunk, FileBlameResult, GitExecResult, GlobalGitIdentity, ReflogEntry,
-    WorktreeInfo,
+    BlameLineInfo, CommitInfo, DiffHunk, FileBlameResult, GitExecResult, GlobalGitIdentity,
+    RebaseStateInfo, RebaseTodoAction, RebaseTodoItem, ReflogEntry, WorktreeInfo,
 };
 use regex::Regex;
 use std::collections::{HashMap, HashSet};
@@ -26,9 +26,50 @@ fn redact_secrets(input: &str) -> String {
     }
 }
 
+fn posix_shell_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "'\"'\"'"))
+}
+
+fn normalize_posix_path(path: &Path) -> String {
+    path.to_string_lossy().replace('\\', "/")
+}
+
+struct RebaseScratchDir(std::path::PathBuf);
+
+impl RebaseScratchDir {
+    fn create() -> Result<Self, String> {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!(
+            "gittree-rebase-{}-{nanos}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        Ok(Self(dir))
+    }
+
+    fn path(&self) -> &Path {
+        &self.0
+    }
+
+    fn persist(self) -> std::path::PathBuf {
+        let p = self.0.clone();
+        std::mem::forget(self);
+        p
+    }
+}
+
+impl Drop for RebaseScratchDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 impl GitCli {
     pub fn run_git(repo_path: &Path, args: &[&str], timeout: Duration) -> GitExecResult {
-        Self::run_git_internal(repo_path, args, None, timeout)
+        Self::run_git_internal(repo_path, args, None, &[], timeout)
     }
 
     pub fn run_git_with_stdin(
@@ -37,13 +78,23 @@ impl GitCli {
         stdin_data: &str,
         timeout: Duration,
     ) -> GitExecResult {
-        Self::run_git_internal(repo_path, args, Some(stdin_data), timeout)
+        Self::run_git_internal(repo_path, args, Some(stdin_data), &[], timeout)
+    }
+
+    pub fn run_git_with_env(
+        repo_path: &Path,
+        args: &[&str],
+        extra_envs: &[(&str, &str)],
+        timeout: Duration,
+    ) -> GitExecResult {
+        Self::run_git_internal(repo_path, args, None, extra_envs, timeout)
     }
 
     fn run_git_internal(
         repo_path: &Path,
         args: &[&str],
         stdin_data: Option<&str>,
+        extra_envs: &[(&str, &str)],
         timeout: Duration,
     ) -> GitExecResult {
         let mut cmd = Command::new("git");
@@ -52,6 +103,9 @@ impl GitCli {
         cmd.args(args);
         cmd.env("GIT_TERMINAL_PROMPT", "0");
         cmd.env("LC_ALL", "C");
+        for (k, v) in extra_envs {
+            cmd.env(k, v);
+        }
         if stdin_data.is_some() {
             cmd.stdin(Stdio::piped());
         }
@@ -1369,6 +1423,250 @@ impl GitCli {
             lines: lines_out,
         })
     }
+
+    /// Inspect whether an interactive or standard rebase is currently in progress.
+    pub fn get_rebase_state(repo_path: &Path) -> Result<RebaseStateInfo, String> {
+        let repo = git2::Repository::open(repo_path).map_err(|e| e.to_string())?;
+        let git_dir = repo.path();
+        let merge_dir = git_dir.join("rebase-merge");
+        let apply_dir = git_dir.join("rebase-apply");
+        let in_progress = merge_dir.exists() || apply_dir.exists();
+
+        let state_dir = if merge_dir.exists() {
+            Some(merge_dir)
+        } else if apply_dir.exists() {
+            Some(apply_dir)
+        } else {
+            None
+        };
+
+        let head_name = state_dir.as_ref().and_then(|dir| {
+            std::fs::read_to_string(dir.join("head-name"))
+                .ok()
+                .map(|s| s.trim().strip_prefix("refs/heads/").unwrap_or(s.trim()).to_string())
+                .filter(|s| !s.is_empty())
+        });
+
+        let onto = state_dir.as_ref().and_then(|dir| {
+            std::fs::read_to_string(dir.join("onto"))
+                .ok()
+                .map(|s| {
+                    let trimmed = s.trim();
+                    if trimmed.len() > 7 {
+                        trimmed[..7].to_string()
+                    } else {
+                        trimmed.to_string()
+                    }
+                })
+                .filter(|s| !s.is_empty())
+        });
+
+        let mut conflicted_files = Vec::new();
+        if in_progress {
+            let mut opts = git2::StatusOptions::new();
+            opts.include_untracked(false).include_ignored(false);
+            if let Ok(statuses) = repo.statuses(Some(&mut opts)) {
+                for entry in statuses.iter() {
+                    if entry.status().is_conflicted() {
+                        if let Some(p) = entry.path() {
+                            conflicted_files.push(p.to_string());
+                        }
+                    }
+                }
+            }
+        }
+
+        Ok(RebaseStateInfo {
+            in_progress,
+            head_name,
+            onto,
+            conflicted_files,
+        })
+    }
+
+    /// Collect commits between `base_commit_id..HEAD` ordered oldest-to-newest for interactive rebase.
+    pub fn get_rebase_commits(
+        repo_path: &Path,
+        base_commit_id: &str,
+    ) -> Result<Vec<CommitInfo>, String> {
+        let repo = git2::Repository::open(repo_path).map_err(|e| e.to_string())?;
+        let base_oid = repo
+            .revparse_single(base_commit_id.trim())
+            .map_err(|e| format!("Invalid base commit '{base_commit_id}': {e}"))?
+            .peel_to_commit()
+            .map_err(|e| format!("Cannot resolve '{base_commit_id}' to commit: {e}"))?
+            .id();
+
+        let mut revwalk = repo.revwalk().map_err(|e| e.to_string())?;
+        revwalk.push_head().map_err(|e| e.to_string())?;
+        let _ = revwalk.hide(base_oid);
+        let _ = revwalk.set_sorting(git2::Sort::TOPOLOGICAL | git2::Sort::REVERSE);
+
+        let mut commits = Vec::new();
+        for oid_res in revwalk.take(100) {
+            let Ok(oid) = oid_res else { continue };
+            let Ok(c) = repo.find_commit(oid) else {
+                continue;
+            };
+            let id_str = oid.to_string();
+            let short_id = if id_str.len() > 7 {
+                id_str[..7].to_string()
+            } else {
+                id_str.clone()
+            };
+            commits.push(CommitInfo {
+                id: id_str,
+                short_id,
+                author_name: c.author().name().unwrap_or("Unknown").to_string(),
+                author_email: c.author().email().unwrap_or("").to_string(),
+                timestamp: c.time().seconds(),
+                summary: c.summary().unwrap_or("").to_string(),
+                message: c.message().unwrap_or("").to_string(),
+                parent_ids: c.parent_ids().map(|p| p.to_string()).collect(),
+            });
+        }
+
+        Ok(commits)
+    }
+
+    /// Execute a non-blocking interactive rebase using generated todo and message files.
+    pub fn run_interactive_rebase(
+        repo_path: &Path,
+        base_commit_id: &str,
+        items: &[RebaseTodoItem],
+    ) -> GitExecResult {
+        if items.is_empty() {
+            return GitExecResult {
+                success: false,
+                code: -1,
+                stdout: String::new(),
+                stderr: "Rebase todo list cannot be empty".to_string(),
+            };
+        }
+
+        let first_kept = items.iter().find(|i| i.action != RebaseTodoAction::Drop);
+        if let Some(first) = first_kept {
+            if matches!(
+                first.action,
+                RebaseTodoAction::Squash | RebaseTodoAction::Fixup
+            ) {
+                return GitExecResult {
+                    success: false,
+                    code: -1,
+                    stdout: String::new(),
+                    stderr: "First kept commit cannot be squash or fixup".to_string(),
+                };
+            }
+        }
+
+        let scratch = match RebaseScratchDir::create() {
+            Ok(d) => d,
+            Err(e) => {
+                return GitExecResult {
+                    success: false,
+                    code: -1,
+                    stdout: String::new(),
+                    stderr: e,
+                };
+            }
+        };
+
+        let mut todo_lines: Vec<String> = Vec::new();
+        for (idx, item) in items.iter().enumerate() {
+            let sha = item.commit_id.trim();
+            if sha.is_empty() || !sha.chars().all(|c| c.is_ascii_hexdigit()) {
+                return GitExecResult {
+                    success: false,
+                    code: -1,
+                    stdout: String::new(),
+                    stderr: format!("Invalid commit SHA in rebase plan: {sha}"),
+                };
+            }
+            match item.action {
+                RebaseTodoAction::Pick => todo_lines.push(format!("pick {sha}")),
+                RebaseTodoAction::Squash => todo_lines.push(format!("squash {sha}")),
+                RebaseTodoAction::Fixup => todo_lines.push(format!("fixup {sha}")),
+                RebaseTodoAction::Drop => todo_lines.push(format!("drop {sha}")),
+                RebaseTodoAction::Reword => {
+                    todo_lines.push(format!("pick {sha}"));
+                    let msg = item
+                        .new_message
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|m| !m.is_empty());
+                    if let Some(m) = msg {
+                        let msg_file = scratch.path().join(format!("msg_{idx}.txt"));
+                        if let Err(e) = std::fs::write(&msg_file, format!("{m}\n")) {
+                            return GitExecResult {
+                                success: false,
+                                code: -1,
+                                stdout: String::new(),
+                                stderr: format!("Failed to write reword message: {e}"),
+                            };
+                        }
+                        let msg_quoted = posix_shell_quote(&normalize_posix_path(&msg_file));
+                        todo_lines.push(format!("exec git commit --amend -F {msg_quoted}"));
+                    }
+                }
+            }
+        }
+
+        let todo_path = scratch.path().join("todo.txt");
+        let todo_content = format!("{}\n", todo_lines.join("\n"));
+        if let Err(e) = std::fs::write(&todo_path, todo_content) {
+            return GitExecResult {
+                success: false,
+                code: -1,
+                stdout: String::new(),
+                stderr: format!("Failed to write rebase todo: {e}"),
+            };
+        }
+
+        let seq_editor = format!("cp {}", posix_shell_quote(&normalize_posix_path(&todo_path)));
+        let res = Self::run_git_with_env(
+            repo_path,
+            &["rebase", "-i", base_commit_id.trim()],
+            &[
+                ("GIT_SEQUENCE_EDITOR", &seq_editor),
+                ("GIT_EDITOR", "true"),
+            ],
+            Duration::from_secs(60),
+        );
+
+        // If rebase paused on a conflict, persist scratch message files until continue/abort.
+        if !res.success
+            && Self::get_rebase_state(repo_path)
+                .map(|s| s.in_progress)
+                .unwrap_or(false)
+        {
+            let _ = scratch.persist();
+        }
+
+        res
+    }
+
+    /// Continue, skip, or abort an in-progress rebase (`--continue`, `--skip`, `--abort`).
+    pub fn rebase_action(repo_path: &Path, action: &str) -> GitExecResult {
+        let flag = match action {
+            "continue" => "--continue",
+            "skip" => "--skip",
+            "abort" => "--abort",
+            _ => {
+                return GitExecResult {
+                    success: false,
+                    code: -1,
+                    stdout: String::new(),
+                    stderr: format!("Unsupported rebase action: {action}"),
+                };
+            }
+        };
+        Self::run_git_with_env(
+            repo_path,
+            &["rebase", flag],
+            &[("GIT_EDITOR", "true")],
+            Duration::from_secs(60),
+        )
+    }
 }
 
 #[cfg(test)]
@@ -1664,5 +1962,69 @@ mod tests {
         assert_eq!(blame.lines[0].summary, "Commit A");
         assert_eq!(blame.lines[1].summary, "Commit B");
         assert_eq!(blame.lines[2].content, "line three");
+    }
+
+    #[test]
+    fn test_interactive_rebase_reorder_reword_fixup_drop() {
+        let temp = tempdir().expect("tempdir");
+        let repo = git2::Repository::init(temp.path()).expect("init");
+        let mut config = repo.config().expect("config");
+        config.set_str("user.name", "Tester").expect("name");
+        config.set_str("user.email", "tester@example.com").expect("email");
+
+        std::fs::write(temp.path().join("base.txt"), "base\n").expect("write base");
+        assert!(GitCli::stage_file(temp.path(), "base.txt").success);
+        assert!(GitCli::commit(temp.path(), "Base commit", false).success);
+        let base_oid = repo.head().expect("head").target().expect("oid").to_string();
+
+        // Add 3 independent-file commits: C1, C2, C3
+        std::fs::write(temp.path().join("f1.txt"), "one\n").expect("w1");
+        assert!(GitCli::stage_file(temp.path(), "f1.txt").success);
+        assert!(GitCli::commit(temp.path(), "C1", false).success);
+        let c1_oid = repo.head().expect("head").target().expect("oid").to_string();
+
+        std::fs::write(temp.path().join("f2.txt"), "two\n").expect("w2");
+        assert!(GitCli::stage_file(temp.path(), "f2.txt").success);
+        assert!(GitCli::commit(temp.path(), "C2", false).success);
+        let c2_oid = repo.head().expect("head").target().expect("oid").to_string();
+
+        std::fs::write(temp.path().join("f3.txt"), "three\n").expect("w3");
+        assert!(GitCli::stage_file(temp.path(), "f3.txt").success);
+        assert!(GitCli::commit(temp.path(), "C3", false).success);
+        let c3_oid = repo.head().expect("head").target().expect("oid").to_string();
+
+        let list = GitCli::get_rebase_commits(temp.path(), &base_oid).expect("get_rebase_commits");
+        assert_eq!(list.len(), 3);
+        assert_eq!(list[0].summary, "C1");
+        assert_eq!(list[2].summary, "C3");
+
+        // Reorder C2 first (with Reword), Fixup C3 into it, Drop C1
+        let plan = vec![
+            RebaseTodoItem {
+                commit_id: c2_oid,
+                action: RebaseTodoAction::Reword,
+                new_message: Some("feat: combined C2+C3".to_string()),
+            },
+            RebaseTodoItem {
+                commit_id: c3_oid,
+                action: RebaseTodoAction::Fixup,
+                new_message: None,
+            },
+            RebaseTodoItem {
+                commit_id: c1_oid,
+                action: RebaseTodoAction::Drop,
+                new_message: None,
+            },
+        ];
+
+        let rebase_res = GitCli::run_interactive_rebase(temp.path(), &base_oid, &plan);
+        assert!(rebase_res.success, "interactive rebase failed: {}", rebase_res.stderr);
+
+        let after = GitCli::get_rebase_commits(temp.path(), &base_oid).expect("after");
+        assert_eq!(after.len(), 1);
+        assert_eq!(after[0].summary, "feat: combined C2+C3");
+        assert!(!temp.path().join("f1.txt").exists());
+        assert!(temp.path().join("f2.txt").exists());
+        assert!(temp.path().join("f3.txt").exists());
     }
 }

@@ -398,3 +398,18 @@ export interface FileBlameResult {
   maxTimestamp: number;
   lines: BlameLineInfo[];
 }
+
+export type RebaseTodoAction = 'pick' | 'reword' | 'squash' | 'fixup' | 'drop';
+
+export interface RebaseTodoItem {
+  commitId: string;
+  action: RebaseTodoAction;
+  newMessage?: string | null;
+}
+
+export interface RebaseStateInfo {
+  inProgress: boolean;
+  headName: string | null;
+  onto: string | null;
+  conflictedFiles: string[];
+}

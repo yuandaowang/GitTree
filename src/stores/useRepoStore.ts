@@ -189,6 +189,7 @@ interface RepoState {
     | 'worktree'
     | 'reflog'
     | 'compare'
+    | 'interactiveRebase'
     | null;
   setActiveModal: (
     m:
@@ -200,12 +201,15 @@ interface RepoState {
       | 'worktree'
       | 'reflog'
       | 'compare'
+      | 'interactiveRebase'
       | null
   ) => void;
   pushPreset: { remote?: string; branch?: string } | null;
   openPushModal: (preset?: { remote?: string; branch?: string }) => void;
   stashPresetIndex: number | null;
   openStashModal: (index?: number) => void;
+  rebaseBaseCommitId: string | null;
+  openInteractiveRebase: (baseCommitId?: string) => void;
   executingCmd: boolean;
   lastCmdResult: (GitExecResult & { commandLabel: string; timestamp: string }) | null;
   clearCmdResult: () => void;
@@ -1044,10 +1048,16 @@ export const useRepoStore = create<RepoState>((set, get) => ({
   activeModal: null,
   pushPreset: null,
   stashPresetIndex: null,
+  rebaseBaseCommitId: null,
   setActiveModal: (activeModal) =>
     set(
       activeModal === null
-        ? { activeModal: null, pushPreset: null, stashPresetIndex: null }
+        ? {
+            activeModal: null,
+            pushPreset: null,
+            stashPresetIndex: null,
+            rebaseBaseCommitId: null,
+          }
         : { activeModal }
     ),
   openPushModal: (preset) =>
@@ -1059,6 +1069,11 @@ export const useRepoStore = create<RepoState>((set, get) => ({
     set({
       stashPresetIndex: typeof index === 'number' ? index : null,
       activeModal: 'stash',
+    }),
+  openInteractiveRebase: (baseCommitId) =>
+    set({
+      rebaseBaseCommitId: baseCommitId ?? null,
+      activeModal: 'interactiveRebase',
     }),
   executingCmd: false,
   lastCmdResult: null,

@@ -16,6 +16,7 @@ import {
   Sparkles,
   RefreshCw,
   X,
+  Layers,
 } from 'lucide-react';
 import type { BranchInfo, CommitInfo } from '../../types';
 import { useRepoStore } from '../../stores/useRepoStore';
@@ -52,6 +53,7 @@ export function CommitContextMenu({ target, onClose }: CommitContextMenuProps) {
     revertCommit,
     resetToCommit,
     rebaseOnto,
+    openInteractiveRebase,
     executingCmd,
   } = useRepoStore(
     useShallow((s) => ({
@@ -64,6 +66,7 @@ export function CommitContextMenu({ target, onClose }: CommitContextMenuProps) {
       revertCommit: s.revertCommit,
       resetToCommit: s.resetToCommit,
       rebaseOnto: s.rebaseOnto,
+      openInteractiveRebase: s.openInteractiveRebase,
       executingCmd: s.executingCmd,
     }))
   );
@@ -289,6 +292,15 @@ export function CommitContextMenu({ target, onClose }: CommitContextMenuProps) {
             }).then((ok) => {
               if (ok) void rebaseOnto(commit.id);
             });
+          }}
+        />
+        <MenuItem
+          icon={<Layers className="w-3.5 h-3.5 text-teal-600" />}
+          label={t('repo:graph.contextMenu.interactiveRebase')}
+          disabled={isHeadCommit}
+          onClick={() => {
+            onClose();
+            openInteractiveRebase(commit.id);
           }}
         />
         <MenuItem

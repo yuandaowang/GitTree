@@ -3,9 +3,9 @@ use crate::importer::SourceTreeImporter;
 use crate::models::{
     normalize_labels, AppSettings, BranchInfo, CommitFileChange, CommitInfo, DiagnosticsInfo,
     DiffFile, DiffHunk, FileBlameResult, FileChange, GitExecResult, GlobalGitIdentity, Project,
-    ProjectStatus, ReflogEntry, RemoteHost, RemoteInfo, RepoCompareSummary, RepoInsightsSummary,
-    StashInfo, TagInfo, WorkspaceActivitySummary, WorkspaceHygieneSummary, WorkspaceImportResult,
-    WorktreeInfo,
+    ProjectStatus, RebaseStateInfo, RebaseTodoItem, ReflogEntry, RemoteHost, RemoteInfo,
+    RepoCompareSummary, RepoInsightsSummary, StashInfo, TagInfo, WorkspaceActivitySummary,
+    WorkspaceHygieneSummary, WorkspaceImportResult, WorktreeInfo,
 };
 use crate::scanner::RepositoryScanner;
 use crate::store::ProjectStore;
@@ -773,6 +773,47 @@ pub async fn git_reset_to_commit(
 pub async fn git_rebase(repo_path: String, upstream: String) -> Result<GitExecResult, String> {
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || GitCli::rebase(&path, &upstream))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn get_rebase_state(repo_path: String) -> Result<RebaseStateInfo, String> {
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || GitCli::get_rebase_state(&path))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn get_rebase_commits(
+    repo_path: String,
+    base_commit_id: String,
+) -> Result<Vec<CommitInfo>, String> {
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || GitCli::get_rebase_commits(&path, &base_commit_id))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn git_interactive_rebase(
+    repo_path: String,
+    base_commit_id: String,
+    items: Vec<RebaseTodoItem>,
+) -> Result<GitExecResult, String> {
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || {
+        GitCli::run_interactive_rebase(&path, &base_commit_id, &items)
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn git_rebase_action(repo_path: String, action: String) -> Result<GitExecResult, String> {
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || GitCli::rebase_action(&path, &action))
         .await
         .map_err(|e| e.to_string())
 }

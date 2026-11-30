@@ -23,6 +23,8 @@ import type {
   RepoInsightsSummary,
   RepoCompareSummary,
   FileBlameResult,
+  RebaseTodoItem,
+  RebaseStateInfo,
 } from '../types';
 
 export const tauriApi = {
@@ -238,6 +240,14 @@ export const tauriApi = {
     invoke<GitExecResult>('git_reset_to_commit', { repoPath, commitId, mode }),
   gitRebase: (repoPath: string, upstream: string) =>
     invoke<GitExecResult>('git_rebase', { repoPath, upstream }),
+  getRebaseState: (repoPath: string) =>
+    invoke<RebaseStateInfo>('get_rebase_state', { repoPath }),
+  getRebaseCommits: (repoPath: string, baseCommitId: string) =>
+    invoke<CommitInfo[]>('get_rebase_commits', { repoPath, baseCommitId }),
+  gitInteractiveRebase: (repoPath: string, baseCommitId: string, items: RebaseTodoItem[]) =>
+    invoke<GitExecResult>('git_interactive_rebase', { repoPath, baseCommitId, items }),
+  gitRebaseAction: (repoPath: string, action: 'continue' | 'skip' | 'abort') =>
+    invoke<GitExecResult>('git_rebase_action', { repoPath, action }),
   gitRenameBranch: (repoPath: string, oldName: string, newName: string) =>
     invoke<GitExecResult>('git_rename_branch', { repoPath, oldName, newName }),
   gitCreateTag: (
