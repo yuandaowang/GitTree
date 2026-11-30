@@ -9,7 +9,6 @@ import {
   FolderPlus,
   Search,
   Download,
-  Share2,
   X,
   CheckCircle2,
   FolderSearch,
@@ -25,7 +24,7 @@ interface AddProjectModalProps {
   onClose: () => void;
 }
 
-type TabMode = 'scan' | 'local' | 'clone' | 'sourcetree' | 'bitgit';
+type TabMode = 'scan' | 'local' | 'clone' | 'sourcetree';
 
 export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
   const { t } = useTranslation(['dashboard', 'common']);
@@ -70,9 +69,6 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
   const [stLoading, setStLoading] = useState(false);
   const [stError, setStError] = useState<string | null>(null);
   const [isImportingSt, setIsImportingSt] = useState(false);
-
-  // BitGit Import
-  const [isImporting, setIsImporting] = useState(false);
 
   useEffect(() => {
     if (!isOpen || mode !== 'sourcetree') return;
@@ -213,20 +209,6 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
     }
   };
 
-  const handleImportBitgit = async () => {
-    setIsImporting(true);
-    try {
-      const imported = await tauriApi.importBitgitProjects();
-      await loadProjects();
-      toast.success(t('dashboard:addModal.bitgit.successToast', { count: imported.length }));
-      onClose();
-    } catch (err: unknown) {
-      toast.error(t('dashboard:toast.bitgitImportFailed', { error: String(err) }));
-    } finally {
-      setIsImporting(false);
-    }
-  };
-
   return (
     <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
       <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col">
@@ -293,18 +275,6 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
           >
             <GitBranch className="w-4 h-4" />
             <span>{t('dashboard:addModal.tabs.sourcetree')}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setMode('bitgit')}
-            className={`pb-2.5 flex items-center gap-1.5 border-b-2 transition-colors whitespace-nowrap ${mode === 'bitgit'
-              ? 'border-teal-600 text-teal-600 dark:text-teal-400'
-              : 'border-transparent text-gray-500 hover:text-gray-800 dark:hover:text-gray-200'
-              }`}
-          >
-            <Share2 className="w-4 h-4" />
-            <span>{t('dashboard:addModal.tabs.bitgit')}</span>
           </button>
         </div>
 
@@ -644,40 +614,6 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
                   </div>
                 </div>
               )}
-            </div>
-          )}
-
-          {mode === 'bitgit' && (
-            <div className="space-y-4 text-center py-4">
-              <div className="w-12 h-12 rounded-full bg-teal-50 dark:bg-teal-950/60 text-teal-600 mx-auto flex items-center justify-center">
-                <Share2 className="w-6 h-6" />
-              </div>
-              <div className="space-y-1">
-                <h3 className="text-sm font-bold text-gray-900 dark:text-gray-100">
-                  {t('dashboard:addModal.bitgit.title')}
-                </h3>
-                <p className="text-xs text-gray-500 max-w-sm mx-auto">
-                  {t('dashboard:addModal.bitgit.hint')}
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={handleImportBitgit}
-                disabled={isImporting}
-                className="px-5 py-2.5 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-semibold inline-flex items-center gap-2 shadow-xs transition-colors disabled:opacity-50"
-              >
-                {isImporting ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <Download className="w-4 h-4" />
-                )}
-                <span>
-                  {isImporting
-                    ? t('dashboard:addModal.bitgit.importing')
-                    : t('dashboard:addModal.bitgit.submit')}
-                </span>
-              </button>
             </div>
           )}
         </div>

@@ -1,5 +1,5 @@
 use crate::git::{graph::GraphNode, GitCli, GitGraph, GitPool, GitReader};
-use crate::importer::{BitGitImporter, SourceTreeImporter};
+use crate::importer::SourceTreeImporter;
 use crate::models::{
     normalize_labels, AppSettings, BranchInfo, CommitFileChange, CommitInfo, DiagnosticsInfo,
     DiffFile, FileChange, GitExecResult, GlobalGitIdentity, Project, ProjectStatus, RemoteHost,
@@ -119,27 +119,6 @@ pub async fn scan_directory(path: String, max_depth: usize) -> Result<Vec<Projec
     tokio::task::spawn_blocking(move || scanner.scan_path(&p))
         .await
         .map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-pub async fn import_bitgit_projects(state: State<'_, AppState>) -> Result<Vec<Project>, String> {
-    let cache_path = BitGitImporter::locate_bitgit_cache()
-        .ok_or_else(|| "Could not locate BitGit cache on this system".to_string())?;
-
-    let imported = BitGitImporter::import_from_file(&cache_path).map_err(|e| e.to_string())?;
-    let refreshed = state.git_pool.refresh_batch(imported).await;
-    state
-        .store
-        .merge_imported_projects(refreshed.clone())
-        .map_err(|e| e.to_string())?;
-    let paths: Vec<PathBuf> = state
-        .store
-        .load_projects()
-        .into_iter()
-        .map(|p| PathBuf::from(&p.local_path))
-        .collect();
-    state.watcher.sync_paths(paths);
-    Ok(refreshed)
 }
 
 #[tauri::command]

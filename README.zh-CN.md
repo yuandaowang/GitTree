@@ -27,7 +27,7 @@ SourceTree 擅长单仓库基础图形化操作，但在高频切换多个项目
 | **全局活跃度统计** | 内置 **Activity 仪表盘**：53 周 GitHub 风格提交热力图、连续提交天数、时段/星期分布、活跃仓库与提交者排行，支持点击提交直接跳转图谱定位 | 无此能力 |
 | **多仓库读取性能** | **进程内直读 `git2` (libgit2)** + Tokio 并发线程池 + **FSEvents (`notify`)** 局部变更监听，50+ 仓库避免子进程风暴 | 频繁拉起外部 `git` 子进程，仓库一多容易卡顿 |
 | **零账号绑定** | **无需任何平台账号登录**。开箱即用，天然继承本机 SSH Agent、`.gitconfig`、GPG 签名与系统 Credential Helper | 安装/使用流程强绑定 Atlassian / Bitbucket 账号体系 |
-| **迁移与备份** | 支持 **一键导入 SourceTree 书签与分组**（直接解析 macOS `NSKeyedArchiver` plist）、导入 BitGit 配置，以及 **JSON 备份导出/导入** | 换机或迁移需手动重新添加 |
+| **迁移与备份** | 支持 **一键导入 SourceTree 书签与分组**（直接解析 macOS `NSKeyedArchiver` plist）以及 **JSON 备份导出/导入** | 换机或迁移需手动重新添加 |
 | **个性化与现代体验** | 浅色 / 深色 / 跟随系统主题、**8 套支持实时预览的主题强调色**、`简体中文` / `English` 双语切换、独立终端与代码编辑器配置 | 界面陈旧，主题与交互定制能力有限 |
 | **架构与资源占用** | **Tauri v2 + Rust** 原生系统 WebView，轻量低内存占用 | 体积与运行时包袱较重 |
 
@@ -85,7 +85,7 @@ GitTree/
     └── src/
         ├── git/                # reader.rs (git2)、graph.rs (拓扑通道)、cli.rs、pool.rs
         ├── scanner.rs          # 自动剪枝目录扫描器
-        ├── importer.rs         # SourceTree 与 BitGit 配置导入器
+        ├── importer.rs         # SourceTree 书签与分组导入器
         ├── watcher.rs          # 防抖 FSEvents 文件监听器
         ├── store.rs            # 带 .bak 自动恢复的原子 JSON 存储
         └── commands.rs         # Tauri IPC 命令入口

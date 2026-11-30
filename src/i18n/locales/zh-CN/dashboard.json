@@ -107,7 +107,7 @@
   "empty": {
     "loading": "正在加载仓库列表...",
     "title": "暂未添加任何项目",
-    "description": "支持扫描本地工作目录、克隆远程仓库、添加单个路径，或从 SourceTree / BitGit 一键导入。",
+    "description": "支持扫描本地工作目录、克隆远程仓库、添加单个路径，或从 SourceTree 一键导入。",
     "cta": "添加第一个项目",
     "noMatch": "没有符合当前筛选条件的仓库。"
   },
@@ -137,8 +137,7 @@
       "scan": "扫描目录",
       "local": "本地路径",
       "clone": "克隆远程",
-      "sourcetree": "从 SourceTree 导入",
-      "bitgit": "从 BitGit 导入"
+      "sourcetree": "从 SourceTree 导入"
     },
     "scan": {
       "hint": "递归扫描指定工作目录下的 Git 仓库，自动跳过 node_modules 与编译产物目录。",
@@ -183,13 +182,6 @@
       "importing": "导入中...",
       "submit": "从 SourceTree 一键导入 ({{count}})",
       "successToast": "已从 SourceTree 成功导入 {{count}} 个仓库及分组标签！"
-    },
-    "bitgit": {
-      "title": "从 BitGit 迁移导入",
-      "hint": "自动读取 BitGit 本地缓存中的项目列表、路径、收藏状态及标签数据（只读导入）。",
-      "importing": "导入中...",
-      "submit": "从 BitGit 一键导入",
-      "successToast": "已从 BitGit 成功导入 {{count}} 个项目及标签！"
     }
   },
   "activity": {
@@ -268,7 +260,6 @@
     "saveFailed": "保存失败: {{error}}",
     "addFailed": "添加项目出错: {{error}}",
     "cloneFailed": "克隆失败: {{error}}",
-    "sourcetreeImportFailed": "SourceTree 导入失败: {{error}}",
-    "bitgitImportFailed": "BitGit 导入失败: {{error}}"
+    "sourcetreeImportFailed": "SourceTree 导入失败: {{error}}"
   }
 }

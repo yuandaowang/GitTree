@@ -27,7 +27,7 @@ While SourceTree pioneered visual single-repo Git workflows, managing many repos
 | **Workspace Activity Analytics** | Built-in **Activity Dashboard** with 53-week commit heatmap, streaks, top repos/authors, and a cross-repo timeline that jumps straight to a commit in Graph | Not available |
 | **Multi-Repo Read Performance** | **In-process `git2` (libgit2)** on a bounded Tokio thread pool + **macOS FSEvents (`notify`)** partial refresh—avoids child-process storms across 50+ repos | Spawns external `git` processes heavily; prone to sluggishness with large repo collections |
 | **Account Requirement** | **Zero account lock-in.** Works offline out of the box and inherits your local SSH Agent, `.gitconfig`, GPG, and system Credential Helper | Historically pushes Atlassian / Bitbucket account setup during onboarding |
-| **Migration & Backup** | Built-in **SourceTree bookmark/group importer** (`NSKeyedArchiver` plist), **BitGit importer**, and **JSON workspace backup export/import** | Manual setup when migrating machines |
+| **Migration & Backup** | Built-in **SourceTree bookmark/group importer** (`NSKeyedArchiver` plist) and **JSON workspace backup export/import** | Manual setup when migrating machines |
 | **Personalization** | Light / Dark / System mode, **8 live-preview Theme Accent Colors**, `English` / `简体中文` i18n, custom external Terminal & Code Editor launchers | Limited legacy UI customization |
 | **Runtime Footprint** | Native OS WebView (**Tauri v2** + **Rust** backend), lightweight memory footprint | Heavy native/legacy wrapper footprint |
 
@@ -85,7 +85,7 @@ GitTree/
     └── src/
         ├── git/                # reader.rs (git2), graph.rs (SVG lanes), cli.rs, pool.rs
         ├── scanner.rs          # Pruned directory repository scanner
-        ├── importer.rs         # SourceTree & BitGit importers
+        ├── importer.rs         # SourceTree bookmark & group importer
         ├── watcher.rs          # Debounced FSEvents watcher
         ├── store.rs            # Atomic JSON persistence with .bak recovery
         └── commands.rs         # Tauri IPC command handlers

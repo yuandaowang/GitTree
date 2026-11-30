@@ -107,7 +107,7 @@
   "empty": {
     "loading": "Loading repositories...",
     "title": "No Projects Added Yet",
-    "description": "Scan your local directories, clone a repo, add an existing path, or one-click import from SourceTree / BitGit.",
+    "description": "Scan your local directories, clone a repo, add an existing path, or one-click import from SourceTree.",
     "cta": "Add Your First Project",
     "noMatch": "No repositories match your current filter criteria."
   },
@@ -137,8 +137,7 @@
       "scan": "Scan Directory",
       "local": "Local Repo",
       "clone": "Clone Remote",
-      "sourcetree": "Import SourceTree",
-      "bitgit": "Import BitGit"
+      "sourcetree": "Import SourceTree"
     },
     "scan": {
       "hint": "Recursively discover Git repositories under your workspace directory. Skips node_modules and build artifacts automatically.",
@@ -183,13 +182,6 @@
       "importing": "Importing...",
       "submit": "One-Click Import from SourceTree ({{count}})",
       "successToast": "Successfully imported {{count}} repositories and group labels from SourceTree!"
-    },
-    "bitgit": {
-      "title": "Migrate from BitGit",
-      "hint": "Automatically read existing projects, folder paths, favorites, and label metadata from BitGit's local cache.",
-      "importing": "Importing...",
-      "submit": "One-Click Import from BitGit",
-      "successToast": "Successfully imported {{count}} projects and labels from BitGit!"
     }
   },
   "activity": {
@@ -268,7 +260,6 @@
     "saveFailed": "Save failed: {{error}}",
     "addFailed": "Error adding project: {{error}}",
     "cloneFailed": "Clone failed: {{error}}",
-    "sourcetreeImportFailed": "SourceTree import failed: {{error}}",
-    "bitgitImportFailed": "BitGit import failed: {{error}}"
+    "sourcetreeImportFailed": "SourceTree import failed: {{error}}"
   }
 }

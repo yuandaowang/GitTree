@@ -45,7 +45,6 @@ pub fn run() {
             commands::toggle_favorite,
             commands::toggle_archive,
             commands::scan_directory,
-            commands::import_bitgit_projects,
             commands::preview_sourcetree_projects,
             commands::import_sourcetree_projects,
             commands::git_clone,
