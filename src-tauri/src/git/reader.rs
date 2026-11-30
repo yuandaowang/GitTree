@@ -4,7 +4,10 @@ use crate::models::{
     StashInfo, TagInfo, WorktreeInfo,
 };
 use chrono::{Datelike, Timelike};
-use git2::{BranchType, Delta, Diff, DiffOptions, Oid, Repository, Sort, StatusOptions};
+use git2::{
+    BranchType, Delta, Diff, DiffOptions, Oid, Repository, RepositoryState, Sort, Status,
+    StatusOptions,
+};
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -154,6 +157,57 @@ impl GitReader {
             .map_err(|e| e.to_string())?;
         let uncommitted_files = statuses.len();
 
+        let mut staged_files = 0usize;
+        let mut modified_files = 0usize;
+        let mut untracked_files = 0usize;
+        let mut conflicted_files = 0usize;
+        let mut changed_preview_paths = Vec::new();
+        let staged_mask = Status::INDEX_NEW
+            | Status::INDEX_MODIFIED
+            | Status::INDEX_DELETED
+            | Status::INDEX_RENAMED
+            | Status::INDEX_TYPECHANGE;
+        let wt_modified_mask = Status::WT_MODIFIED
+            | Status::WT_DELETED
+            | Status::WT_RENAMED
+            | Status::WT_TYPECHANGE;
+
+        for entry in statuses.iter() {
+            let st = entry.status();
+            if st.is_conflicted() {
+                conflicted_files += 1;
+            }
+            if st.intersects(staged_mask) {
+                staged_files += 1;
+            }
+            if st.is_wt_new() {
+                untracked_files += 1;
+            } else if st.intersects(wt_modified_mask) {
+                modified_files += 1;
+            }
+            if changed_preview_paths.len() < 3 {
+                if let Some(p) = entry.path() {
+                    changed_preview_paths.push(p.to_string());
+                }
+            }
+        }
+
+        let repo_state = match repo.state() {
+            RepositoryState::Clean => None,
+            RepositoryState::Merge => Some("merge".to_string()),
+            RepositoryState::Revert | RepositoryState::RevertSequence => Some("revert".to_string()),
+            RepositoryState::CherryPick | RepositoryState::CherryPickSequence => {
+                Some("cherry_pick".to_string())
+            }
+            RepositoryState::Bisect => Some("bisect".to_string()),
+            RepositoryState::Rebase
+            | RepositoryState::RebaseInteractive
+            | RepositoryState::RebaseMerge => Some("rebase".to_string()),
+            RepositoryState::ApplyMailbox | RepositoryState::ApplyMailboxOrRebase => {
+                Some("am".to_string())
+            }
+        };
+
         let remote_url = repo
             .find_remote("origin")
             .ok()
@@ -190,6 +244,12 @@ impl GitReader {
             last_commit_short_id,
             last_commit_summary,
             last_commit_author,
+            staged_files,
+            modified_files,
+            untracked_files,
+            conflicted_files,
+            changed_preview_paths,
+            repo_state,
         })
     }
 
@@ -1075,6 +1135,14 @@ mod tests {
         let status = GitReader::get_repo_status(temp.path()).expect("get status");
         assert!(status.is_repo);
         assert_eq!(status.uncommitted_files, 1);
+        assert_eq!(status.untracked_files, 1);
+        assert_eq!(status.staged_files, 0);
+        assert_eq!(status.conflicted_files, 0);
+        assert_eq!(
+            status.changed_preview_paths,
+            vec!["new_file.txt".to_string()]
+        );
+        assert!(status.repo_state.is_none());
         assert_eq!(status.last_commit_summary.as_deref(), Some("Initial commit"));
         assert_eq!(status.last_commit_author.as_deref(), Some("Test User"));
         assert_eq!(

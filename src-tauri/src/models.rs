@@ -33,6 +33,18 @@ pub struct GitStatus {
     pub last_commit_summary: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_commit_author: Option<String>,
+    #[serde(default)]
+    pub staged_files: usize,
+    #[serde(default)]
+    pub modified_files: usize,
+    #[serde(default)]
+    pub untracked_files: usize,
+    #[serde(default)]
+    pub conflicted_files: usize,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub changed_preview_paths: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repo_state: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

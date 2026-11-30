@@ -92,6 +92,21 @@
     "latestCommitTooltip": "Latest commit {{sha}}: {{summary}} (by {{author}})",
     "upstreamTooltip": "Tracking upstream: {{upstream}}",
     "noCommitsYet": "No commits yet",
+    "repoStates": {
+      "merge": "Merge in progress",
+      "rebase": "Rebase in progress",
+      "bisect": "Git Bisect active",
+      "cherry_pick": "Cherry-pick in progress",
+      "revert": "Revert in progress",
+      "am": "Patch apply in progress",
+      "other": "Git operation: {{state}}"
+    },
+    "breakdown": {
+      "conflicted": "Conflicted {{count}}",
+      "staged": "Staged {{count}}",
+      "modified": "Modified {{count}}",
+      "untracked": "Untracked {{count}}"
+    },
     "worktreesCount": "Worktrees ({{count}})",
     "worktreesDirtyCount": "{{count}} dirty",
     "worktreesToggleTooltip": "Expand or collapse linked Git worktrees",

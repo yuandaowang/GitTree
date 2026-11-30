@@ -665,6 +665,57 @@ export const ProjectCard = React.memo(function ProjectCard({ project }: ProjectC
               <span>{t('dashboard:card.noCommitsYet')}</span>
             </div>
           ) : null}
+
+          {/* Ongoing Git Operation Banner (Rebase / Merge / Bisect / Cherry-pick) */}
+          {git?.repoState && (
+            <div className="flex items-center gap-1.5 px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-[10px] font-semibold">
+              <AlertCircle className="w-3 h-3 shrink-0" />
+              <span>
+                {t(`dashboard:card.repoStates.${git.repoState}`, {
+                  defaultValue: t('dashboard:card.repoStates.other', { state: git.repoState }),
+                })}
+              </span>
+            </div>
+          )}
+
+          {/* Working Tree Breakdown & File Preview */}
+          {uncommitted > 0 && (
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-1 text-[10px]">
+                {(git?.conflictedFiles ?? 0) > 0 && (
+                  <span className="px-1.5 py-0.2 rounded bg-rose-500/15 text-rose-700 dark:text-rose-300 font-semibold">
+                    {t('dashboard:card.breakdown.conflicted', { count: git?.conflictedFiles ?? 0 })}
+                  </span>
+                )}
+                {(git?.stagedFiles ?? 0) > 0 && (
+                  <span className="px-1.5 py-0.2 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-medium">
+                    {t('dashboard:card.breakdown.staged', { count: git?.stagedFiles ?? 0 })}
+                  </span>
+                )}
+                {(git?.modifiedFiles ?? 0) > 0 && (
+                  <span className="px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 font-medium">
+                    {t('dashboard:card.breakdown.modified', { count: git?.modifiedFiles ?? 0 })}
+                  </span>
+                )}
+                {(git?.untrackedFiles ?? 0) > 0 && (
+                  <span className="px-1.5 py-0.2 rounded bg-sky-500/15 text-sky-700 dark:text-sky-300 font-medium">
+                    {t('dashboard:card.breakdown.untracked', { count: git?.untrackedFiles ?? 0 })}
+                  </span>
+                )}
+              </div>
+              {git?.changedPreviewPaths && git.changedPreviewPaths.length > 0 && (
+                <div
+                  className="text-[10px] font-mono text-gray-500 dark:text-gray-400 truncate"
+                  title={git.changedPreviewPaths.join(', ')}
+                >
+                  {git.changedPreviewPaths.join(', ')}
+                  {uncommitted > git.changedPreviewPaths.length
+                    ? ` +${uncommitted - git.changedPreviewPaths.length}`
+                    : ''}
+                </div>
+              )}
+            </div>
+          )}
           <div className="flex items-center justify-between gap-2 text-[10px] text-gray-400">
             <div className="flex items-center gap-2 min-w-0">
               <span className="inline-flex items-center gap-1 shrink-0">

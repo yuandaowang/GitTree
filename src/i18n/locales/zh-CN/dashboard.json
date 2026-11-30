@@ -92,6 +92,21 @@
     "latestCommitTooltip": "最新提交 {{sha}}: {{summary}}（作者: {{author}}）",
     "upstreamTooltip": "当前跟踪上游: {{upstream}}",
     "noCommitsYet": "暂无提交记录",
+    "repoStates": {
+      "merge": "正在合并 (Merge 进行中)",
+      "rebase": "正在变基 (Rebase 进行中)",
+      "bisect": "正在二分排查 (Git Bisect)",
+      "cherry_pick": "正在拣选 (Cherry-pick 进行中)",
+      "revert": "正在回滚 (Revert 进行中)",
+      "am": "正在应用补丁 (am)",
+      "other": "进行中的操作: {{state}}"
+    },
+    "breakdown": {
+      "conflicted": "冲突 {{count}}",
+      "staged": "已暂存 {{count}}",
+      "modified": "已修改 {{count}}",
+      "untracked": "未跟踪 {{count}}"
+    },
     "worktreesCount": "Worktrees ({{count}})",
     "worktreesDirtyCount": "{{count}} 处改动",
     "worktreesToggleTooltip": "展开或收起关联的 Git Worktree 子条目",

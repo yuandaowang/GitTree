@@ -11,6 +11,12 @@ export interface GitStatus {
   lastCommitShortId?: string | null;
   lastCommitSummary?: string | null;
   lastCommitAuthor?: string | null;
+  stagedFiles?: number;
+  modifiedFiles?: number;
+  untrackedFiles?: number;
+  conflictedFiles?: number;
+  changedPreviewPaths?: string[];
+  repoState?: 'merge' | 'rebase' | 'bisect' | 'cherry_pick' | 'revert' | 'am' | string | null;
 }
 
 export type ProjectStatus =
