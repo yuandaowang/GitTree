@@ -149,12 +149,27 @@ export interface GitExecResult {
 
 export type LanguagePreference = 'system' | 'zh-CN' | 'en-US';
 
+export type DiffViewMode = 'unified' | 'split';
+
 export interface AppSettings {
   refreshInterval: number; // seconds (0 to disable)
   scanDirectories: string[];
   defaultTerminal: string;
   theme: 'light' | 'dark' | 'system';
   language?: LanguagePreference;
+  defaultEditor: string;
+  defaultCloneDir: string;
+  scanDepth: number;
+  autoScanOnStartup: boolean;
+  autoFetchInterval: number; // seconds (0 to disable)
+  fetchPrune: boolean;
+  defaultPullRebase: boolean;
+  gitCommandTimeoutSecs: number;
+  defaultDiffMode: DiffViewMode;
+  diffFontSize: number;
+  maxDiffLines: number;
+  commitGraphPageSize: number;
+  confirmBeforeDiscard: boolean;
 }
 
 export interface DailyCommitBucket {

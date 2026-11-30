@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { AppSettings, LanguagePreference, Project, ProjectStatus } from '../types';
 import { tauriApi } from '../lib/tauri';
+import { DEFAULT_APP_SETTINGS, normalizeAppSettings } from '../lib/settings';
 import i18n, {
   applyLanguagePreference,
   readStoredLanguagePreference,
@@ -108,8 +109,14 @@ interface WorkspaceState {
 
   // Settings, Language & Theme
   settings: AppSettings;
+  settingsLoaded: boolean;
   loadSettings: () => Promise<void>;
   saveSettings: (settings: AppSettings) => Promise<void>;
+  scanConfiguredDirectories: (
+    directories: string[],
+    depth: number,
+    silent?: boolean
+  ) => Promise<number>;
   toggleLanguage: () => void;
   isDark: boolean;
   toggleTheme: () => void;
@@ -487,44 +494,56 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     void get().refreshAllProjects(true);
   },
 
-  settings: {
-    refreshInterval: 60,
-    scanDirectories: [],
-    defaultTerminal: 'default',
-    theme: 'system',
-    language: readStoredLanguagePreference(),
-  },
+  settings: normalizeAppSettings(DEFAULT_APP_SETTINGS, readStoredLanguagePreference()),
+  settingsLoaded: false,
 
   loadSettings: async () => {
     try {
       const loaded = await tauriApi.getSettings();
-      const lang: LanguagePreference =
-        loaded.language === 'zh-CN' || loaded.language === 'en-US' || loaded.language === 'system'
-          ? loaded.language
-          : 'system';
-      const normalized = { ...loaded, language: lang };
+      const normalized = normalizeAppSettings(loaded);
       const isDark = applyThemeMode(normalized.theme);
-      applyLanguagePreference(normalized.language);
-      set({ settings: normalized, isDark });
+      applyLanguagePreference(normalized.language ?? 'system');
+      set({ settings: normalized, settingsLoaded: true, isDark });
     } catch {
-      // keep defaults
+      set({ settingsLoaded: true });
     }
   },
 
   saveSettings: async (settings: AppSettings) => {
     try {
-      const normalized: AppSettings = {
-        ...settings,
-        language: settings.language ?? 'system',
-      };
+      const normalized = normalizeAppSettings(settings);
       await tauriApi.saveSettings(normalized);
       const isDark = applyThemeMode(normalized.theme);
-      applyLanguagePreference(normalized.language);
+      applyLanguagePreference(normalized.language ?? 'system');
       set({ settings: normalized, isDark });
       toast.success(i18n.t('settings:toast.saved'));
     } catch (e: unknown) {
       toast.error(i18n.t('settings:toast.saveFailed', { error: String(e) }));
     }
+  },
+
+  scanConfiguredDirectories: async (directories: string[], depth: number, silent = false) => {
+    if (directories.length === 0) return 0;
+    const latestProjects = await tauriApi.listProjects();
+    const existingPaths = new Set(latestProjects.map((p) => p.localPath));
+    let added = 0;
+    for (const dir of directories) {
+      const trimmed = dir.trim();
+      if (!trimmed) continue;
+      const found = await tauriApi.scanDirectory(trimmed, depth);
+      for (const p of found) {
+        if (!existingPaths.has(p.localPath)) {
+          await tauriApi.upsertProject(p);
+          existingPaths.add(p.localPath);
+          added += 1;
+        }
+      }
+    }
+    if (added > 0 || !silent) {
+      await get().loadProjects();
+      void get().refreshAllProjects(true);
+    }
+    return added;
   },
 
   toggleLanguage: () => {

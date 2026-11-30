@@ -318,6 +318,38 @@ fn default_language() -> String {
     "system".to_string()
 }
 
+fn default_editor() -> String {
+    "vscode".to_string()
+}
+
+fn default_scan_depth() -> usize {
+    3
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_git_timeout_secs() -> u64 {
+    30
+}
+
+fn default_diff_mode() -> String {
+    "unified".to_string()
+}
+
+fn default_diff_font_size() -> u8 {
+    12
+}
+
+fn default_max_diff_lines() -> usize {
+    3000
+}
+
+fn default_commit_graph_page_size() -> usize {
+    300
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
@@ -327,6 +359,54 @@ pub struct AppSettings {
     pub theme: String,
     #[serde(default = "default_language")]
     pub language: String,
+    #[serde(default = "default_editor")]
+    pub default_editor: String,
+    #[serde(default)]
+    pub default_clone_dir: String,
+    #[serde(default = "default_scan_depth")]
+    pub scan_depth: usize,
+    #[serde(default)]
+    pub auto_scan_on_startup: bool,
+    #[serde(default)]
+    pub auto_fetch_interval: u64,
+    #[serde(default = "default_true")]
+    pub fetch_prune: bool,
+    #[serde(default)]
+    pub default_pull_rebase: bool,
+    #[serde(default = "default_git_timeout_secs")]
+    pub git_command_timeout_secs: u64,
+    #[serde(default = "default_diff_mode")]
+    pub default_diff_mode: String,
+    #[serde(default = "default_diff_font_size")]
+    pub diff_font_size: u8,
+    #[serde(default = "default_max_diff_lines")]
+    pub max_diff_lines: usize,
+    #[serde(default = "default_commit_graph_page_size")]
+    pub commit_graph_page_size: usize,
+    #[serde(default = "default_true")]
+    pub confirm_before_discard: bool,
+}
+
+impl AppSettings {
+    /// Clamp numeric and enum-like settings into safe operational bounds.
+    pub fn normalized(mut self) -> Self {
+        self.scan_depth = self.scan_depth.clamp(1, 5);
+        self.git_command_timeout_secs = self.git_command_timeout_secs.clamp(5, 300);
+        self.diff_font_size = self.diff_font_size.clamp(11, 16);
+        self.max_diff_lines = self.max_diff_lines.clamp(500, 20_000);
+        self.commit_graph_page_size = self.commit_graph_page_size.clamp(50, 1000);
+        if self.default_diff_mode != "split" {
+            self.default_diff_mode = default_diff_mode();
+        }
+        // Migrate legacy terminal='vscode' preference when default_editor was not customized.
+        if self.default_terminal == "vscode" {
+            if self.default_editor.trim().is_empty() {
+                self.default_editor = "vscode".to_string();
+            }
+            self.default_terminal = "default".to_string();
+        }
+        self
+    }
 }
 
 impl Default for AppSettings {
@@ -337,6 +417,19 @@ impl Default for AppSettings {
             default_terminal: "default".to_string(),
             theme: "system".to_string(),
             language: default_language(),
+            default_editor: default_editor(),
+            default_clone_dir: String::new(),
+            scan_depth: default_scan_depth(),
+            auto_scan_on_startup: false,
+            auto_fetch_interval: 0,
+            fetch_prune: true,
+            default_pull_rebase: false,
+            git_command_timeout_secs: default_git_timeout_secs(),
+            default_diff_mode: default_diff_mode(),
+            diff_font_size: default_diff_font_size(),
+            max_diff_lines: default_max_diff_lines(),
+            commit_graph_page_size: default_commit_graph_page_size(),
+            confirm_before_discard: true,
         }
     }
 }
@@ -381,5 +474,41 @@ mod tests {
         let parsed: AppSettings =
             serde_json::from_str(legacy_json).expect("Legacy settings should deserialize");
         assert_eq!(parsed.language, "system");
+        assert_eq!(parsed.default_editor, "vscode");
+        assert_eq!(parsed.scan_depth, 3);
+        assert!(!parsed.auto_scan_on_startup);
+        assert_eq!(parsed.auto_fetch_interval, 0);
+        assert!(parsed.fetch_prune);
+        assert!(!parsed.default_pull_rebase);
+        assert_eq!(parsed.git_command_timeout_secs, 30);
+        assert_eq!(parsed.default_diff_mode, "unified");
+        assert_eq!(parsed.diff_font_size, 12);
+        assert_eq!(parsed.max_diff_lines, 3000);
+        assert_eq!(parsed.commit_graph_page_size, 300);
+        assert!(parsed.confirm_before_discard);
+    }
+
+    #[test]
+    fn test_settings_normalized_clamps_and_migrates_vscode_terminal() {
+        let raw = AppSettings {
+            default_terminal: "vscode".to_string(),
+            default_editor: String::new(),
+            scan_depth: 99,
+            git_command_timeout_secs: 1,
+            diff_font_size: 40,
+            max_diff_lines: 10,
+            commit_graph_page_size: 5,
+            default_diff_mode: "invalid".to_string(),
+            ..AppSettings::default()
+        };
+        let norm = raw.normalized();
+        assert_eq!(norm.default_terminal, "default");
+        assert_eq!(norm.default_editor, "vscode");
+        assert_eq!(norm.scan_depth, 5);
+        assert_eq!(norm.git_command_timeout_secs, 5);
+        assert_eq!(norm.diff_font_size, 16);
+        assert_eq!(norm.max_diff_lines, 500);
+        assert_eq!(norm.commit_graph_page_size, 50);
+        assert_eq!(norm.default_diff_mode, "unified");
     }
 }

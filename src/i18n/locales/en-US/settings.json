@@ -1,32 +1,90 @@
 {
   "title": "GitTree Settings",
+  "tabs": {
+    "general": "General",
+    "git": "Git & Sync",
+    "tools": "Tools & Directories",
+    "workspace": "Workspace & Data"
+  },
   "appearanceTheme": "Appearance Theme",
   "language": "Interface Language",
-  "defaultTerminal": "Default Terminal / Editor",
+  "confirmBeforeDiscard": "Confirm before discarding changes",
+  "confirmBeforeDiscardDesc": "Show a confirmation dialog before discarding unstaged file changes",
+  "defaultTerminal": "Default Terminal",
   "terminalOptions": {
-    "default": "macOS Terminal",
+    "default": "System Terminal",
     "iterm": "iTerm2",
     "warp": "Warp",
-    "ghostty": "Ghostty",
-    "vscode": "Visual Studio Code"
+    "ghostty": "Ghostty"
   },
-  "refreshInterval": "Background Status Refresh Interval",
+  "defaultEditor": "Default Code Editor",
+  "editorOptions": {
+    "vscode": "Visual Studio Code",
+    "cursor": "Cursor",
+    "zed": "Zed",
+    "idea": "IntelliJ IDEA",
+    "system": "System Default App"
+  },
+  "defaultCloneDir": "Default Clone Directory",
+  "defaultCloneDirPlaceholder": "/Users/username/Coding (leave blank for default)",
+  "defaultCloneDirDesc": "Pre-filled target directory when cloning a remote repository",
+  "refreshInterval": "Local Status Refresh Interval",
   "refreshOptions": {
     "disabled": "Disabled (FSEvents local watch only)",
     "30s": "Every 30 seconds",
     "60s": "Every 60 seconds (Recommended)",
     "300s": "Every 5 minutes"
   },
+  "autoFetchInterval": "Background Auto-Fetch Interval",
+  "autoFetchOptions": {
+    "disabled": "Disabled (Manual fetch only)",
+    "300s": "Every 5 minutes",
+    "900s": "Every 15 minutes",
+    "1800s": "Every 30 minutes"
+  },
+  "autoFetchDesc": "Silently updates remote refs for non-archived repos with remotes configured",
+  "fetchPrune": "Prune deleted remote branches on fetch (--prune)",
+  "fetchPruneDesc": "Automatically remove stale remote-tracking branches when fetching",
+  "defaultPullRebase": "Use Rebase by default on Pull",
+  "defaultPullRebaseDesc": "Pre-check Rebase instead of Merge when opening the Pull dialog",
+  "gitTimeout": "Git Network Command Timeout",
+  "gitTimeoutOptions": {
+    "15": "15 seconds",
+    "30": "30 seconds (Recommended)",
+    "60": "60 seconds",
+    "120": "120 seconds"
+  },
   "scanDirectories": "Workspace Scan Directories ({{count}})",
+  "scanDepth": "Scan Depth",
+  "scanDepthOption": "{{count}} levels",
+  "autoScanOnStartup": "Auto-scan directories on startup",
+  "autoScanOnStartupDesc": "Discover newly added repositories on launch without overwriting existing labels or favorites",
   "scanAllNow": "Scan All Now",
   "scanning": "Scanning...",
   "dirPlaceholder": "/Users/username/Coding (or click Browse)",
   "noSavedDirs": "No saved scan directories.",
+  "defaultDiffMode": "Default Diff View Mode",
+  "diffModeOptions": {
+    "unified": "Unified",
+    "split": "Split (Side by Side)"
+  },
+  "diffFontSize": "Diff Font Size",
+  "maxDiffLines": "Large Diff Truncation Limit",
+  "maxDiffLinesOption": "{{count}} lines",
+  "commitGraphPageSize": "Commit Graph Page Size",
+  "commitGraphPageSizeOption": "{{count}} commits",
+  "resetDefaults": "Reset Defaults",
+  "resetConfirmTitle": "Reset Settings to Defaults",
+  "resetConfirmMessage": "Reset all settings to their default values? Click Save Settings to apply.",
+  "unsavedChanges": "Unsaved changes",
   "saveSettings": "Save Settings",
+  "phaseHintGit": "Global Git identity management will be added in the next phase",
+  "phaseHintWorkspace": "Workspace backup/restore and diagnostics will be added in upcoming phases",
   "toast": {
     "saved": "Settings saved",
     "saveFailed": "Failed to save settings: {{error}}",
-    "scannedSynced": "Scanned and synced {{count}} repositories",
+    "scannedSynced": "Scanned and added {{count}} new repositories",
+    "scanNoneNew": "Scan finished, no new untracked repositories found",
     "scanFailed": "Scan failed: {{error}}"
   }
 }

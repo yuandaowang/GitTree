@@ -205,7 +205,7 @@ impl ProjectStore {
         if path.exists() {
             if let Ok(bytes) = fs::read(&path) {
                 if let Ok(settings) = serde_json::from_slice::<AppSettings>(&bytes) {
-                    return settings;
+                    return settings.normalized();
                 }
             }
         }
@@ -217,8 +217,11 @@ impl ProjectStore {
         if !self.data_dir.exists() {
             fs::create_dir_all(&self.data_dir)?;
         }
-        let serialized = serde_json::to_vec_pretty(settings)?;
-        fs::write(self.settings_path(), serialized)?;
+        let normalized = settings.clone().normalized();
+        let tmp = self.data_dir.join("settings.json.tmp");
+        let serialized = serde_json::to_vec_pretty(&normalized)?;
+        fs::write(&tmp, serialized)?;
+        fs::rename(&tmp, self.settings_path())?;
         Ok(())
     }
 }

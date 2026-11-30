@@ -1,0 +1,405 @@
+import React from 'react';
+import { useTranslation } from 'react-i18next';
+import { FolderPlus, FolderSearch, Trash2, FolderOpen } from 'lucide-react';
+import type { AppSettings, DiffViewMode, LanguagePreference } from '../../types';
+import { tauriApi } from '../../lib/tauri';
+
+interface TabProps {
+  draft: AppSettings;
+  updateDraft: <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => void;
+}
+
+const INPUT_CLASS =
+  'w-full h-8 px-2.5 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-800 dark:text-gray-200 outline-none focus:border-teal-500 transition-colors';
+
+function SettingsField({
+  label,
+  description,
+  children,
+}: {
+  label: string;
+  description?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="space-y-1.5">
+      <label className="font-semibold text-gray-700 dark:text-gray-300 block">{label}</label>
+      {children}
+      {description && (
+        <p className="text-[11px] text-gray-500 dark:text-gray-400 leading-relaxed">{description}</p>
+      )}
+    </div>
+  );
+}
+
+function SettingsToggle({
+  label,
+  description,
+  checked,
+  onChange,
+}: {
+  label: string;
+  description?: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <label className="flex items-start justify-between gap-4 p-3 rounded-xl bg-gray-50/80 dark:bg-gray-800/40 border border-gray-200/80 dark:border-gray-800 cursor-pointer hover:border-teal-300 dark:hover:border-teal-800 transition-colors">
+      <div className="space-y-0.5">
+        <div className="font-semibold text-gray-800 dark:text-gray-200">{label}</div>
+        {description && (
+          <div className="text-[11px] text-gray-500 dark:text-gray-400 leading-relaxed">
+            {description}
+          </div>
+        )}
+      </div>
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        className="mt-0.5 w-4 h-4 rounded border-gray-300 dark:border-gray-600 text-teal-600 focus:ring-teal-500 cursor-pointer shrink-0"
+      />
+    </label>
+  );
+}
+
+export function GeneralTab({ draft, updateDraft }: TabProps) {
+  const { t } = useTranslation(['settings', 'common']);
+
+  return (
+    <div className="space-y-5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <SettingsField label={t('settings:language')}>
+          <select
+            value={draft.language ?? 'system'}
+            onChange={(e) => updateDraft('language', e.target.value as LanguagePreference)}
+            className={INPUT_CLASS}
+          >
+            <option value="system">{t('common:language.system')}</option>
+            <option value="zh-CN">{t('common:language.zh-CN')}</option>
+            <option value="en-US">{t('common:language.en-US')}</option>
+          </select>
+        </SettingsField>
+
+        <SettingsField label={t('settings:appearanceTheme')}>
+          <select
+            value={draft.theme}
+            onChange={(e) =>
+              updateDraft('theme', e.target.value as 'light' | 'dark' | 'system')
+            }
+            className={INPUT_CLASS}
+          >
+            <option value="system">{t('common:theme.system')}</option>
+            <option value="light">{t('common:theme.light')}</option>
+            <option value="dark">{t('common:theme.dark')}</option>
+          </select>
+        </SettingsField>
+      </div>
+
+      <SettingsToggle
+        label={t('settings:confirmBeforeDiscard')}
+        description={t('settings:confirmBeforeDiscardDesc')}
+        checked={draft.confirmBeforeDiscard}
+        onChange={(checked) => updateDraft('confirmBeforeDiscard', checked)}
+      />
+    </div>
+  );
+}
+
+export function GitSyncTab({ draft, updateDraft }: TabProps) {
+  const { t } = useTranslation('settings');
+
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <SettingsField label={t('refreshInterval')}>
+          <select
+            value={draft.refreshInterval}
+            onChange={(e) => updateDraft('refreshInterval', Number(e.target.value))}
+            className={INPUT_CLASS}
+          >
+            <option value={0}>{t('refreshOptions.disabled')}</option>
+            <option value={30}>{t('refreshOptions.30s')}</option>
+            <option value={60}>{t('refreshOptions.60s')}</option>
+            <option value={300}>{t('refreshOptions.300s')}</option>
+          </select>
+        </SettingsField>
+
+        <SettingsField label={t('autoFetchInterval')} description={t('autoFetchDesc')}>
+          <select
+            value={draft.autoFetchInterval}
+            onChange={(e) => updateDraft('autoFetchInterval', Number(e.target.value))}
+            className={INPUT_CLASS}
+          >
+            <option value={0}>{t('autoFetchOptions.disabled')}</option>
+            <option value={300}>{t('autoFetchOptions.300s')}</option>
+            <option value={900}>{t('autoFetchOptions.900s')}</option>
+            <option value={1800}>{t('autoFetchOptions.1800s')}</option>
+          </select>
+        </SettingsField>
+      </div>
+
+      <SettingsField label={t('gitTimeout')}>
+        <select
+          value={draft.gitCommandTimeoutSecs}
+          onChange={(e) => updateDraft('gitCommandTimeoutSecs', Number(e.target.value))}
+          className={INPUT_CLASS}
+        >
+          <option value={15}>{t('gitTimeoutOptions.15')}</option>
+          <option value={30}>{t('gitTimeoutOptions.30')}</option>
+          <option value={60}>{t('gitTimeoutOptions.60')}</option>
+          <option value={120}>{t('gitTimeoutOptions.120')}</option>
+        </select>
+      </SettingsField>
+
+      <SettingsToggle
+        label={t('fetchPrune')}
+        description={t('fetchPruneDesc')}
+        checked={draft.fetchPrune}
+        onChange={(checked) => updateDraft('fetchPrune', checked)}
+      />
+
+      <SettingsToggle
+        label={t('defaultPullRebase')}
+        description={t('defaultPullRebaseDesc')}
+        checked={draft.defaultPullRebase}
+        onChange={(checked) => updateDraft('defaultPullRebase', checked)}
+      />
+    </div>
+  );
+}
+
+interface ToolsDirsTabProps extends TabProps {
+  newDir: string;
+  setNewDir: (val: string) => void;
+  isScanningAll: boolean;
+  onAddDirectory: () => Promise<void>;
+  onScanAllDirs: () => Promise<void>;
+}
+
+export function ToolsDirsTab({
+  draft,
+  updateDraft,
+  newDir,
+  setNewDir,
+  isScanningAll,
+  onAddDirectory,
+  onScanAllDirs,
+}: ToolsDirsTabProps) {
+  const { t } = useTranslation(['settings', 'common']);
+
+  const handlePickCloneDir = async () => {
+    const picked = await tauriApi.pickDirectory();
+    if (picked) {
+      updateDraft('defaultCloneDir', picked);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <SettingsField label={t('settings:defaultTerminal')}>
+          <select
+            value={draft.defaultTerminal}
+            onChange={(e) => updateDraft('defaultTerminal', e.target.value)}
+            className={INPUT_CLASS}
+          >
+            <option value="default">{t('settings:terminalOptions.default')}</option>
+            <option value="iterm">{t('settings:terminalOptions.iterm')}</option>
+            <option value="warp">{t('settings:terminalOptions.warp')}</option>
+            <option value="ghostty">{t('settings:terminalOptions.ghostty')}</option>
+          </select>
+        </SettingsField>
+
+        <SettingsField label={t('settings:defaultEditor')}>
+          <select
+            value={draft.defaultEditor}
+            onChange={(e) => updateDraft('defaultEditor', e.target.value)}
+            className={INPUT_CLASS}
+          >
+            <option value="vscode">{t('settings:editorOptions.vscode')}</option>
+            <option value="cursor">{t('settings:editorOptions.cursor')}</option>
+            <option value="zed">{t('settings:editorOptions.zed')}</option>
+            <option value="idea">{t('settings:editorOptions.idea')}</option>
+            <option value="system">{t('settings:editorOptions.system')}</option>
+          </select>
+        </SettingsField>
+      </div>
+
+      <SettingsField
+        label={t('settings:defaultCloneDir')}
+        description={t('settings:defaultCloneDirDesc')}
+      >
+        <div className="flex gap-2">
+          <input
+            type="text"
+            value={draft.defaultCloneDir}
+            onChange={(e) => updateDraft('defaultCloneDir', e.target.value)}
+            placeholder={t('settings:defaultCloneDirPlaceholder')}
+            className={`${INPUT_CLASS} font-mono`}
+          />
+          <button
+            type="button"
+            onClick={() => void handlePickCloneDir()}
+            className="px-3 py-1.5 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 border border-gray-200 dark:border-gray-700 rounded-lg font-medium flex items-center gap-1 shrink-0 text-gray-700 dark:text-gray-200"
+          >
+            <FolderOpen className="w-3.5 h-3.5" />
+            <span>{t('common:actions.browse')}</span>
+          </button>
+        </div>
+      </SettingsField>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
+        <SettingsField label={t('settings:scanDepth')}>
+          <select
+            value={draft.scanDepth}
+            onChange={(e) => updateDraft('scanDepth', Number(e.target.value))}
+            className={INPUT_CLASS}
+          >
+            {[1, 2, 3, 4, 5].map((depth) => (
+              <option key={depth} value={depth}>
+                {t('settings:scanDepthOption', { count: depth })}
+              </option>
+            ))}
+          </select>
+        </SettingsField>
+
+        <SettingsToggle
+          label={t('settings:autoScanOnStartup')}
+          description={t('settings:autoScanOnStartupDesc')}
+          checked={draft.autoScanOnStartup}
+          onChange={(checked) => updateDraft('autoScanOnStartup', checked)}
+        />
+      </div>
+
+      <div className="space-y-2 pt-1">
+        <div className="flex items-center justify-between">
+          <label className="font-semibold text-gray-700 dark:text-gray-300">
+            {t('settings:scanDirectories', { count: draft.scanDirectories.length })}
+          </label>
+          {draft.scanDirectories.length > 0 && (
+            <button
+              type="button"
+              onClick={() => void onScanAllDirs()}
+              disabled={isScanningAll}
+              className="text-teal-600 hover:text-teal-700 dark:text-teal-400 font-medium inline-flex items-center gap-1 disabled:opacity-50"
+            >
+              <FolderSearch className="w-3.5 h-3.5" />
+              <span>{isScanningAll ? t('settings:scanning') : t('settings:scanAllNow')}</span>
+            </button>
+          )}
+        </div>
+
+        <div className="flex gap-2">
+          <input
+            type="text"
+            value={newDir}
+            onChange={(e) => setNewDir(e.target.value)}
+            placeholder={t('settings:dirPlaceholder')}
+            className={`${INPUT_CLASS} font-mono`}
+          />
+          <button
+            type="button"
+            onClick={() => void onAddDirectory()}
+            className="px-3 py-1.5 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 border border-gray-200 dark:border-gray-700 rounded-lg font-medium flex items-center gap-1 shrink-0 text-gray-700 dark:text-gray-200"
+          >
+            <FolderPlus className="w-3.5 h-3.5" />
+            <span>{newDir.trim() ? t('common:actions.add') : t('common:actions.browse')}</span>
+          </button>
+        </div>
+
+        <div className="max-h-28 overflow-y-auto space-y-1">
+          {draft.scanDirectories.length === 0 ? (
+            <p className="text-[11px] text-gray-400 py-1.5">{t('settings:noSavedDirs')}</p>
+          ) : (
+            draft.scanDirectories.map((dir) => (
+              <div
+                key={dir}
+                className="flex items-center justify-between px-2.5 py-1.5 rounded bg-gray-50 dark:bg-gray-800/60 border border-gray-100 dark:border-gray-800 font-mono text-[11px] text-gray-700 dark:text-gray-300"
+              >
+                <span className="truncate">{dir}</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateDraft(
+                      'scanDirectories',
+                      draft.scanDirectories.filter((d) => d !== dir)
+                    )
+                  }
+                  className="text-gray-400 hover:text-rose-600 p-0.5 shrink-0"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function WorkspaceDataTab({ draft, updateDraft }: TabProps) {
+  const { t } = useTranslation('settings');
+
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <SettingsField label={t('defaultDiffMode')}>
+          <select
+            value={draft.defaultDiffMode}
+            onChange={(e) => updateDraft('defaultDiffMode', e.target.value as DiffViewMode)}
+            className={INPUT_CLASS}
+          >
+            <option value="unified">{t('diffModeOptions.unified')}</option>
+            <option value="split">{t('diffModeOptions.split')}</option>
+          </select>
+        </SettingsField>
+
+        <SettingsField label={t('diffFontSize')}>
+          <select
+            value={draft.diffFontSize}
+            onChange={(e) => updateDraft('diffFontSize', Number(e.target.value))}
+            className={INPUT_CLASS}
+          >
+            {[11, 12, 13, 14, 15, 16].map((size) => (
+              <option key={size} value={size}>
+                {size}px
+              </option>
+            ))}
+          </select>
+        </SettingsField>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <SettingsField label={t('maxDiffLines')}>
+          <select
+            value={draft.maxDiffLines}
+            onChange={(e) => updateDraft('maxDiffLines', Number(e.target.value))}
+            className={INPUT_CLASS}
+          >
+            {[1000, 3000, 5000, 10000].map((lines) => (
+              <option key={lines} value={lines}>
+                {t('maxDiffLinesOption', { count: lines })}
+              </option>
+            ))}
+          </select>
+        </SettingsField>
+
+        <SettingsField label={t('commitGraphPageSize')}>
+          <select
+            value={draft.commitGraphPageSize}
+            onChange={(e) => updateDraft('commitGraphPageSize', Number(e.target.value))}
+            className={INPUT_CLASS}
+          >
+            {[150, 300, 500].map((count) => (
+              <option key={count} value={count}>
+                {t('commitGraphPageSizeOption', { count })}
+              </option>
+            ))}
+          </select>
+        </SettingsField>
+      </div>
+    </div>
+  );
+}

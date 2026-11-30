@@ -29,10 +29,11 @@ type TabMode = 'scan' | 'local' | 'clone' | 'sourcetree' | 'bitgit';
 
 export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
   const { t } = useTranslation(['dashboard', 'common']);
-  const { loadProjects, refreshAllProjects } = useWorkspaceStore(
+  const { loadProjects, refreshAllProjects, settings } = useWorkspaceStore(
     useShallow((s) => ({
       loadProjects: s.loadProjects,
       refreshAllProjects: s.refreshAllProjects,
+      settings: s.settings,
     }))
   );
   const [mode, setMode] = useState<TabMode>('scan');
@@ -42,16 +43,26 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Scan Directory
-  const [scanDir, setScanDir] = useState('/Users/wang/Desktop/Coding');
-  const [maxDepth] = useState(3);
+  const [scanDir, setScanDir] = useState(
+    () => settings.scanDirectories[0] || settings.defaultCloneDir || ''
+  );
+  const maxDepth = settings.scanDepth || 3;
   const [isScanning, setIsScanning] = useState(false);
   const [scanResults, setScanResults] = useState<Project[]>([]);
   const [selectedScanIds, setSelectedScanIds] = useState<Set<string>>(new Set());
 
   // Clone Remote
   const [cloneUrl, setCloneUrl] = useState('');
-  const [cloneTargetDir, setCloneTargetDir] = useState('/Users/wang/Desktop/Coding');
+  const [cloneTargetDir, setCloneTargetDir] = useState(
+    () => settings.defaultCloneDir || settings.scanDirectories[0] || ''
+  );
   const [isCloning, setIsCloning] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setCloneTargetDir(settings.defaultCloneDir || settings.scanDirectories[0] || '');
+    setScanDir((prev) => prev || settings.scanDirectories[0] || settings.defaultCloneDir || '');
+  }, [isOpen, settings.defaultCloneDir, settings.scanDirectories]);
 
   // SourceTree Import
   const [stPreview, setStPreview] = useState<Project[]>([]);

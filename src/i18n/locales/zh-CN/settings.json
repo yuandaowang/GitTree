@@ -1,32 +1,90 @@
 {
   "title": "GitTree 设置",
+  "tabs": {
+    "general": "常规",
+    "git": "Git 与同步",
+    "tools": "工具与目录",
+    "workspace": "工作区与数据"
+  },
   "appearanceTheme": "外观主题",
   "language": "界面语言",
-  "defaultTerminal": "默认终端 / 编辑器",
+  "confirmBeforeDiscard": "丢弃工作区改动前二次确认",
+  "confirmBeforeDiscardDesc": "在丢弃单个文件修改前弹出确认框，防止误删未提交代码（建议开启）",
+  "defaultTerminal": "默认终端",
   "terminalOptions": {
-    "default": "macOS 终端 (Terminal)",
+    "default": "系统默认终端 (Terminal)",
     "iterm": "iTerm2",
     "warp": "Warp",
-    "ghostty": "Ghostty",
-    "vscode": "Visual Studio Code"
+    "ghostty": "Ghostty"
   },
-  "refreshInterval": "后台状态定时刷新频率",
+  "defaultEditor": "默认代码编辑器",
+  "editorOptions": {
+    "vscode": "Visual Studio Code",
+    "cursor": "Cursor",
+    "zed": "Zed",
+    "idea": "IntelliJ IDEA",
+    "system": "系统默认应用"
+  },
+  "defaultCloneDir": "默认克隆目录",
+  "defaultCloneDirPlaceholder": "/Users/username/Coding（留空则使用默认路径）",
+  "defaultCloneDirDesc": "在「添加仓库 → 克隆远程仓库」时作为默认目标目录",
+  "refreshInterval": "本地状态定时刷新频率",
   "refreshOptions": {
     "disabled": "仅靠本地 FSEvents 监听（关闭定时轮询）",
     "30s": "每 30 秒",
     "60s": "每 60 秒（推荐）",
     "300s": "每 5 分钟"
   },
+  "autoFetchInterval": "后台自动 Fetch 频率",
+  "autoFetchOptions": {
+    "disabled": "关闭自动 Fetch（手动触发）",
+    "300s": "每 5 分钟",
+    "900s": "每 15 分钟",
+    "1800s": "每 30 分钟"
+  },
+  "autoFetchDesc": "仅对已配置远端的未归档仓库静默同步远端引用，不会自动合并本地分支",
+  "fetchPrune": "Fetch 时自动清理失效远程分支 (--prune)",
+  "fetchPruneDesc": "同步拉取时自动移除远端已删除分支的本地追踪引用",
+  "defaultPullRebase": "Pull 默认使用 Rebase 模式",
+  "defaultPullRebaseDesc": "打开 Pull 弹窗时默认勾选 Rebase 替代 Merge",
+  "gitTimeout": "Git 网络命令超时时间",
+  "gitTimeoutOptions": {
+    "15": "15 秒",
+    "30": "30 秒（推荐）",
+    "60": "60 秒",
+    "120": "120 秒"
+  },
   "scanDirectories": "工作区扫描目录 ({{count}})",
+  "scanDepth": "目录扫描深度",
+  "scanDepthOption": "{{count}} 级子目录",
+  "autoScanOnStartup": "启动时自动扫描新增仓库",
+  "autoScanOnStartupDesc": "启动应用后后台扫描上述目录，仅添加尚未托管的新仓库（保留已有标签与收藏）",
   "scanAllNow": "立即全部扫描",
   "scanning": "扫描中...",
   "dirPlaceholder": "/Users/username/Coding（或点击右侧浏览）",
   "noSavedDirs": "暂无保存的扫描目录。",
+  "defaultDiffMode": "默认 Diff 视图模式",
+  "diffModeOptions": {
+    "unified": "Unified（单栏合并）",
+    "split": "Split（双栏对比）"
+  },
+  "diffFontSize": "Diff 代码字号",
+  "maxDiffLines": "大文件 Diff 截断阈值",
+  "maxDiffLinesOption": "{{count}} 行",
+  "commitGraphPageSize": "Commit Graph 每次加载条数",
+  "commitGraphPageSizeOption": "{{count}} 条提交",
+  "resetDefaults": "恢复默认",
+  "resetConfirmTitle": "恢复默认设置",
+  "resetConfirmMessage": "确定要将所有设置项重置为默认值吗？此操作需点击「保存设置」后正式生效。",
+  "unsavedChanges": "有未保存更改",
   "saveSettings": "保存设置",
+  "phaseHintGit": "全局 Git 身份管理将在下一阶段接入",
+  "phaseHintWorkspace": "数据备份导入导出与环境诊断面板将在后续阶段接入",
   "toast": {
     "saved": "设置已保存",
     "saveFailed": "保存设置失败: {{error}}",
-    "scannedSynced": "已扫描并同步 {{count}} 个仓库",
+    "scannedSynced": "已扫描并新增 {{count}} 个仓库",
+    "scanNoneNew": "扫描完成，未发现新的未托管仓库",
     "scanFailed": "扫描失败: {{error}}"
   }
 }

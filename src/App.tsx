@@ -28,8 +28,10 @@ export default function App() {
     loadProjects,
     loadSettings,
     settings,
+    settingsLoaded,
     refreshAllProjects,
     refreshSingleProjectByPath,
+    scanConfiguredDirectories,
     toggleTheme,
     selectAll,
     clearSelection,
@@ -44,8 +46,10 @@ export default function App() {
       loadProjects: s.loadProjects,
       loadSettings: s.loadSettings,
       settings: s.settings,
+      settingsLoaded: s.settingsLoaded,
       refreshAllProjects: s.refreshAllProjects,
       refreshSingleProjectByPath: s.refreshSingleProjectByPath,
+      scanConfiguredDirectories: s.scanConfiguredDirectories,
       toggleTheme: s.toggleTheme,
       selectAll: s.selectAll,
       clearSelection: s.clearSelection,
@@ -55,12 +59,32 @@ export default function App() {
 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const startupScanDoneRef = useRef(false);
 
   // Initial load + settings
   useEffect(() => {
     void loadSettings();
     void loadProjects().then(() => refreshAllProjects(true));
   }, [loadProjects, loadSettings, refreshAllProjects]);
+
+  // Optional one-shot auto-scan of configured directories on startup
+  useEffect(() => {
+    if (!settingsLoaded || startupScanDoneRef.current) return;
+    startupScanDoneRef.current = true;
+    if (!settings.autoScanOnStartup || settings.scanDirectories.length === 0) return;
+    const timer = window.setTimeout(() => {
+      void scanConfiguredDirectories(settings.scanDirectories, settings.scanDepth, true).catch(
+        () => undefined
+      );
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [
+    settingsLoaded,
+    settings.autoScanOnStartup,
+    settings.scanDirectories,
+    settings.scanDepth,
+    scanConfiguredDirectories,
+  ]);
 
   // FSEvents realtime watcher listener
   useEffect(() => {
