@@ -36,7 +36,35 @@
     "tagLocateTooltip": "{{name}}（点击跳转定位对应提交）",
     "branchHeadTooltip": "{{name}} (当前 HEAD)",
     "branchCheckoutTooltip": "{{name}}（双击切换分支）",
-    "confirmCheckoutRemote": "确定创建本地分支“{{local}}”并追踪远程分支“{{remote}}”吗？"
+    "confirmCheckoutRemote": "确定创建本地分支“{{local}}”并追踪远程分支“{{remote}}”吗？",
+    "branchMenu": {
+      "checkout": "检出分支“{{name}}”",
+      "checkoutRemote": "检出到本地“{{local}}”并追踪...",
+      "locateCommit": "定位到最新提交",
+      "newBranch": "基于此分支新建分支...",
+      "pullCurrent": "拉取远程更新 (Pull)...",
+      "pushCurrent": "推送本地提交 (Push)...",
+      "pullRemote": "拉取“{{name}}”到当前分支...",
+      "merge": "合并“{{name}}”到当前分支...",
+      "rebase": "将当前分支变基到“{{name}}”...",
+      "rename": "重命名分支“{{name}}”...",
+      "deleteLocal": "删除本地分支“{{name}}”",
+      "deleteRemote": "删除远程分支“{{name}}”...",
+      "copyName": "复制分支名称",
+      "confirmRebase": "确定将当前分支“{{current}}”变基 (Rebase) 到“{{target}}”之上吗？",
+      "confirmPullRemote": "确定从远程“{{remote}}”拉取分支“{{remoteBranch}}”并合并到当前分支“{{current}}”吗？",
+      "confirmDeleteRemote": "确定从远程仓库永久删除分支“{{name}}”吗？此操作会影响所有协作者。"
+    },
+    "branchPrompt": {
+      "newTitle": "基于“{{source}}”创建新分支",
+      "newLabel": "新分支名称",
+      "newPlaceholder": "例如: feature/my-feature",
+      "checkoutNew": "创建后立即切换",
+      "newSubmit": "创建分支",
+      "renameTitle": "重命名分支“{{name}}”",
+      "renameLabel": "新分支名称",
+      "renameSubmit": "确认重命名"
+    }
   },
   "fileStatus": {
     "stagedChanges": "已暂存变更",
@@ -329,6 +357,8 @@
     "resetDone": "已执行 {{mode}} 重置至“{{sha}}”",
     "resetFailed": "Reset 失败: {{error}}",
     "rebaseDone": "已变基至“{{sha}}”",
-    "rebaseFailed": "Rebase 需要注意: {{error}}"
+    "rebaseFailed": "Rebase 需要注意: {{error}}",
+    "remoteBranchDeleted": "已删除远程分支“{{branch}}”",
+    "deleteRemoteBranchFailed": "删除远程分支失败: {{error}}"
   }
 }

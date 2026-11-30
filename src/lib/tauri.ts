@@ -134,6 +134,12 @@ export const tauriApi = {
       branchName,
       force: force ?? false,
     }),
+  gitDeleteRemoteBranch: (repoPath: string, remote: string, branchName: string) =>
+    invoke<GitExecResult>('git_delete_remote_branch', {
+      repoPath,
+      remote,
+      branchName,
+    }),
   gitMerge: (repoPath: string, branchName: string, noFf?: boolean) =>
     invoke<GitExecResult>('git_merge', { repoPath, branchName, noFf: noFf ?? false }),
   gitCherryPick: (repoPath: string, commitId: string) =>

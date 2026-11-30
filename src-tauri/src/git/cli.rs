@@ -401,6 +401,18 @@ impl GitCli {
         Self::run_git(repo_path, &["branch", flag, branch_name], Duration::from_secs(10))
     }
 
+    pub fn delete_remote_branch(
+        repo_path: &Path,
+        remote: &str,
+        branch_name: &str,
+    ) -> GitExecResult {
+        Self::run_git(
+            repo_path,
+            &["push", remote, "--delete", branch_name],
+            Duration::from_secs(30),
+        )
+    }
+
     pub fn stop_tracking(repo_path: &Path, file_path: &str) -> GitExecResult {
         Self::run_git(
             repo_path,

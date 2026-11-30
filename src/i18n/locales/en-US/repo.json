@@ -36,7 +36,35 @@
     "tagLocateTooltip": "{{name}} (Click to locate commit)",
     "branchHeadTooltip": "{{name}} (HEAD)",
     "branchCheckoutTooltip": "{{name}} (Double-click to checkout)",
-    "confirmCheckoutRemote": "Create and checkout local branch \"{{local}}\" tracking \"{{remote}}\"?"
+    "confirmCheckoutRemote": "Create and checkout local branch \"{{local}}\" tracking \"{{remote}}\"?",
+    "branchMenu": {
+      "checkout": "Checkout \"{{name}}\"",
+      "checkoutRemote": "Checkout \"{{local}}\" (Track Remote)...",
+      "locateCommit": "Jump to Latest Commit",
+      "newBranch": "New Branch from \"{{name}}\"...",
+      "pullCurrent": "Pull Changes...",
+      "pushCurrent": "Push Changes...",
+      "pullRemote": "Pull \"{{name}}\" into Current Branch...",
+      "merge": "Merge \"{{name}}\" into Current Branch...",
+      "rebase": "Rebase Current Branch onto \"{{name}}\"...",
+      "rename": "Rename \"{{name}}\"...",
+      "deleteLocal": "Delete \"{{name}}\"",
+      "deleteRemote": "Delete Remote Branch \"{{name}}\"...",
+      "copyName": "Copy Branch Name",
+      "confirmRebase": "Rebase current branch \"{{current}}\" onto \"{{target}}\"?",
+      "confirmPullRemote": "Pull \"{{remoteBranch}}\" from \"{{remote}}\" into current branch \"{{current}}\"?",
+      "confirmDeleteRemote": "Permanently delete remote branch \"{{name}}\"? This affects all collaborators."
+    },
+    "branchPrompt": {
+      "newTitle": "Create Branch from \"{{source}}\"",
+      "newLabel": "New Branch Name",
+      "newPlaceholder": "e.g. feature/my-feature",
+      "checkoutNew": "Checkout new branch immediately",
+      "newSubmit": "Create Branch",
+      "renameTitle": "Rename Branch \"{{name}}\"",
+      "renameLabel": "New Name",
+      "renameSubmit": "Rename"
+    }
   },
   "fileStatus": {
     "stagedChanges": "Staged Changes",
@@ -329,6 +357,8 @@
     "resetDone": "Reset ({{mode}}) to \"{{sha}}\"",
     "resetFailed": "Reset failed: {{error}}",
     "rebaseDone": "Rebased onto \"{{sha}}\"",
-    "rebaseFailed": "Rebase needs attention: {{error}}"
+    "rebaseFailed": "Rebase needs attention: {{error}}",
+    "remoteBranchDeleted": "Deleted remote branch \"{{branch}}\"",
+    "deleteRemoteBranchFailed": "Delete remote branch failed: {{error}}"
   }
 }

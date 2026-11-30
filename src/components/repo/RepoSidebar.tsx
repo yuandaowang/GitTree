@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useRepoStore } from '../../stores/useRepoStore';
 import { confirmDialog } from '../../stores/useConfirmStore';
+import { BranchContextMenu, type BranchContextTarget } from './BranchContextMenu';
 import type { BranchInfo } from '../../types';
 import {
   FileText,
@@ -77,6 +78,13 @@ export function RepoSidebar({ width = 240 }: RepoSidebarProps) {
   const [remotesExpanded, setRemotesExpanded] = useState(true);
   const [tagsExpanded, setTagsExpanded] = useState(false);
   const [stashesExpanded, setStashesExpanded] = useState(false);
+  const [branchContextTarget, setBranchContextTarget] = useState<BranchContextTarget | null>(null);
+
+  const openBranchContext = (e: React.MouseEvent, branch: BranchInfo) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setBranchContextTarget({ branch, x: e.clientX, y: e.clientY });
+  };
 
   const localBranches = useMemo(() => branches.filter((b) => !b.isRemote), [branches]);
   const remoteBranches = useMemo(() => branches.filter((b) => b.isRemote), [branches]);
@@ -175,6 +183,7 @@ export function RepoSidebar({ width = 240 }: RepoSidebarProps) {
             depth={0}
             isRemote={false}
             onDoubleClickBranch={handleBranchAction}
+            onContextMenuBranch={openBranchContext}
           />
         )}
       </div>
@@ -200,6 +209,7 @@ export function RepoSidebar({ width = 240 }: RepoSidebarProps) {
             depth={0}
             isRemote={true}
             onDoubleClickBranch={handleBranchAction}
+            onContextMenuBranch={openBranchContext}
           />
         )}
       </div>
@@ -278,6 +288,11 @@ export function RepoSidebar({ width = 240 }: RepoSidebarProps) {
           </div>
         )}
       </div>
+
+      <BranchContextMenu
+        target={branchContextTarget}
+        onClose={() => setBranchContextTarget(null)}
+      />
     </aside>
   );
 }
@@ -287,11 +302,13 @@ function TreeChildren({
   depth,
   isRemote,
   onDoubleClickBranch,
+  onContextMenuBranch,
 }: {
   node: BranchTreeNode;
   depth: number;
   isRemote: boolean;
   onDoubleClickBranch: (b: BranchInfo) => void;
+  onContextMenuBranch: (e: React.MouseEvent, b: BranchInfo) => void;
 }) {
   const entries = Array.from(node.children.values()).sort((a, b) => {
     const aIsFolder = a.children.size > 0 && !a.branch;
@@ -309,6 +326,7 @@ function TreeChildren({
           depth={depth}
           isRemote={isRemote}
           onDoubleClickBranch={onDoubleClickBranch}
+          onContextMenuBranch={onContextMenuBranch}
         />
       ))}
     </div>
@@ -320,11 +338,13 @@ function TreeItem({
   depth,
   isRemote,
   onDoubleClickBranch,
+  onContextMenuBranch,
 }: {
   item: BranchTreeNode;
   depth: number;
   isRemote: boolean;
   onDoubleClickBranch: (b: BranchInfo) => void;
+  onContextMenuBranch: (e: React.MouseEvent, b: BranchInfo) => void;
 }) {
   const { t } = useTranslation('repo');
   const [open, setOpen] = useState(true);
@@ -336,6 +356,7 @@ function TreeItem({
       {item.branch ? (
         <div
           onDoubleClick={() => onDoubleClickBranch(item.branch!)}
+          onContextMenu={(e) => onContextMenuBranch(e, item.branch!)}
           style={{ paddingLeft: padLeft }}
           className={`flex items-center justify-between pr-2 py-1 rounded-md text-[11px] truncate cursor-pointer ${
             item.branch.isCurrent
@@ -384,6 +405,7 @@ function TreeItem({
               depth={depth + 1}
               isRemote={isRemote}
               onDoubleClickBranch={onDoubleClickBranch}
+              onContextMenuBranch={onContextMenuBranch}
             />
           )}
         </div>

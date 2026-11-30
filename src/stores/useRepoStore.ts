@@ -109,6 +109,7 @@ interface RepoState {
     startPoint?: string
   ) => Promise<boolean>;
   deleteBranch: (branchName: string, force?: boolean) => Promise<{ ok: boolean; unmerged?: boolean }>;
+  deleteRemoteBranch: (remote: string, branchName: string) => Promise<boolean>;
   mergeBranch: (branchName: string, noFf?: boolean) => Promise<boolean>;
   cherryPickCommit: (commitId: string) => Promise<boolean>;
   revertCommit: (commitId: string, mainline?: number) => Promise<boolean>;
@@ -494,6 +495,33 @@ export const useRepoStore = create<RepoState>((set, get) => ({
     } catch (e: unknown) {
       toast.error(i18n.t('repo:toast.deleteBranchError', { error: String(e) }));
       return { ok: false };
+    }
+  },
+
+  deleteRemoteBranch: async (remote: string, branchName: string) => {
+    const { currentRepoPath } = get();
+    if (!currentRepoPath) return false;
+    const fullRemoteName = `${remote}/${branchName}`;
+    try {
+      const res = await tauriApi.gitDeleteRemoteBranch(currentRepoPath, remote, branchName);
+      set({
+        lastCmdResult: {
+          ...res,
+          commandLabel: `git push ${remote} --delete ${branchName}`,
+          timestamp: new Date().toLocaleTimeString(),
+        },
+      });
+      if (res.success) {
+        toast.success(i18n.t('repo:toast.remoteBranchDeleted', { branch: fullRemoteName }));
+        await get().loadRepoData({ silent: true });
+        syncDashboardCard(currentRepoPath);
+        return true;
+      }
+      toast.error(i18n.t('repo:toast.deleteRemoteBranchFailed', { error: res.stderr || res.stdout }));
+      return false;
+    } catch (e: unknown) {
+      toast.error(i18n.t('repo:toast.deleteRemoteBranchFailed', { error: String(e) }));
+      return false;
     }
   },
 

@@ -696,6 +696,20 @@ pub async fn git_delete_branch(
 }
 
 #[tauri::command]
+pub async fn git_delete_remote_branch(
+    repo_path: String,
+    remote: String,
+    branch_name: String,
+) -> Result<GitExecResult, String> {
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || {
+        GitCli::delete_remote_branch(&path, &remote, &branch_name)
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub async fn get_settings(state: State<'_, AppState>) -> Result<AppSettings, String> {
     Ok(state.store.load_settings())
 }

@@ -79,6 +79,7 @@ pub fn run() {
             commands::git_checkout,
             commands::git_create_branch,
             commands::git_delete_branch,
+            commands::git_delete_remote_branch,
             commands::git_merge,
             commands::git_cherry_pick,
             commands::git_revert_commit,
