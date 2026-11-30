@@ -183,7 +183,7 @@
     "workingTreeBadge": "Working Tree",
     "unifiedTooltip": "Unified view",
     "splitTooltip": "Split side-by-side view",
-    "largeNotice": "Large diff truncated ({{lines}} lines) to keep UI responsive.",
+    "largeNotice": "Large diff truncated to the first {{lines}} lines to keep the UI responsive.",
     "loadFull": "Load Full Diff",
     "binaryNotice": "Binary file changes cannot be displayed as text.",
     "noChanges": "No content changes.",

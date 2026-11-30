@@ -183,7 +183,7 @@
     "workingTreeBadge": "工作区",
     "unifiedTooltip": "统一视图 (Unified)",
     "splitTooltip": "双栏对比视图 (Split)",
-    "largeNotice": "差异内容较大（共 {{lines}} 行），已截断显示以保持流畅。",
+    "largeNotice": "差异内容较大，仅显示前 {{lines}} 行以保持流畅。",
     "loadFull": "加载完整 Diff",
     "binaryNotice": "二进制文件变更不支持文本预览。",
     "noChanges": "无内容变更。",

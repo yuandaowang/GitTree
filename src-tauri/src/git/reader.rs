@@ -50,6 +50,10 @@ fn collect_diff_with_filter(
     let mut is_truncated = false;
     let mut matched_old_path: Option<String> = None;
     let mut matched_new_path: Option<String> = None;
+    let mut seen_target = false;
+    // `git2::Diff::print` turns a `false` callback into GIT_EUSER (-7). That is how we
+    // stop a binary or oversized patch early; it is not a failed diff.
+    let mut intentional_stop = false;
     let target_path = Path::new(file_path);
     let max_lines = if allow_large {
         usize::MAX
@@ -57,12 +61,17 @@ fn collect_diff_with_filter(
         max_diff_lines.max(100)
     };
 
-    diff.print(git2::DiffFormat::Patch, |delta, hunk, line| {
+    let printed = diff.print(git2::DiffFormat::Patch, |delta, hunk, line| {
         let old_p = delta.old_file().path();
         let new_p = delta.new_file().path();
         if filter_to_file && old_p != Some(target_path) && new_p != Some(target_path) {
+            if seen_target {
+                intentional_stop = true;
+                return false;
+            }
             return true;
         }
+        seen_target = true;
         if matched_old_path.is_none() {
             matched_old_path = old_p.map(|p| p.to_string_lossy().to_string());
         }
@@ -70,16 +79,21 @@ fn collect_diff_with_filter(
             matched_new_path = new_p.map(|p| p.to_string_lossy().to_string());
         }
 
-        if delta.flags().is_binary() {
+        if delta.flags().is_binary() || line.origin() == 'B' {
             is_binary = true;
+            hunks_list.clear();
+            added_lines = 0;
+            deleted_lines = 0;
+            intentional_stop = true;
             return false;
         }
 
-        total_lines += 1;
-        if total_lines > max_lines {
+        if total_lines >= max_lines {
             is_truncated = true;
-            return true;
+            intentional_stop = true;
+            return false;
         }
+        total_lines += 1;
 
         if let Some(h) = hunk {
             let header = String::from_utf8_lossy(h.header()).to_string();
@@ -115,8 +129,13 @@ fn collect_diff_with_filter(
             });
         }
         true
-    })
-    .map_err(|e| e.to_string())?;
+    });
+    if let Err(err) = printed {
+        let user_abort = err.code() == git2::ErrorCode::User;
+        if !(intentional_stop && user_abort) {
+            return Err(err.to_string());
+        }
+    }
 
     Ok(DiffFile {
         old_path: matched_old_path.or_else(|| Some(file_path.to_string())),
@@ -1498,5 +1517,37 @@ mod tests {
         assert!(!found[0].is_main);
         assert!(!found[0].is_prunable);
         assert_eq!(found[0].dirty_files, 1);
+    }
+
+    #[test]
+    fn test_binary_diff_is_marked_instead_of_print_error() {
+        let temp = tempdir().expect("tempdir");
+        Repository::init(temp.path()).expect("git init");
+        std::fs::write(temp.path().join("image.bin"), b"\0PNG\0binary").expect("write");
+
+        let diff = GitReader::get_file_diff(temp.path(), "image.bin", false, false)
+            .expect("binary diff should not surface GIT_EUSER");
+        assert!(diff.is_binary);
+        assert!(diff.hunks.is_empty());
+    }
+
+    #[test]
+    fn test_oversized_diff_stops_without_print_error() {
+        let temp = tempdir().expect("tempdir");
+        Repository::init(temp.path()).expect("git init");
+        let mut body = String::new();
+        for i in 0..250 {
+            body.push_str(&format!("line {i}\n"));
+        }
+        std::fs::write(temp.path().join("big.txt"), body).expect("write");
+
+        let diff = GitReader::get_file_diff_with_limit(temp.path(), "big.txt", false, false, 50)
+            .expect("truncated diff should not surface GIT_EUSER");
+        assert!(diff.is_truncated);
+        assert!(!diff.is_binary);
+        let stored: usize = diff.hunks.iter().map(|hunk| hunk.lines.len()).sum();
+        assert_eq!(diff.total_lines, 100);
+        assert!(stored <= diff.total_lines);
+        assert!(!diff.hunks.is_empty());
     }
 }
