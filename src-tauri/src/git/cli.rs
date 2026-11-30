@@ -256,6 +256,36 @@ impl RebaseScratchDir {
     }
 }
 
+fn rebase_scratch_pointer(repo_path: &Path) -> Option<PathBuf> {
+    let repo = git2::Repository::open(repo_path).ok()?;
+    Some(repo.path().join("gittree-rebase-scratch"))
+}
+
+fn remember_rebase_scratch(repo_path: &Path, dir: &Path) {
+    let Some(pointer) = rebase_scratch_pointer(repo_path) else {
+        return;
+    };
+    let _ = std::fs::write(pointer, dir.to_string_lossy().as_bytes());
+}
+
+fn cleanup_rebase_scratch(repo_path: &Path) {
+    let Some(pointer) = rebase_scratch_pointer(repo_path) else {
+        return;
+    };
+    if let Ok(raw) = std::fs::read_to_string(&pointer) {
+        let dir = PathBuf::from(raw.trim());
+        let temp = std::env::temp_dir();
+        let name_ok = dir
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.starts_with("gittree-rebase-"));
+        if name_ok && dir.starts_with(&temp) {
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+    let _ = std::fs::remove_file(pointer);
+}
+
 impl Drop for RebaseScratchDir {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
@@ -2329,13 +2359,16 @@ impl GitCli {
             Duration::from_secs(60),
         );
 
-        // If rebase paused on a conflict, persist scratch message files until continue/abort.
+        // If rebase paused on a conflict, keep message files until continue/abort.
         if !res.success
             && Self::get_rebase_state(repo_path)
                 .map(|s| s.in_progress)
                 .unwrap_or(false)
         {
-            let _ = scratch.persist();
+            let kept = scratch.persist();
+            remember_rebase_scratch(repo_path, &kept);
+        } else {
+            cleanup_rebase_scratch(repo_path);
         }
 
         res
@@ -2356,12 +2389,19 @@ impl GitCli {
                 };
             }
         };
-        Self::run_git_with_env(
+        let result = Self::run_git_with_env(
             repo_path,
             &["rebase", flag],
             &[("GIT_EDITOR", "true")],
             Duration::from_secs(60),
-        )
+        );
+        let still_going = Self::get_rebase_state(repo_path)
+            .map(|state| state.in_progress)
+            .unwrap_or(false);
+        if !still_going {
+            cleanup_rebase_scratch(repo_path);
+        }
+        result
     }
 
     /// Inspect active `git bisect` session state, marked refs, remaining candidate count,
