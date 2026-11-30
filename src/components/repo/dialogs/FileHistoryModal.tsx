@@ -196,8 +196,9 @@ export function FileHistoryModal({ repoPath, filePath, onClose }: FileHistoryMod
               badgeOverride={t('graph.commitBadge', { sha: selectedCommit.shortId })}
               loadingOverride={loadingDiff}
               onLoadFull={() => {
+                const diffPath = selectedCommit.filePathAtCommit || filePath;
                 void tauriApi
-                  .getCommitFileDiff(repoPath, selectedCommit.id, filePath, true)
+                  .getCommitFileDiff(repoPath, selectedCommit.id, diffPath, true)
                   .then(setDiffFile);
               }}
             />

@@ -23,7 +23,7 @@ While SourceTree pioneered visual single-repo Git workflows, managing many repos
 | Capability | GitTree | SourceTree |
 | :--- | :--- | :--- |
 | **Multi-Repo Overview** | **Full Project Dashboard** with 10-tone status color bars, search (`⌘F`), status filters, color-coded labels, grouping (by Label / Folder / Host), Grid & List views, and drag-to-reorder cards | Basic bookmark sidebar/list; checking dirty/ahead/behind status across many repos is slow and fragmented |
-| **Batch Sync Operations** | **Bulk Dock** for multi-select **Bulk Fetch**, **Bulk Pull (Fast-Forward Only)**, and **Bulk Push** with per-repo result breakdown | One repository at a time |
+| **Batch Sync Operations** | **Bulk Dock** for multi-select **Bulk Fetch**, **Bulk Pull** (Fast-Forward Only by default, or Rebase when that pull preference is on), and **Bulk Push** with per-repo result breakdown | One repository at a time |
 | **Workspace Activity Analytics** | Built-in **Activity Dashboard** with 53-week commit heatmap, streaks, top repos/authors, and a cross-repo timeline that jumps straight to a commit in Graph | Not available |
 | **Multi-Repo Read Performance** | **In-process `git2` (libgit2)** on a bounded Tokio thread pool + **macOS FSEvents (`notify`)** partial refresh—avoids child-process storms across 50+ repos | Spawns external `git` processes heavily; prone to sluggishness with large repo collections |
 | **Account Requirement** | **Zero account lock-in.** Works offline out of the box and inherits your local SSH Agent, `.gitconfig`, GPG, and system Credential Helper | Historically pushes Atlassian / Bitbucket account setup during onboarding |
@@ -42,7 +42,7 @@ While SourceTree pioneered visual single-repo Git workflows, managing many repos
 - **Quick Card Actions & Command Palette (`⌘K`)**: Open the local folder, terminal, editor, or remote URL straight from any card, or press `⌘K` to jump across repos, trigger Git actions, or toggle settings.
 - **Smart Filtering & Grouping**: Filter by status, multi-select custom labels, favorites, or archived state; group by **Label**, **Parent Folder**, or **Remote Host** (`GitHub`, `Gitee`, `GitLab`, `Custom`, `Local`).
 - **Workspace Auto-Discovery**: Recursive directory scanner (pruning `node_modules`, `target`, `dist`, linked worktrees, and nested `.git`), optional startup auto-scan, and direct `git clone` support.
-- **Bulk Action Dock**: Select multiple repositories to run batch `Fetch`, `Pull (FF-only)`, or `Push` (automatically skipping dirty repos on push) with itemized success/failure feedback.
+- **Bulk Action Dock**: Select multiple repositories to run batch `Fetch`, `Pull` (Fast-Forward Only by default, or Rebase when that pull preference is on), or `Push` (automatically skipping dirty repos on push) with itemized success/failure feedback.
 
 ### 2. Multi-Tab Single-Repository Workspace
 - **Persistent Browser-Style Tabs**: Fixed Home tab + independent repository or worktree tabs (`⌘1~9` to switch, `⌘W` to close) preserving each workspace's view mode, commit draft, and diff selection.
