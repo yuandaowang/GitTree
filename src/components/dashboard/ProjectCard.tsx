@@ -9,6 +9,7 @@ import { labelCatalog, labelColorClass } from '../../lib/labels';
 import { resolveProjectStatusStyle } from '../../lib/projectStatus';
 import { formatRelativeTime } from '../../lib/format';
 import { tauriApi } from '../../lib/tauri';
+import { RepoSparkline } from './RepoSparkline';
 import toast from 'react-hot-toast';
 import {
   Star,
@@ -65,6 +66,7 @@ export const ProjectCard = React.memo(function ProjectCard({ project }: ProjectC
   );
 
   const isSelected = useWorkspaceStore((s) => s.selectedProjectIds.has(project.id));
+  const sparkline = useWorkspaceStore((s) => s.sparklines[project.id]);
   const isAnyDragging = useWorkspaceStore((s) => s.draggingProjectId !== null);
   const isDragging = useWorkspaceStore((s) => s.draggingProjectId === project.id);
   const isDropTarget = useWorkspaceStore(
@@ -625,12 +627,15 @@ export const ProjectCard = React.memo(function ProjectCard({ project }: ProjectC
           {project.description && (
             <p className="line-clamp-2 text-gray-700 dark:text-gray-300">{project.description}</p>
           )}
-          <div className="flex items-center justify-between text-[10px] text-gray-400">
-            <span className="inline-flex items-center gap-1">
-              <Clock className="w-3 h-3" />
-              <span>{formatRelativeTime(project.lastActivity)}</span>
+          <div className="flex items-center justify-between gap-2 text-[10px] text-gray-400">
+            <span className="inline-flex items-center gap-1 min-w-0 truncate">
+              <Clock className="w-3 h-3 shrink-0" />
+              <span className="truncate">{formatRelativeTime(project.lastActivity)}</span>
             </span>
-            <span className="uppercase font-mono">{project.remoteHost}</span>
+            <div className="flex items-center gap-2 shrink-0">
+              <RepoSparkline buckets={sparkline} />
+              <span className="uppercase font-mono">{project.remoteHost}</span>
+            </div>
           </div>
         </div>
       )}

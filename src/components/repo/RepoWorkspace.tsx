@@ -7,6 +7,7 @@ import { RepoToolbar } from './RepoToolbar';
 import { RepoSidebar } from './RepoSidebar';
 import { FileStatusView } from './FileStatusView';
 import { CommitGraphView } from './CommitGraphView';
+import { InsightsView } from './InsightsView';
 import { SplitResizer, usePersistentSplit } from './SplitResizer';
 import { PullModal } from './dialogs/PullModal';
 import { PushModal } from './dialogs/PushModal';
@@ -15,6 +16,7 @@ import { TagModal } from './dialogs/TagModal';
 import { StashModal } from './dialogs/StashModal';
 import { WorktreeModal } from './dialogs/WorktreeModal';
 import { ReflogModal } from './dialogs/ReflogModal';
+import { CompareModal } from './dialogs/CompareModal';
 import { Terminal, CheckCircle2, AlertCircle, X, ChevronUp, ChevronDown } from 'lucide-react';
 
 interface RepoWorkspaceProps {
@@ -65,7 +67,13 @@ export function RepoWorkspace({ project }: RepoWorkspaceProps) {
           onReset={resetSidebarWidth}
         />
 
-        {viewMode === 'status' ? <FileStatusView /> : <CommitGraphView />}
+        {viewMode === 'status' ? (
+          <FileStatusView />
+        ) : viewMode === 'insights' ? (
+          <InsightsView />
+        ) : (
+          <CommitGraphView />
+        )}
       </div>
 
       {/* Collapsible Execution Log Drawer */}
@@ -135,6 +143,7 @@ export function RepoWorkspace({ project }: RepoWorkspaceProps) {
       <StashModal />
       <WorktreeModal />
       <ReflogModal />
+      <CompareModal />
     </div>
   );
 }

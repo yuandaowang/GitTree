@@ -87,6 +87,8 @@
     "uncommittedTooltip": "{{count}} 个未提交变更",
     "openFolderTooltip": "点击打开所在文件夹",
     "openTerminalTooltip": "在终端中打开",
+    "sparklineTooltip": "近 14 天脉搏：{{total}} 次提交",
+    "sparklineDormant": "近14天无提交",
     "statusTooltip": {
       "synced": "已同步 (工作区干净)",
       "dirty": "有未提交改动",

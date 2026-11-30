@@ -300,3 +300,70 @@ export interface ReflogEntry {
   timestamp: number;
   isDangerous: boolean;
 }
+
+export interface InsightFileNode {
+  path: string;
+  sizeBytes: number;
+  touchCount: number;
+  lastModifiedTs: number;
+  primaryAuthor: string | null;
+  authorCount: number;
+}
+
+export interface AuthorShareStat {
+  name: string;
+  touches: number;
+  sharePct: number;
+}
+
+export interface DirectoryOwnershipStat {
+  directory: string;
+  fileCount: number;
+  totalTouches: number;
+  busFactor: number;
+  isSingleOwnerRisk: boolean;
+  topAuthors: AuthorShareStat[];
+}
+
+export interface CodeAgeBucket {
+  key: 'week' | 'month' | 'quarter' | 'older' | string;
+  fileCount: number;
+  totalBytes: number;
+}
+
+export interface BranchDivergenceInfo {
+  name: string;
+  isCurrent: boolean;
+  isBase: boolean;
+  ahead: number;
+  behind: number;
+  lastCommitTs: number;
+  lastCommitSummary: string;
+  isMerged: boolean;
+  overlapFilesCount: number;
+}
+
+export interface RepoInsightsSummary {
+  windowDays: number;
+  maxCommits: number;
+  analyzedCommits: number;
+  totalFiles: number;
+  totalBytes: number;
+  baseBranch: string | null;
+  files: InsightFileNode[];
+  directoryOwnership: DirectoryOwnershipStat[];
+  codeAgeBuckets: CodeAgeBucket[];
+  branchDivergence: BranchDivergenceInfo[];
+}
+
+export interface RepoCompareSummary {
+  baseRef: string;
+  headRef: string;
+  baseShortId: string;
+  headShortId: string;
+  commits: CommitInfo[];
+  commitsTruncated: boolean;
+  files: CommitFileChange[];
+  addedLines: number;
+  deletedLines: number;
+}

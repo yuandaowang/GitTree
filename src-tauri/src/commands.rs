@@ -1,14 +1,15 @@
-use crate::git::{graph::GraphNode, GitCli, GitGraph, GitPool, GitReader};
+use crate::git::{graph::GraphNode, GitCli, GitGraph, GitInsights, GitPool, GitReader};
 use crate::importer::SourceTreeImporter;
 use crate::models::{
     normalize_labels, AppSettings, BranchInfo, CommitFileChange, CommitInfo, DiagnosticsInfo,
     DiffFile, DiffHunk, FileChange, GitExecResult, GlobalGitIdentity, Project, ProjectStatus,
-    ReflogEntry, RemoteHost, RemoteInfo, StashInfo, TagInfo, WorkspaceActivitySummary,
-    WorkspaceHygieneSummary, WorkspaceImportResult, WorktreeInfo,
+    ReflogEntry, RemoteHost, RemoteInfo, RepoCompareSummary, RepoInsightsSummary, StashInfo,
+    TagInfo, WorkspaceActivitySummary, WorkspaceHygieneSummary, WorkspaceImportResult, WorktreeInfo,
 };
 use crate::scanner::RepositoryScanner;
 use crate::store::ProjectStore;
 use crate::watcher::RepoWatcher;
+use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -322,6 +323,18 @@ pub async fn scan_workspace_hygiene(
 }
 
 #[tauri::command]
+pub async fn get_project_sparklines(
+    state: State<'_, AppState>,
+    days: Option<usize>,
+) -> Result<HashMap<String, Vec<usize>>, String> {
+    let projects = state.store.load_projects();
+    Ok(state
+        .git_pool
+        .collect_workspace_sparklines(projects, days.unwrap_or(14))
+        .await)
+}
+
+#[tauri::command]
 pub async fn git_run_gc(repo_path: String) -> Result<GitExecResult, String> {
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || GitCli::run_gc(&path))
@@ -426,6 +439,57 @@ pub async fn get_reflog(repo_path: String, limit: Option<usize>) -> Result<Vec<R
     tokio::task::spawn_blocking(move || GitCli::get_reflog(&path, max_entries))
         .await
         .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn get_repo_insights(
+    repo_path: String,
+    window_days: Option<u32>,
+    max_commits: Option<usize>,
+) -> Result<RepoInsightsSummary, String> {
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || {
+        GitInsights::collect_repo_insights(&path, window_days, max_commits)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn compare_refs(
+    repo_path: String,
+    base_ref: String,
+    head_ref: String,
+) -> Result<RepoCompareSummary, String> {
+    let path = PathBuf::from(repo_path);
+    tokio::task::spawn_blocking(move || GitInsights::compare_refs(&path, &base_ref, &head_ref))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn get_compare_file_diff(
+    state: State<'_, AppState>,
+    repo_path: String,
+    base_ref: String,
+    head_ref: String,
+    file_path: String,
+    allow_large: Option<bool>,
+) -> Result<DiffFile, String> {
+    let path = PathBuf::from(repo_path);
+    let max_diff_lines = state.store.load_settings().max_diff_lines;
+    tokio::task::spawn_blocking(move || {
+        GitInsights::get_compare_file_diff(
+            &path,
+            &base_ref,
+            &head_ref,
+            &file_path,
+            allow_large.unwrap_or(false),
+            max_diff_lines,
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

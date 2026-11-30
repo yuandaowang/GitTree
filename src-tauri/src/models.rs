@@ -402,6 +402,87 @@ pub struct ReflogEntry {
     pub is_dangerous: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InsightFileNode {
+    pub path: String,
+    pub size_bytes: u64,
+    pub touch_count: usize,
+    pub last_modified_ts: i64,
+    pub primary_author: Option<String>,
+    pub author_count: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AuthorShareStat {
+    pub name: String,
+    pub touches: usize,
+    pub share_pct: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DirectoryOwnershipStat {
+    pub directory: String,
+    pub file_count: usize,
+    pub total_touches: usize,
+    pub bus_factor: usize,
+    pub is_single_owner_risk: bool,
+    pub top_authors: Vec<AuthorShareStat>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CodeAgeBucket {
+    pub key: String,
+    pub file_count: usize,
+    pub total_bytes: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BranchDivergenceInfo {
+    pub name: String,
+    pub is_current: bool,
+    pub is_base: bool,
+    pub ahead: usize,
+    pub behind: usize,
+    pub last_commit_ts: i64,
+    pub last_commit_summary: String,
+    pub is_merged: bool,
+    pub overlap_files_count: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepoInsightsSummary {
+    pub window_days: u32,
+    pub max_commits: usize,
+    pub analyzed_commits: usize,
+    pub total_files: usize,
+    pub total_bytes: u64,
+    pub base_branch: Option<String>,
+    pub files: Vec<InsightFileNode>,
+    pub directory_ownership: Vec<DirectoryOwnershipStat>,
+    pub code_age_buckets: Vec<CodeAgeBucket>,
+    pub branch_divergence: Vec<BranchDivergenceInfo>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepoCompareSummary {
+    pub base_ref: String,
+    pub head_ref: String,
+    pub base_short_id: String,
+    pub head_short_id: String,
+    pub commits: Vec<CommitInfo>,
+    pub commits_truncated: bool,
+    pub files: Vec<CommitFileChange>,
+    pub added_lines: usize,
+    pub deleted_lines: usize,
+}
+
 fn default_language() -> String {
     "system".to_string()
 }

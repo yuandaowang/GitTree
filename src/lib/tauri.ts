@@ -20,6 +20,8 @@ import type {
   WorkspaceHygieneSummary,
   WorktreeInfo,
   ReflogEntry,
+  RepoInsightsSummary,
+  RepoCompareSummary,
 } from '../types';
 
 export const tauriApi = {
@@ -52,6 +54,8 @@ export const tauriApi = {
     invoke<WorkspaceActivitySummary>('get_workspace_activity', { projectIds }),
   scanWorkspaceHygiene: () =>
     invoke<WorkspaceHygieneSummary>('scan_workspace_hygiene'),
+  getProjectSparklines: (days?: number) =>
+    invoke<Record<string, number[]>>('get_project_sparklines', { days: days ?? 14 }),
   gitRunGc: (repoPath: string) => invoke<GitExecResult>('git_run_gc', { repoPath }),
   gitUnsetLocalIdentity: (repoPath: string) =>
     invoke<GitExecResult>('git_unset_local_identity', { repoPath }),
@@ -84,6 +88,28 @@ export const tauriApi = {
     invoke<GitExecResult>('git_prune_worktrees', { repoPath }),
   getReflog: (repoPath: string, limit?: number) =>
     invoke<ReflogEntry[]>('get_reflog', { repoPath, limit: limit ?? 100 }),
+  getRepoInsights: (repoPath: string, windowDays?: number, maxCommits?: number) =>
+    invoke<RepoInsightsSummary>('get_repo_insights', {
+      repoPath,
+      windowDays: windowDays ?? 90,
+      maxCommits: maxCommits ?? 1000,
+    }),
+  compareRefs: (repoPath: string, baseRef: string, headRef: string) =>
+    invoke<RepoCompareSummary>('compare_refs', { repoPath, baseRef, headRef }),
+  getCompareFileDiff: (
+    repoPath: string,
+    baseRef: string,
+    headRef: string,
+    filePath: string,
+    allowLarge?: boolean
+  ) =>
+    invoke<DiffFile>('get_compare_file_diff', {
+      repoPath,
+      baseRef,
+      headRef,
+      filePath,
+      allowLarge: allowLarge ?? false,
+    }),
   getStashDiff: (repoPath: string, index: number, allowLarge?: boolean) =>
     invoke<DiffFile>('get_stash_diff', { repoPath, index, allowLarge: allowLarge ?? false }),
   getCommits: (repoPath: string, limit?: number, skip?: number) =>

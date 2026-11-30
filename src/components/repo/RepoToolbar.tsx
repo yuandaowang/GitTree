@@ -19,6 +19,8 @@ import {
   ArrowUp,
   ArrowDown,
   RotateCcw,
+  BarChart3,
+  GitCompare,
 } from 'lucide-react';
 
 interface RepoToolbarProps {
@@ -101,6 +103,21 @@ export function RepoToolbar({ project }: RepoToolbarProps) {
             )}
           </div>
           <span>{t('repo:toolbar.commit')}</span>
+        </button>
+
+        {/* Insights / Charts Button */}
+        <button
+          type="button"
+          onClick={() => setViewMode('insights')}
+          className={`flex flex-col items-center justify-center px-3 py-1 rounded-md text-[11px] font-medium transition-colors ${
+            viewMode === 'insights'
+              ? 'bg-white dark:bg-gray-800 text-teal-600 dark:text-teal-400 shadow-xs'
+              : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/50 dark:hover:bg-gray-800/50'
+          }`}
+          title={t('repo:toolbar.insightsTooltip')}
+        >
+          <BarChart3 className="w-4 h-4 mb-0.5" />
+          <span>{t('repo:toolbar.insights')}</span>
         </button>
 
         <div className="h-5 w-px bg-gray-200 dark:bg-gray-800 mx-1" />
@@ -212,6 +229,17 @@ export function RepoToolbar({ project }: RepoToolbarProps) {
         >
           <RotateCcw className="w-4 h-4 mb-0.5" />
           <span>{t('repo:toolbar.reflog')}</span>
+        </button>
+
+        {/* Compare & Changelog */}
+        <button
+          type="button"
+          onClick={() => setActiveModal('compare')}
+          className="flex flex-col items-center justify-center px-3 py-1 rounded-md text-[11px] font-medium text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/50 dark:hover:bg-gray-800/50 transition-colors"
+          title={t('repo:toolbar.compareTooltip')}
+        >
+          <GitCompare className="w-4 h-4 mb-0.5" />
+          <span>{t('repo:toolbar.compare')}</span>
         </button>
       </div>
 

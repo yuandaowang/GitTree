@@ -27,6 +27,8 @@ import {
   CheckSquare,
   MinusSquare,
   CornerDownLeft,
+  BarChart3,
+  GitCompare,
 } from 'lucide-react';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { useRepoStore } from '../../stores/useRepoStore';
@@ -126,6 +128,22 @@ export function CommandPalette({
           keywords: 'history graph log commits',
           icon: <History className="w-4 h-4 text-teal-600" />,
           run: () => useRepoStore.getState().setViewMode('history'),
+        },
+        {
+          id: 'repo-insights',
+          group: 'currentRepo',
+          title: t('commandPalette.items.repoInsights'),
+          keywords: 'insights treemap hotspot ownership bus factor radar charts',
+          icon: <BarChart3 className="w-4 h-4 text-teal-600" />,
+          run: () => useRepoStore.getState().setViewMode('insights'),
+        },
+        {
+          id: 'repo-compare',
+          group: 'currentRepo',
+          title: t('commandPalette.items.repoCompare'),
+          keywords: 'compare diff changelog release notes tag branch',
+          icon: <GitCompare className="w-4 h-4 text-indigo-600" />,
+          run: () => useRepoStore.getState().setActiveModal('compare'),
         },
         {
           id: 'repo-fetch',

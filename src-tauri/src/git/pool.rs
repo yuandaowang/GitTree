@@ -272,6 +272,39 @@ impl GitPool {
             reports,
         }
     }
+
+    /// Collect recent daily commit sparkline buckets for dashboard cards using an isolated bounded pool.
+    pub async fn collect_workspace_sparklines(
+        &self,
+        projects: Vec<Project>,
+        days: usize,
+    ) -> HashMap<String, Vec<usize>> {
+        let spark_sem = Arc::new(Semaphore::new(4));
+        let mut join_set = tokio::task::JoinSet::new();
+
+        for project in projects {
+            let sem = spark_sem.clone();
+            join_set.spawn(async move {
+                let _permit = sem.acquire().await.ok();
+                let id = project.id.clone();
+                let path = PathBuf::from(&project.local_path);
+                let buckets = tokio::task::spawn_blocking(move || {
+                    GitReader::collect_repo_sparkline(&path, days)
+                })
+                .await
+                .unwrap_or_default();
+                (id, buckets)
+            });
+        }
+
+        let mut map = HashMap::new();
+        while let Some(res) = join_set.join_next().await {
+            if let Ok((id, buckets)) = res {
+                map.insert(id, buckets);
+            }
+        }
+        map
+    }
 }
 
 pub fn aggregate_activity_stats(

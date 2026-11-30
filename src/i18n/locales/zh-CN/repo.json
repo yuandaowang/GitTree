@@ -23,6 +23,10 @@
     "worktreeTooltip": "管理并行 Git Worktree",
     "reflog": "时光机",
     "reflogTooltip": "Reflog 操作时光机与安全撤回",
+    "insights": "洞察",
+    "insightsTooltip": "代码热点图、归属分析与分支分歧雷达",
+    "compare": "对比",
+    "compareTooltip": "任意分支/标签对比与 Changelog 生成",
     "editor": "编辑器",
     "editorTooltip": "在默认代码编辑器中打开当前仓库",
     "terminal": "终端",
@@ -33,6 +37,7 @@
     "workspace": "工作区",
     "fileStatus": "文件状态",
     "historyGraph": "提交历史 / 图谱",
+    "insights": "代码洞察 / 图表",
     "branches": "本地分支 ({{count}})",
     "remotes": "远程分支 ({{count}})",
     "tags": "标签 ({{count}})",
@@ -383,6 +388,91 @@
       "confirmCherryPick": "确定将快照 {{sha}} 拣选到当前分支吗？",
       "confirmResetMixed": "确定将当前分支混合重置到 {{sha}}（{{selector}}）吗？工作区文件将保留为未暂存状态。",
       "snapshotBadge": "快照 {{sha}}"
+    },
+    "compare": {
+      "title": "任意两点对比与 Release Notes 生成",
+      "subtitle": "对比任意两个分支、标签或 Commit 之间的文件差异，并按提交规范一键生成 Markdown 更新日志",
+      "baseLabel": "基准起点 (Base)",
+      "headLabel": "目标终点 (Head)",
+      "swapTooltip": "互换 Base 与 Head",
+      "compareBtn": "开始对比",
+      "loading": "正在计算两点差异...",
+      "tabDiff": "变更文件 ({{count}})",
+      "tabChangelog": "提交与 Changelog ({{count}})",
+      "commitsTruncated": "仅展示最近 500 条提交",
+      "noFiles": "这两个引用之间没有文件差异。",
+      "noCommits": "相对于 {{base}}，{{head}} 暂无新增提交。",
+      "selectFilePrompt": "从左侧选择变更文件以预览 Diff",
+      "compareBadge": "{{base}}..{{head}}",
+      "includeSha": "包含短 SHA",
+      "includeAuthor": "包含作者",
+      "copyMarkdown": "复制 Markdown",
+      "copiedToast": "Changelog 已复制到剪贴板",
+      "sections": {
+        "features": "新增特性 (Features)",
+        "fixes": "问题修复 (Bug Fixes)",
+        "performance": "性能优化 (Performance)",
+        "refactor": "代码重构 (Refactors)",
+        "docs": "文档更新 (Documentation)",
+        "chore": "构建与杂项 (Chores)",
+        "other": "其他变更 (Other)"
+      }
+    }
+  },
+  "insights": {
+    "loading": "正在分析仓库历史（上限：近 90 天 / 1,000 条提交）...",
+    "empty": "当前仓库暂无可用于分析的提交记录。",
+    "windowBadge": "统计窗口：近 {{days}} 天 / {{commits}} 条提交",
+    "refresh": "刷新洞察",
+    "kpi": {
+      "analyzedCommits": "已分析提交数",
+      "trackedFiles": "受追踪文件数",
+      "repoSize": "受追踪代码体积",
+      "singleOwnerDirs": "单人维护风险目录"
+    },
+    "tabs": {
+      "treemap": "代码热点树图",
+      "ownership": "归属与代码老化",
+      "branches": "分支分歧雷达"
+    },
+    "treemap": {
+      "title": "代码热点矩形树图 (Treemap)",
+      "subtitle": "面积 = 文件体积 · 颜色 = 近期修改频次（点击目录可下钻，点击文件查看提交历史）",
+      "rootCrumb": "根目录",
+      "legendCold": "稳定 (0 次修改)",
+      "legendWarm": "常规修改",
+      "legendHot": "高频热点",
+      "folderTouches": "{{touches}} 次修改 · {{files}} 个文件",
+      "fileTouches": "{{touches}} 次修改 · {{size}}",
+      "primaryAuthor": "主要维护者: {{author}}",
+      "emptyDir": "当前目录下暂无受追踪文件。"
+    },
+    "ownership": {
+      "dirsTitle": "目录代码归属与 Bus Factor",
+      "dirsSubtitle": "按近期修改活跃度排序的顶层目录贡献分布",
+      "busFactor": "Bus Factor: {{count}}",
+      "singleOwnerBadge": "单人维护风险",
+      "filesAndTouches": "{{files}} 个文件 · {{touches}} 次修改",
+      "noTouches": "统计窗口内暂无修改记录。",
+      "ageTitle": "代码老化分布 (Code Age)",
+      "ageSubtitle": "按统计窗口内最后修改时间分布的受追踪文件",
+      "ageBuckets": {
+        "week": "近 7 天",
+        "month": "8–30 天",
+        "quarter": "31–90 天",
+        "older": "超过 90 天 / 长期稳定"
+      }
+    },
+    "branches": {
+      "title": "分支分歧雷达与清理",
+      "subtitle": "以基准分支“{{base}}”为轴对比 Ahead / Behind 与重合修改文件冲突预警",
+      "baseBadge": "基准",
+      "currentBadge": "当前 HEAD",
+      "mergedBadge": "已合并",
+      "overlapBadge": "{{count}} 个重合修改文件",
+      "aheadBehind": "领先 +{{ahead}} / 落后 -{{behind}}",
+      "deleteMergedBtn": "清理分支",
+      "confirmDeleteMerged": "确定删除已合入主干的本地分支“{{name}}”吗？"
     }
   },
   "toast": {
@@ -488,6 +578,8 @@
     "worktreeRemoveFailed": "移除 Worktree 失败: {{error}}",
     "worktreesPruned": "已清理失效 Worktree 元数据",
     "worktreePruneFailed": "清理 Worktree 失败: {{error}}",
-    "reflogLoadFailed": "加载 Reflog 失败: {{error}}"
+    "reflogLoadFailed": "加载 Reflog 失败: {{error}}",
+    "insightsLoadFailed": "分析仓库洞察失败: {{error}}",
+    "compareFailed": "对比引用失败: {{error}}"
   }
 }

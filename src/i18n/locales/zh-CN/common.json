@@ -59,6 +59,8 @@
     "items": {
       "repoStatus": "切换到文件状态视图",
       "repoHistory": "切换到提交历史 / 图谱",
+      "repoInsights": "切换到代码洞察 / 图表",
+      "repoCompare": "对比分支/标签并生成 Changelog",
       "repoFetch": "抓取远程更新 (Fetch)",
       "repoPull": "打开拉取弹窗 (Pull)",
       "repoPush": "打开推送弹窗 (Push)",

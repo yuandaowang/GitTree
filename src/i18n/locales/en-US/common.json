@@ -59,6 +59,8 @@
     "items": {
       "repoStatus": "Switch to File Status",
       "repoHistory": "Switch to History / Graph",
+      "repoInsights": "Switch to Insights & Charts",
+      "repoCompare": "Compare Refs & Generate Changelog",
       "repoFetch": "Fetch Remote Updates",
       "repoPull": "Open Pull Dialog",
       "repoPush": "Open Push Dialog",

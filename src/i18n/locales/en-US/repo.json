@@ -23,6 +23,10 @@
     "worktreeTooltip": "Manage linked Git worktrees",
     "reflog": "Time Machine",
     "reflogTooltip": "Reflog Time Machine & Undo",
+    "insights": "Insights",
+    "insightsTooltip": "Code Hotspots, Ownership & Branch Radar",
+    "compare": "Compare",
+    "compareTooltip": "Compare Branches/Tags & Generate Changelog",
     "editor": "Editor",
     "editorTooltip": "Open Repository in Default Editor",
     "terminal": "Terminal",
@@ -33,6 +37,7 @@
     "workspace": "Workspace",
     "fileStatus": "File Status",
     "historyGraph": "History / Graph",
+    "insights": "Insights / Charts",
     "branches": "Branches ({{count}})",
     "remotes": "Remotes ({{count}})",
     "tags": "Tags ({{count}})",
@@ -383,6 +388,91 @@
       "confirmCherryPick": "Cherry-pick snapshot {{sha}} onto current branch?",
       "confirmResetMixed": "Mixed reset current branch to {{sha}} ({{selector}})? Working tree changes will remain unstaged.",
       "snapshotBadge": "Snapshot {{sha}}"
+    },
+    "compare": {
+      "title": "Compare Refs & Release Notes",
+      "subtitle": "Inspect file diffs between any two branches, tags, or commits and generate a Markdown changelog",
+      "baseLabel": "Base (Older)",
+      "headLabel": "Head (Newer)",
+      "swapTooltip": "Swap Base and Head",
+      "compareBtn": "Compare",
+      "loading": "Comparing references...",
+      "tabDiff": "Changed Files ({{count}})",
+      "tabChangelog": "Commits & Changelog ({{count}})",
+      "commitsTruncated": "Showing latest 500 commits",
+      "noFiles": "No file differences between these two references.",
+      "noCommits": "No new commits in {{head}} relative to {{base}}.",
+      "selectFilePrompt": "Select a changed file to inspect diff",
+      "compareBadge": "{{base}}..{{head}}",
+      "includeSha": "Include SHA",
+      "includeAuthor": "Include Author",
+      "copyMarkdown": "Copy Markdown",
+      "copiedToast": "Changelog copied to clipboard",
+      "sections": {
+        "features": "Features",
+        "fixes": "Bug Fixes",
+        "performance": "Performance",
+        "refactor": "Refactors",
+        "docs": "Documentation",
+        "chore": "Chores & Build",
+        "other": "Other Changes"
+      }
+    }
+  },
+  "insights": {
+    "loading": "Analyzing repository history (capped at 90d / 1,000 commits)...",
+    "empty": "No commits found to analyze in this repository.",
+    "windowBadge": "Window: {{days}}d / {{commits}} commits",
+    "refresh": "Refresh",
+    "kpi": {
+      "analyzedCommits": "Analyzed Commits",
+      "trackedFiles": "Tracked Files",
+      "repoSize": "Tracked Size",
+      "singleOwnerDirs": "Single-Owner Dirs"
+    },
+    "tabs": {
+      "treemap": "Hotspot Treemap",
+      "ownership": "Ownership & Code Age",
+      "branches": "Branch Divergence Radar"
+    },
+    "treemap": {
+      "title": "Code Hotspot Treemap",
+      "subtitle": "Area = file size · Color = commit touch frequency (click folders to drill down, click files for history)",
+      "rootCrumb": "Root",
+      "legendCold": "Cold (0 touches)",
+      "legendWarm": "Warm",
+      "legendHot": "Hotspot",
+      "folderTouches": "{{touches}} touches · {{files}} files",
+      "fileTouches": "{{touches}} touches · {{size}}",
+      "primaryAuthor": "Top author: {{author}}",
+      "emptyDir": "No tracked files in this directory."
+    },
+    "ownership": {
+      "dirsTitle": "Directory Ownership & Bus Factor",
+      "dirsSubtitle": "Top-level directories ranked by recent activity",
+      "busFactor": "Bus Factor: {{count}}",
+      "singleOwnerBadge": "Single Owner Risk",
+      "filesAndTouches": "{{files}} files · {{touches}} touches",
+      "noTouches": "No commits recorded in the analysis window.",
+      "ageTitle": "Code Age Distribution",
+      "ageSubtitle": "Tracked files grouped by latest modification time in window",
+      "ageBuckets": {
+        "week": "Last 7 Days",
+        "month": "8–30 Days",
+        "quarter": "31–90 Days",
+        "older": "Older / Dormant (>90d)"
+      }
+    },
+    "branches": {
+      "title": "Branch Divergence Radar",
+      "subtitle": "Comparison against base branch \"{{base}}\" (Ahead / Behind & overlap conflict risk)",
+      "baseBadge": "BASE",
+      "currentBadge": "HEAD",
+      "mergedBadge": "Merged",
+      "overlapBadge": "{{count}} overlap file(s)",
+      "aheadBehind": "+{{ahead}} / -{{behind}}",
+      "deleteMergedBtn": "Delete Branch",
+      "confirmDeleteMerged": "Delete merged local branch \"{{name}}\"?"
     }
   },
   "toast": {
@@ -488,6 +578,8 @@
     "worktreeRemoveFailed": "Failed to remove worktree: {{error}}",
     "worktreesPruned": "Pruned stale worktree metadata",
     "worktreePruneFailed": "Failed to prune worktrees: {{error}}",
-    "reflogLoadFailed": "Failed to load reflog: {{error}}"
+    "reflogLoadFailed": "Failed to load reflog: {{error}}",
+    "insightsLoadFailed": "Failed to analyze repository insights: {{error}}",
+    "compareFailed": "Failed to compare references: {{error}}"
   }
 }

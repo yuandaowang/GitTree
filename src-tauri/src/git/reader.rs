@@ -10,9 +10,9 @@ use std::path::Path;
 
 pub struct GitReader;
 
-const DEFAULT_MAX_DIFF_LINES: usize = 3000;
+pub(crate) const DEFAULT_MAX_DIFF_LINES: usize = 3000;
 
-fn map_delta_status(delta: Delta) -> FileStatusKind {
+pub(crate) fn map_delta_status(delta: Delta) -> FileStatusKind {
     match delta {
         Delta::Added => FileStatusKind::Added,
         Delta::Deleted => FileStatusKind::Deleted,
@@ -23,7 +23,7 @@ fn map_delta_status(delta: Delta) -> FileStatusKind {
     }
 }
 
-fn collect_diff(
+pub(crate) fn collect_diff(
     diff: &Diff<'_>,
     file_path: &str,
     allow_large: bool,
@@ -873,6 +873,53 @@ impl GitReader {
             .include_ignored(false);
         repo.statuses(Some(&mut opts)).map(|s| s.len()).unwrap_or(0)
     }
+
+    /// Collect daily commit counts over the last `days` calendar days (oldest to today).
+    pub fn collect_repo_sparkline(repo_path: &Path, days: usize) -> Vec<usize> {
+        let num_days = days.clamp(1, 60);
+        let mut buckets = vec![0usize; num_days];
+        let Ok(repo) = Repository::open(repo_path) else {
+            return buckets;
+        };
+        let Ok(mut revwalk) = repo.revwalk() else {
+            return buckets;
+        };
+        if revwalk.push_head().is_err() {
+            return buckets;
+        }
+        let _ = revwalk.set_sorting(Sort::TIME);
+
+        let end_date = chrono::Local::now().date_naive();
+        let start_date = end_date - chrono::Duration::days((num_days - 1) as i64);
+        let start_ts = start_date
+            .and_hms_opt(0, 0, 0)
+            .and_then(|dt| dt.and_local_timezone(chrono::Local).earliest())
+            .map(|dt| dt.timestamp())
+            .unwrap_or(0);
+
+        for oid in revwalk.take(500).flatten() {
+            let Ok(commit) = repo.find_commit(oid) else {
+                continue;
+            };
+            let secs = commit.time().seconds();
+            if secs < start_ts {
+                break;
+            }
+            if let Some(dt) = chrono::DateTime::from_timestamp(secs, 0) {
+                let local_date = dt.with_timezone(&chrono::Local).date_naive();
+                if local_date >= start_date && local_date <= end_date {
+                    let offset = (local_date - start_date).num_days();
+                    if let Ok(idx) = usize::try_from(offset) {
+                        if idx < num_days {
+                            buckets[idx] += 1;
+                        }
+                    }
+                }
+            }
+        }
+
+        buckets
+    }
 }
 
 #[derive(Default)]
@@ -1014,5 +1061,9 @@ mod tests {
         assert!(report
             .merged_stale_branches
             .contains(&"feature/done".to_string()));
+
+        let sparkline = GitReader::collect_repo_sparkline(temp.path(), 14);
+        assert_eq!(sparkline.len(), 14);
+        assert_eq!(sparkline[13], 1);
     }
 }

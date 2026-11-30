@@ -24,6 +24,7 @@ import {
   FolderGit2,
   Code2,
   Terminal,
+  BarChart3,
 } from 'lucide-react';
 
 interface BranchTreeNode {
@@ -172,6 +173,21 @@ export function RepoSidebar({ width = 240 }: RepoSidebarProps) {
           <div className="flex items-center gap-2">
             <History className="w-3.5 h-3.5 text-teal-600" />
             <span>{t('sidebar.historyGraph')}</span>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setViewMode('insights')}
+          className={`w-full flex items-center justify-between px-2 py-1.5 rounded-lg font-medium transition-colors ${
+            viewMode === 'insights'
+              ? 'bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 font-semibold'
+              : 'text-gray-700 dark:text-gray-300 hover:bg-gray-200/50 dark:hover:bg-gray-800/50'
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            <BarChart3 className="w-3.5 h-3.5 text-teal-600" />
+            <span>{t('sidebar.insights')}</span>
           </div>
         </button>
       </div>

@@ -87,6 +87,8 @@
     "uncommittedTooltip": "{{count}} uncommitted changes",
     "openFolderTooltip": "Open containing folder",
     "openTerminalTooltip": "Open in Terminal",
+    "sparklineTooltip": "14-day pulse: {{total}} commit(s)",
+    "sparklineDormant": "0 / 14d",
     "statusTooltip": {
       "synced": "Synced (Clean)",
       "dirty": "Uncommitted Changes",

@@ -17,7 +17,7 @@ import { useWorkspaceStore } from './useWorkspaceStore';
 import i18n from '../i18n';
 import toast from 'react-hot-toast';
 
-export type RepoViewMode = 'status' | 'history';
+export type RepoViewMode = 'status' | 'history' | 'insights';
 
 const INITIAL_GRAPH_LIMIT = 150;
 const SESSION_STALE_MS = 15_000;
@@ -180,9 +180,27 @@ interface RepoState {
   commitChanges: () => Promise<boolean>;
 
   // Remote Dialogs & Operation logs
-  activeModal: 'pull' | 'push' | 'branch' | 'tag' | 'stash' | 'worktree' | 'reflog' | null;
+  activeModal:
+    | 'pull'
+    | 'push'
+    | 'branch'
+    | 'tag'
+    | 'stash'
+    | 'worktree'
+    | 'reflog'
+    | 'compare'
+    | null;
   setActiveModal: (
-    m: 'pull' | 'push' | 'branch' | 'tag' | 'stash' | 'worktree' | 'reflog' | null
+    m:
+      | 'pull'
+      | 'push'
+      | 'branch'
+      | 'tag'
+      | 'stash'
+      | 'worktree'
+      | 'reflog'
+      | 'compare'
+      | null
   ) => void;
   pushPreset: { remote?: string; branch?: string } | null;
   openPushModal: (preset?: { remote?: string; branch?: string }) => void;

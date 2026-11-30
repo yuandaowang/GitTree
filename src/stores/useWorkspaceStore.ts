@@ -54,10 +54,12 @@ interface WorkspaceState {
 
   // Projects
   projects: Project[];
+  sparklines: Record<string, number[]>;
   loading: boolean;
   isRefreshingAll: boolean;
   isAutoFetching: boolean;
   loadProjects: () => Promise<void>;
+  loadSparklines: () => Promise<void>;
   refreshAllProjects: (silent?: boolean) => Promise<void>;
   autoFetchProjects: () => Promise<void>;
   refreshSingleProject: (projectId: string, silent?: boolean) => Promise<void>;
@@ -181,6 +183,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   setDashboardView: (dashboardView) => set({ dashboardView }),
 
   projects: [],
+  sparklines: {},
   loading: false,
   isRefreshingAll: false,
   isAutoFetching: false,
@@ -196,11 +199,21 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     }
   },
 
+  loadSparklines: async () => {
+    try {
+      const map = await tauriApi.getProjectSparklines(14);
+      set({ sparklines: map });
+    } catch {
+      // Sparkline loading is best-effort and never blocks dashboard status.
+    }
+  },
+
   refreshAllProjects: async (silent = false) => {
     set({ isRefreshingAll: true });
     try {
       const updated = await tauriApi.refreshAllProjects();
       set({ projects: updated, isRefreshingAll: false });
+      void get().loadSparklines();
       if (!silent) {
         toast.success(i18n.t('dashboard:toast.refreshed', { count: updated.length }));
       }
