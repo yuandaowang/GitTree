@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useTranslation } from 'react-i18next';
+import { useShallow } from 'zustand/react/shallow';
 import { useRepoStore } from '../../stores/useRepoStore';
 import { DiffViewer } from './DiffViewer';
 import { SplitResizer, usePersistentSplit } from './SplitResizer';
 import { formatDateTime, formatShortDate } from '../../lib/format';
-import type { BranchInfo, GraphNode, TagInfo } from '../../types';
+import type { BranchInfo, CommitFileChange, GraphNode, TagInfo } from '../../types';
 import { GitCommit, User, Calendar, Search, FileCode2, ChevronDown, RefreshCw } from 'lucide-react';
 
 const LANE_COLORS = [
@@ -36,7 +37,22 @@ export function CommitGraphView() {
     selectedCommitFilePath,
     selectedCommitDiff,
     selectCommitFile,
-  } = useRepoStore();
+  } = useRepoStore(
+    useShallow((s) => ({
+      graphNodes: s.graphNodes,
+      loadingFiles: s.loadingFiles,
+      branches: s.branches,
+      tags: s.tags,
+      hasMoreGraph: s.hasMoreGraph,
+      loadMoreGraph: s.loadMoreGraph,
+      selectedCommitId: s.selectedCommitId,
+      setSelectedCommitId: s.setSelectedCommitId,
+      selectedCommitFiles: s.selectedCommitFiles,
+      selectedCommitFilePath: s.selectedCommitFilePath,
+      selectedCommitDiff: s.selectedCommitDiff,
+      selectCommitFile: s.selectCommitFile,
+    }))
+  );
 
   const [searchTerm, setSearchTerm] = useState('');
   const containerRef = useRef<HTMLDivElement>(null);
@@ -218,26 +234,11 @@ export function CommitGraphView() {
               {t('graph.changedFiles', { count: selectedCommitFiles.length })}
             </div>
 
-            <div className="flex-1 overflow-y-auto p-1.5 space-y-0.5">
-              {selectedCommitFiles.map((f) => (
-                <button
-                  key={f.path}
-                  type="button"
-                  onClick={() => void selectCommitFile(f.path)}
-                  className={`w-full flex items-center gap-2 px-2 py-1 rounded text-left text-[11px] transition-colors ${
-                    selectedCommitFilePath === f.path
-                      ? 'bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-200 font-semibold'
-                      : 'text-gray-700 dark:text-gray-300 hover:bg-gray-200/50 dark:hover:bg-gray-800'
-                  }`}
-                >
-                  <FileCode2 className="w-3 h-3 shrink-0 text-teal-600" />
-                  <span className="truncate flex-1">{f.path}</span>
-                  <span className="text-[9px] uppercase font-mono text-gray-400 shrink-0">
-                    {f.status}
-                  </span>
-                </button>
-              ))}
-            </div>
+            <CommitFilesList
+              files={selectedCommitFiles}
+              selectedPath={selectedCommitFilePath}
+              onSelect={(path) => void selectCommitFile(path)}
+            />
           </div>
 
           <SplitResizer
@@ -260,6 +261,79 @@ export function CommitGraphView() {
         </div>
         </>
       )}
+    </div>
+  );
+}
+
+function CommitFilesList({
+  files,
+  selectedPath,
+  onSelect,
+}: {
+  files: CommitFileChange[];
+  selectedPath: string | null;
+  onSelect: (path: string) => void;
+}) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const useVirtual = files.length > 30;
+
+  const virtualizer = useVirtualizer({
+    count: files.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => 26,
+    initialRect: { width: 340, height: 180 },
+    overscan: 10,
+    enabled: useVirtual,
+  });
+
+  const renderItem = (f: CommitFileChange, style?: React.CSSProperties) => (
+    <button
+      key={f.path}
+      type="button"
+      style={style}
+      onClick={() => onSelect(f.path)}
+      className={`w-full flex items-center gap-2 px-2 py-1 rounded text-left text-[11px] transition-colors ${
+        selectedPath === f.path
+          ? 'bg-teal-50 dark:bg-teal-950/60 text-teal-800 dark:text-teal-200 font-semibold'
+          : 'text-gray-700 dark:text-gray-300 hover:bg-gray-200/50 dark:hover:bg-gray-800'
+      }`}
+    >
+      <FileCode2 className="w-3 h-3 shrink-0 text-teal-600" />
+      <span className="truncate flex-1">{f.path}</span>
+      <span className="text-[9px] uppercase font-mono text-gray-400 shrink-0">{f.status}</span>
+    </button>
+  );
+
+  if (!useVirtual) {
+    return (
+      <div ref={scrollRef} className="flex-1 overflow-y-auto p-1.5 space-y-0.5">
+        {files.map((f) => renderItem(f))}
+      </div>
+    );
+  }
+
+  return (
+    <div ref={scrollRef} className="flex-1 overflow-y-auto p-1.5">
+      <div
+        style={{
+          height: `${virtualizer.getTotalSize()}px`,
+          width: '100%',
+          position: 'relative',
+        }}
+      >
+        {virtualizer.getVirtualItems().map((vRow) => {
+          const f = files[vRow.index];
+          if (!f) return null;
+          return renderItem(f, {
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            width: '100%',
+            height: `${vRow.size}px`,
+            transform: `translateY(${vRow.start}px)`,
+          });
+        })}
+      </div>
     </div>
   );
 }

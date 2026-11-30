@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useShallow } from 'zustand/react/shallow';
 import { useRepoStore } from '../../../stores/useRepoStore';
 import { confirmDialog } from '../../../stores/useConfirmStore';
 import { tauriApi } from '../../../lib/tauri';
@@ -19,7 +20,19 @@ export function StashModal() {
     executingCmd,
     currentRepoPath,
     loadRepoData,
-  } = useRepoStore();
+  } = useRepoStore(
+    useShallow((s) => ({
+      activeModal: s.activeModal,
+      setActiveModal: s.setActiveModal,
+      stashes: s.stashes,
+      applyStash: s.applyStash,
+      popStash: s.popStash,
+      dropStash: s.dropStash,
+      executingCmd: s.executingCmd,
+      currentRepoPath: s.currentRepoPath,
+      loadRepoData: s.loadRepoData,
+    }))
+  );
 
   const [stashMsg, setStashMsg] = useState('');
   const [includeUntracked, setIncludeUntracked] = useState(true);

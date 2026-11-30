@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { useTranslation } from 'react-i18next';
 import { X, Copy, Check } from 'lucide-react';
+import { useShallow } from 'zustand/react/shallow';
 import { useWorkspaceStore } from './stores/useWorkspaceStore';
 import { useRepoStore } from './stores/useRepoStore';
 import { TabBar } from './components/layout/TabBar';
@@ -33,7 +34,24 @@ export default function App() {
     selectAll,
     clearSelection,
     selectedProjectIds,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({
+      tabs: s.tabs,
+      activeTabId: s.activeTabId,
+      setActiveTab: s.setActiveTab,
+      closeTab: s.closeTab,
+      projects: s.projects,
+      loadProjects: s.loadProjects,
+      loadSettings: s.loadSettings,
+      settings: s.settings,
+      refreshAllProjects: s.refreshAllProjects,
+      refreshSingleProjectByPath: s.refreshSingleProjectByPath,
+      toggleTheme: s.toggleTheme,
+      selectAll: s.selectAll,
+      clearSelection: s.clearSelection,
+      selectedProjectIds: s.selectedProjectIds,
+    }))
+  );
 
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);

@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useShallow } from 'zustand/react/shallow';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { tauriApi } from '../../lib/tauri';
 import toast from 'react-hot-toast';
@@ -13,7 +14,14 @@ interface SettingsModalProps {
 
 export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
   const { t } = useTranslation(['settings', 'common']);
-  const { settings, saveSettings, loadProjects, refreshAllProjects } = useWorkspaceStore();
+  const { settings, saveSettings, loadProjects, refreshAllProjects } = useWorkspaceStore(
+    useShallow((s) => ({
+      settings: s.settings,
+      saveSettings: s.saveSettings,
+      loadProjects: s.loadProjects,
+      refreshAllProjects: s.refreshAllProjects,
+    }))
+  );
   const [draft, setDraft] = useState<AppSettings>(settings);
   const [newDir, setNewDir] = useState('');
   const [isScanningAll, setIsScanningAll] = useState(false);

@@ -1,5 +1,6 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useShallow } from 'zustand/react/shallow';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { labelCatalog, labelColorClass } from '../../lib/labels';
 import type { BoardGroupBy, BoardSortBy } from '../../lib/dashboardView';
@@ -50,14 +51,38 @@ export function FilterToolbar({ filteredCount, totalCount }: FilterToolbarProps)
     setLayout,
     groupBy,
     setGroupBy,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({
+      projects: s.projects,
+      dashboardView: s.dashboardView,
+      setDashboardView: s.setDashboardView,
+      searchQuery: s.searchQuery,
+      setSearchQuery: s.setSearchQuery,
+      statusFilter: s.statusFilter,
+      setStatusFilter: s.setStatusFilter,
+      selectedLabels: s.selectedLabels,
+      setSelectedLabels: s.setSelectedLabels,
+      favoritesOnly: s.favoritesOnly,
+      setFavoritesOnly: s.setFavoritesOnly,
+      showArchived: s.showArchived,
+      setShowArchived: s.setShowArchived,
+      sortBy: s.sortBy,
+      setSortBy: s.setSortBy,
+      density: s.density,
+      setDensity: s.setDensity,
+      layout: s.layout,
+      setLayout: s.setLayout,
+      groupBy: s.groupBy,
+      setGroupBy: s.setGroupBy,
+    }))
+  );
 
   const [labelDropdownOpen, setLabelDropdownOpen] = useState(false);
   const labelDropdownRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  const catalog = labelCatalog(projects);
-  const favoriteCount = projects.filter((p) => p.favorite).length;
+  const catalog = useMemo(() => labelCatalog(projects), [projects]);
+  const favoriteCount = useMemo(() => projects.filter((p) => p.favorite).length, [projects]);
 
   useEffect(() => {
     const handleOutsideClick = (e: MouseEvent) => {

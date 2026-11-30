@@ -1,5 +1,6 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useShallow } from 'zustand/react/shallow';
 import type { Project } from '../../types';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { confirmDialog } from '../../stores/useConfirmStore';
@@ -32,24 +33,40 @@ interface ProjectCardProps {
   project: Project;
 }
 
-export function ProjectCard({ project }: ProjectCardProps) {
+export const ProjectCard = React.memo(function ProjectCard({ project }: ProjectCardProps) {
   const { t } = useTranslation(['dashboard', 'common']);
   const {
-    projects,
     density,
     openRepoTab,
-    selectedProjectIds,
     toggleSelectProject,
     toggleFavorite,
     toggleArchive,
     deleteProject,
     refreshSingleProject,
     setProjectLabels,
-    draggingProjectId,
-    dragOverProjectId,
     setDragState,
     reorderProjectCards,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({
+      density: s.density,
+      openRepoTab: s.openRepoTab,
+      toggleSelectProject: s.toggleSelectProject,
+      toggleFavorite: s.toggleFavorite,
+      toggleArchive: s.toggleArchive,
+      deleteProject: s.deleteProject,
+      refreshSingleProject: s.refreshSingleProject,
+      setProjectLabels: s.setProjectLabels,
+      setDragState: s.setDragState,
+      reorderProjectCards: s.reorderProjectCards,
+    }))
+  );
+
+  const isSelected = useWorkspaceStore((s) => s.selectedProjectIds.has(project.id));
+  const isAnyDragging = useWorkspaceStore((s) => s.draggingProjectId !== null);
+  const isDragging = useWorkspaceStore((s) => s.draggingProjectId === project.id);
+  const isDropTarget = useWorkspaceStore(
+    (s) => s.dragOverProjectId === project.id && s.draggingProjectId !== project.id
+  );
 
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isAddingLabel, setIsAddingLabel] = useState(false);
@@ -76,7 +93,6 @@ export function ProjectCard({ project }: ProjectCardProps) {
     return () => document.removeEventListener('mousedown', handleOutside);
   }, [menuOpen]);
 
-  const isSelected = selectedProjectIds.has(project.id);
   const isFavorite = project.favorite;
   const isError = project.projectStatus === 'error';
   const git = project.gitStatus;
@@ -87,15 +103,21 @@ export function ProjectCard({ project }: ProjectCardProps) {
   const uncommitted = git?.uncommittedFiles ?? 0;
   const hasRemote = Boolean(git?.hasRemote && git?.upstream);
 
-  const catalogSuggestions = labelCatalog(projects)
-    .map((c) => c.name)
-    .filter(
-      (name) =>
-        !(project.labels || []).some((existing) => existing.toLowerCase() === name.toLowerCase()) &&
-        (!newLabelInput.trim() ||
-          name.toLowerCase().includes(newLabelInput.trim().toLowerCase()))
-    )
-    .slice(0, 6);
+  const catalogSuggestions = useMemo(() => {
+    if (!isAddingLabel) return [];
+    const allProjects = useWorkspaceStore.getState().projects;
+    return labelCatalog(allProjects)
+      .map((c) => c.name)
+      .filter(
+        (name) =>
+          !(project.labels || []).some(
+            (existing) => existing.toLowerCase() === name.toLowerCase()
+          ) &&
+          (!newLabelInput.trim() ||
+            name.toLowerCase().includes(newLabelInput.trim().toLowerCase()))
+      )
+      .slice(0, 6);
+  }, [isAddingLabel, project.labels, newLabelInput]);
 
   const handleRefresh = async (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -302,10 +324,6 @@ export function ProjectCard({ project }: ProjectCardProps) {
     window.addEventListener('pointercancel', handleCancel);
     window.addEventListener('keydown', handleKeyDown, true);
   };
-
-  const isAnyDragging = draggingProjectId !== null;
-  const isDragging = draggingProjectId === project.id;
-  const isDropTarget = dragOverProjectId === project.id && draggingProjectId !== project.id;
 
   const borderHighlight = isDropTarget
     ? 'relative z-40 border-teal-500 ring-2 ring-teal-500 ring-offset-2 dark:ring-offset-gray-950 bg-teal-50/70 dark:bg-teal-950/60 scale-[1.01] shadow-lg'
@@ -655,4 +673,4 @@ export function ProjectCard({ project }: ProjectCardProps) {
       </div>
     </div>
   );
-}
+});

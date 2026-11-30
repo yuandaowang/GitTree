@@ -1,5 +1,6 @@
 import { useLayoutEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useShallow } from 'zustand/react/shallow';
 import type { Project } from '../../types';
 import { useRepoStore } from '../../stores/useRepoStore';
 import { RepoToolbar } from './RepoToolbar';
@@ -20,7 +21,15 @@ interface RepoWorkspaceProps {
 
 export function RepoWorkspace({ project }: RepoWorkspaceProps) {
   const { t } = useTranslation('repo');
-  const { currentRepoPath, setRepoPath, viewMode, lastCmdResult, clearCmdResult } = useRepoStore();
+  const { currentRepoPath, setRepoPath, viewMode, lastCmdResult, clearCmdResult } = useRepoStore(
+    useShallow((s) => ({
+      currentRepoPath: s.currentRepoPath,
+      setRepoPath: s.setRepoPath,
+      viewMode: s.viewMode,
+      lastCmdResult: s.lastCmdResult,
+      clearCmdResult: s.clearCmdResult,
+    }))
+  );
   const [logExpanded, setLogExpanded] = useState(false);
   const {
     size: sidebarWidth,

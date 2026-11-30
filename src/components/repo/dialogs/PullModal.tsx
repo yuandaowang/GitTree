@@ -1,11 +1,20 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useShallow } from 'zustand/react/shallow';
 import { useRepoStore } from '../../../stores/useRepoStore';
 import { Download, X } from 'lucide-react';
 
 export function PullModal() {
   const { t } = useTranslation(['repo', 'common']);
-  const { activeModal, setActiveModal, doPull, executingCmd, branches } = useRepoStore();
+  const { activeModal, setActiveModal, doPull, executingCmd, branches } = useRepoStore(
+    useShallow((s) => ({
+      activeModal: s.activeModal,
+      setActiveModal: s.setActiveModal,
+      doPull: s.doPull,
+      executingCmd: s.executingCmd,
+      branches: s.branches,
+    }))
+  );
   const [remote] = useState('origin');
   const [rebase, setRebase] = useState(false);
 

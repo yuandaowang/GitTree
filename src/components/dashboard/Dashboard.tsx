@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useTranslation } from 'react-i18next';
+import { useShallow } from 'zustand/react/shallow';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { sortProjects } from '../../lib/dashboardView';
 import { FilterToolbar } from './FilterToolbar';
@@ -42,7 +43,26 @@ export function Dashboard({ isAddModalOpen, setIsAddModalOpen }: DashboardProps)
     draggingProjectId,
     dragOverProjectId,
     dragCursor,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({
+      projects: s.projects,
+      loading: s.loading,
+      dashboardView: s.dashboardView,
+      openRepoTab: s.openRepoTab,
+      searchQuery: s.searchQuery,
+      statusFilter: s.statusFilter,
+      selectedLabels: s.selectedLabels,
+      favoritesOnly: s.favoritesOnly,
+      showArchived: s.showArchived,
+      sortBy: s.sortBy,
+      layout: s.layout,
+      density: s.density,
+      groupBy: s.groupBy,
+      draggingProjectId: s.draggingProjectId,
+      dragOverProjectId: s.dragOverProjectId,
+      dragCursor: s.dragCursor,
+    }))
+  );
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [containerWidth, setContainerWidth] = useState<number>(() =>

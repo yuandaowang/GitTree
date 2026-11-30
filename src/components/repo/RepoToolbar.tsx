@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { useShallow } from 'zustand/react/shallow';
 import { useRepoStore } from '../../stores/useRepoStore';
 import type { Project } from '../../types';
 import { tauriApi } from '../../lib/tauri';
@@ -31,7 +32,17 @@ export function RepoToolbar({ project }: RepoToolbarProps) {
     setActiveModal,
     setViewMode,
     viewMode,
-  } = useRepoStore();
+  } = useRepoStore(
+    useShallow((s) => ({
+      files: s.files,
+      doFetch: s.doFetch,
+      executingCmd: s.executingCmd,
+      loadRepoData: s.loadRepoData,
+      setActiveModal: s.setActiveModal,
+      setViewMode: s.setViewMode,
+      viewMode: s.viewMode,
+    }))
+  );
 
   const ahead = project.gitStatus?.unpushedCommits ?? 0;
   const behind = project.gitStatus?.behindCommits ?? 0;

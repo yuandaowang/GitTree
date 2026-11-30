@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useShallow } from 'zustand/react/shallow';
 import { useRepoStore } from '../../stores/useRepoStore';
 import { confirmDialog } from '../../stores/useConfirmStore';
 import { DiffViewer } from './DiffViewer';
@@ -34,7 +35,32 @@ export function FileStatusView() {
     setPushAfterCommit,
     commitChanges,
     isCommitting,
-  } = useRepoStore();
+  } = useRepoStore(
+    useShallow((s) => ({
+      currentRepoPath: s.currentRepoPath,
+      files: s.files,
+      selectedFilePath: s.selectedFilePath,
+      selectedFileStaged: s.selectedFileStaged,
+      selectFile: s.selectFile,
+      stageFile: s.stageFile,
+      stageFiles: s.stageFiles,
+      unstageFile: s.unstageFile,
+      discardFile: s.discardFile,
+      ignoreFile: s.ignoreFile,
+      stageAll: s.stageAll,
+      unstageAll: s.unstageAll,
+      commitSummary: s.commitSummary,
+      setCommitSummary: s.setCommitSummary,
+      commitDescription: s.commitDescription,
+      setCommitDescription: s.setCommitDescription,
+      amend: s.amend,
+      setAmend: s.setAmend,
+      pushAfterCommit: s.pushAfterCommit,
+      setPushAfterCommit: s.setPushAfterCommit,
+      commitChanges: s.commitChanges,
+      isCommitting: s.isCommitting,
+    }))
+  );
 
   const [checkedPaths, setCheckedPaths] = useState<Set<string>>(new Set());
   const [contextTarget, setContextTarget] = useState<FileContextTarget | null>(null);

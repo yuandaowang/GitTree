@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useShallow } from 'zustand/react/shallow';
 import { useRepoStore } from '../../stores/useRepoStore';
 import type { DiffFile, DiffLine } from '../../types';
 import { FileDiff, Split, AlignLeft, RefreshCw, AlertTriangle } from 'lucide-react';
@@ -61,7 +62,15 @@ export function DiffViewer({
 }: DiffViewerProps = {}) {
   const { t } = useTranslation('repo');
   const { activeDiff, selectedFilePath, selectedFileStaged, loadingDiff, selectFile } =
-    useRepoStore();
+    useRepoStore(
+      useShallow((s) => ({
+        activeDiff: s.activeDiff,
+        selectedFilePath: s.selectedFilePath,
+        selectedFileStaged: s.selectedFileStaged,
+        loadingDiff: s.loadingDiff,
+        selectFile: s.selectFile,
+      }))
+    );
   const [diffMode, setDiffMode] = useState<'unified' | 'split'>('unified');
 
   const effectiveDiff = diffOverride !== undefined ? diffOverride : activeDiff;

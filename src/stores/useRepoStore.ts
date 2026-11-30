@@ -337,15 +337,35 @@ export const useRepoStore = create<RepoState>((set, get) => ({
       selectedCommitFilePath: null,
       selectedCommitDiff: null,
     });
-    set((s) => ({ sessions: saveCurrentSession(s) }));
-    if (!currentRepoPath || !id) return;
+    if (!currentRepoPath || !id) {
+      set((s) => ({ sessions: saveCurrentSession(s) }));
+      return;
+    }
 
     try {
       const files = await tauriApi.getCommitFiles(currentRepoPath, id);
-      if (get().selectedCommitId !== id) return;
-      set({ selectedCommitFiles: files });
-      if (files.length > 0) {
-        void get().selectCommitFile(files[0].path);
+      if (get().currentRepoPath !== currentRepoPath || get().selectedCommitId !== id) return;
+      const firstPath = files[0]?.path ?? null;
+      set({
+        selectedCommitFiles: files,
+        selectedCommitFilePath: firstPath,
+      });
+      if (firstPath) {
+        try {
+          const diff = await tauriApi.getCommitFileDiff(currentRepoPath, id, firstPath, false);
+          if (
+            get().currentRepoPath === currentRepoPath &&
+            get().selectedCommitId === id &&
+            get().selectedCommitFilePath === firstPath
+          ) {
+            set({ selectedCommitDiff: diff });
+            set((s) => ({ sessions: saveCurrentSession(s) }));
+          }
+        } catch (e: unknown) {
+          toast.error(i18n.t('repo:toast.loadCommitDiffFailed', { error: String(e) }));
+        }
+      } else {
+        set((s) => ({ sessions: saveCurrentSession(s) }));
       }
     } catch {
       // ignore read errors on stale commits

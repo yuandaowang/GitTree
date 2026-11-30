@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { useShallow } from 'zustand/react/shallow';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import {
   Upload,
@@ -24,7 +25,20 @@ export function BulkDock() {
     runBulkFetch,
     runBulkPull,
     runBulkPush,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({
+      selectedProjectIds: s.selectedProjectIds,
+      projects: s.projects,
+      selectAll: s.selectAll,
+      clearSelection: s.clearSelection,
+      bulkRunning: s.bulkRunning,
+      bulkResults: s.bulkResults,
+      clearBulkResults: s.clearBulkResults,
+      runBulkFetch: s.runBulkFetch,
+      runBulkPull: s.runBulkPull,
+      runBulkPush: s.runBulkPush,
+    }))
+  );
 
   const count = selectedProjectIds.size;
   if (count === 0 && !bulkResults) return null;

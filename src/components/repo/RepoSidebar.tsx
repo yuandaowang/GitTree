@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useShallow } from 'zustand/react/shallow';
 import { useRepoStore } from '../../stores/useRepoStore';
 import { confirmDialog } from '../../stores/useConfirmStore';
 import type { BranchInfo } from '../../types';
@@ -57,7 +58,20 @@ export function RepoSidebar({ width = 240 }: RepoSidebarProps) {
     createBranch,
     setSelectedCommitId,
     setActiveModal,
-  } = useRepoStore();
+  } = useRepoStore(
+    useShallow((s) => ({
+      files: s.files,
+      branches: s.branches,
+      tags: s.tags,
+      stashes: s.stashes,
+      viewMode: s.viewMode,
+      setViewMode: s.setViewMode,
+      checkoutBranch: s.checkoutBranch,
+      createBranch: s.createBranch,
+      setSelectedCommitId: s.setSelectedCommitId,
+      setActiveModal: s.setActiveModal,
+    }))
+  );
 
   const [branchesExpanded, setBranchesExpanded] = useState(true);
   const [remotesExpanded, setRemotesExpanded] = useState(true);

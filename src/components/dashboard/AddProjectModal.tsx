@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useShallow } from 'zustand/react/shallow';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { tauriApi } from '../../lib/tauri';
 import { labelColorClass } from '../../lib/labels';
@@ -28,7 +29,12 @@ type TabMode = 'scan' | 'local' | 'clone' | 'sourcetree' | 'bitgit';
 
 export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
   const { t } = useTranslation(['dashboard', 'common']);
-  const { loadProjects, refreshAllProjects } = useWorkspaceStore();
+  const { loadProjects, refreshAllProjects } = useWorkspaceStore(
+    useShallow((s) => ({
+      loadProjects: s.loadProjects,
+      refreshAllProjects: s.refreshAllProjects,
+    }))
+  );
   const [mode, setMode] = useState<TabMode>('scan');
 
   // Single Local

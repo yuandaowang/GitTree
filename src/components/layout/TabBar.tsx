@@ -1,5 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import { useShallow } from 'zustand/react/shallow';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { resolveLocale } from '../../i18n';
 import {
@@ -32,7 +33,21 @@ export function TabBar({ onAddProject, onOpenSettings }: TabBarProps) {
     toggleTheme,
     toggleLanguage,
     settings,
-  } = useWorkspaceStore();
+  } = useWorkspaceStore(
+    useShallow((s) => ({
+      tabs: s.tabs,
+      activeTabId: s.activeTabId,
+      setActiveTab: s.setActiveTab,
+      closeTab: s.closeTab,
+      projects: s.projects,
+      refreshAllProjects: s.refreshAllProjects,
+      isRefreshingAll: s.isRefreshingAll,
+      isDark: s.isDark,
+      toggleTheme: s.toggleTheme,
+      toggleLanguage: s.toggleLanguage,
+      settings: s.settings,
+    }))
+  );
 
   const handleAuxClick = (e: React.MouseEvent, tabId: string) => {
     if (e.button === 1 && tabId !== 'home') {

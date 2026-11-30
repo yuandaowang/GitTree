@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useShallow } from 'zustand/react/shallow';
 import { useRepoStore } from '../../../stores/useRepoStore';
 import { confirmDialog } from '../../../stores/useConfirmStore';
 import { GitBranch, X, Plus, Trash2, GitMerge, Edit2, Check } from 'lucide-react';
@@ -16,7 +17,19 @@ export function BranchModal() {
     mergeBranch,
     renameBranch,
     executingCmd,
-  } = useRepoStore();
+  } = useRepoStore(
+    useShallow((s) => ({
+      activeModal: s.activeModal,
+      setActiveModal: s.setActiveModal,
+      branches: s.branches,
+      createBranch: s.createBranch,
+      checkoutBranch: s.checkoutBranch,
+      deleteBranch: s.deleteBranch,
+      mergeBranch: s.mergeBranch,
+      renameBranch: s.renameBranch,
+      executingCmd: s.executingCmd,
+    }))
+  );
 
   const [newBranchName, setNewBranchName] = useState('');
   const [checkoutNew, setCheckoutNew] = useState(true);

@@ -22,6 +22,7 @@ import {
 import type { FileChange } from '../../types';
 import { tauriApi } from '../../lib/tauri';
 import { useRepoStore } from '../../stores/useRepoStore';
+import { useShallow } from 'zustand/react/shallow';
 import { confirmDialog } from '../../stores/useConfirmStore';
 
 export type FileContextTarget =
@@ -87,7 +88,22 @@ export function FileContextMenu({
     resolveConflict,
     ignoreFile,
     loadRepoData,
-  } = useRepoStore();
+  } = useRepoStore(
+    useShallow((s) => ({
+      stageFile: s.stageFile,
+      stageFiles: s.stageFiles,
+      stageAll: s.stageAll,
+      unstageFile: s.unstageFile,
+      unstageAll: s.unstageAll,
+      discardFile: s.discardFile,
+      discardFiles: s.discardFiles,
+      stopTrackingFile: s.stopTrackingFile,
+      deleteDiskFile: s.deleteDiskFile,
+      resolveConflict: s.resolveConflict,
+      ignoreFile: s.ignoreFile,
+      loadRepoData: s.loadRepoData,
+    }))
+  );
 
   const menuRef = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState<{ left: number; top: number }>({ left: 0, top: 0 });
