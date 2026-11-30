@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useRepoStore } from '../../../stores/useRepoStore';
+import { useEscapeKey } from '../../../hooks/useEscapeKey';
 import { Upload, X } from 'lucide-react';
 
 export function PushModal() {
@@ -44,6 +45,8 @@ export function PushModal() {
     setTargetBranch(initialBranch);
     setSetUpstream(!branchObj?.upstream);
   }, [activeModal, pushPreset, currentBranch, remotes, branches]);
+
+  useEscapeKey(activeModal === 'push', () => setActiveModal(null));
 
   if (activeModal !== 'push') return null;
 

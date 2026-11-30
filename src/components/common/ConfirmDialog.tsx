@@ -10,9 +10,10 @@ export function ConfirmDialog() {
   useEffect(() => {
     if (!pending) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !e.isComposing) {
         e.preventDefault();
         e.stopPropagation();
+        e.stopImmediatePropagation();
         closeConfirm(false);
       }
     };

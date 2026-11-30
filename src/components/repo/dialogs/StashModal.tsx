@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useRepoStore } from '../../../stores/useRepoStore';
 import { confirmDialog } from '../../../stores/useConfirmStore';
+import { useEscapeKey } from '../../../hooks/useEscapeKey';
 import { tauriApi } from '../../../lib/tauri';
 import { DiffViewer } from '../DiffViewer';
 import type { DiffFile } from '../../../types';
@@ -42,6 +43,8 @@ export function StashModal() {
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [stashDiff, setStashDiff] = useState<DiffFile | null>(null);
   const [loadingDiff, setLoadingDiff] = useState(false);
+
+  useEscapeKey(activeModal === 'stash', () => setActiveModal(null));
 
   useEffect(() => {
     if (activeModal !== 'stash') {

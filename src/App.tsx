@@ -173,16 +173,20 @@ export default function App() {
       }
 
       // Esc: Close modals or clear selection
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !e.isComposing) {
         if (isSettingsOpen) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
           setIsSettingsOpen(false);
           return;
         }
         if (isAddModalOpen) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
           setIsAddModalOpen(false);
           return;
         }
-        if (selectedProjectIds.size > 0) {
+        if (activeTabId === 'home' && selectedProjectIds.size > 0) {
           clearSelection();
           return;
         }

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useRepoStore } from '../../../stores/useRepoStore';
 import { confirmDialog } from '../../../stores/useConfirmStore';
+import { useEscapeKey } from '../../../hooks/useEscapeKey';
 import { GitBranch, X, Plus, Trash2, GitMerge, Edit2, Check } from 'lucide-react';
 
 export function BranchModal() {
@@ -36,6 +37,14 @@ export function BranchModal() {
   const [noFfMerge, setNoFfMerge] = useState(false);
   const [renamingBranch, setRenamingBranch] = useState<string | null>(null);
   const [renameInput, setRenameInput] = useState('');
+
+  useEscapeKey(activeModal === 'branch', () => {
+    if (renamingBranch) {
+      setRenamingBranch(null);
+    } else {
+      setActiveModal(null);
+    }
+  });
 
   if (activeModal !== 'branch') return null;
 
@@ -197,7 +206,11 @@ export function BranchModal() {
                           onChange={(e) => setRenameInput(e.target.value)}
                           onKeyDown={(e) => {
                             if (e.key === 'Enter') void handleRenameSubmit(b.name);
-                            if (e.key === 'Escape') setRenamingBranch(null);
+                            if (e.key === 'Escape') {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setRenamingBranch(null);
+                            }
                           }}
                           className="h-6 px-2 text-xs bg-white dark:bg-gray-900 border border-teal-500 rounded font-mono flex-1"
                         />

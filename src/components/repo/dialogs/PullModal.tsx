@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useRepoStore } from '../../../stores/useRepoStore';
+import { useEscapeKey } from '../../../hooks/useEscapeKey';
 import { Download, X } from 'lucide-react';
 
 export function PullModal() {
@@ -29,6 +30,8 @@ export function PullModal() {
     setRemote(defaultRemote);
     setBranch(currentBranch);
   }, [activeModal, defaultRemote, currentBranch]);
+
+  useEscapeKey(activeModal === 'pull', () => setActiveModal(null));
 
   if (activeModal !== 'pull') return null;
 

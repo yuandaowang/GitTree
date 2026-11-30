@@ -7,6 +7,7 @@ import { tauriApi } from '../../../lib/tauri';
 import { formatDateTime } from '../../../lib/format';
 import { DiffViewer } from '../DiffViewer';
 import { SplitResizer, usePersistentSplit } from '../SplitResizer';
+import { useEscapeKey } from '../../../hooks/useEscapeKey';
 
 interface FileHistoryModalProps {
   repoPath: string | null;
@@ -31,6 +32,8 @@ export function FileHistoryModal({ repoPath, filePath, onClose }: FileHistoryMod
     minSize: 240,
     maxSize: 640,
   });
+
+  useEscapeKey(Boolean(repoPath && filePath), onClose);
 
   useEffect(() => {
     if (!repoPath || !filePath) return;

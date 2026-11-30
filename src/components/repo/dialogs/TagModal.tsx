@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useRepoStore } from '../../../stores/useRepoStore';
 import { confirmDialog } from '../../../stores/useConfirmStore';
+import { useEscapeKey } from '../../../hooks/useEscapeKey';
 import { Tag, X, Plus, Trash2, Upload, Globe } from 'lucide-react';
 
 export function TagModal() {
@@ -32,6 +33,8 @@ export function TagModal() {
   const [tagName, setTagName] = useState('');
   const [tagMessage, setTagMessage] = useState('');
   const [targetCommit, setTargetCommit] = useState('');
+
+  useEscapeKey(activeModal === 'tag', () => setActiveModal(null));
 
   if (activeModal !== 'tag') return null;
 
