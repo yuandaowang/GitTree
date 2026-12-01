@@ -81,6 +81,8 @@
       "goActivity": "前往全局活跃度统计",
       "openHygiene": "工作区健康体检 (Hygiene)",
       "openHygieneSubtitle": "检测邮箱身份不一致、.git 体积与可清理分支",
+      "openStatusLegend": "查看卡片状态颜色说明",
+      "openStatusLegendSubtitle": "查看卡片左侧色条与分支圆点对应的 Git 状态含义",
       "refreshAll": "刷新全部仓库状态",
       "addProject": "添加 / 扫描 / 克隆仓库",
       "toggleTheme": "切换浅色 / 深色主题",

@@ -18,6 +18,7 @@ import {
   FolderGit2,
   Activity,
   ShieldCheck,
+  Palette,
 } from 'lucide-react';
 
 const IS_MAC = navigator.userAgent.includes('Mac');
@@ -27,9 +28,15 @@ interface FilterToolbarProps {
   filteredCount: number;
   totalCount: number;
   onOpenHygiene?: () => void;
+  onOpenStatusLegend?: () => void;
 }
 
-export function FilterToolbar({ filteredCount, totalCount, onOpenHygiene }: FilterToolbarProps) {
+export function FilterToolbar({
+  filteredCount,
+  totalCount,
+  onOpenHygiene,
+  onOpenStatusLegend,
+}: FilterToolbarProps) {
   const { t } = useTranslation('dashboard');
   const {
     projects,
@@ -141,17 +148,31 @@ export function FilterToolbar({ filteredCount, totalCount, onOpenHygiene }: Filt
           </span>
         </div>
 
-        {onOpenHygiene && (
-          <button
-            type="button"
-            onClick={onOpenHygiene}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-gray-100 dark:bg-gray-800 hover:bg-teal-50 dark:hover:bg-teal-950/50 border border-gray-200 dark:border-gray-700 hover:border-teal-300 dark:hover:border-teal-700 text-gray-700 dark:text-gray-300 hover:text-teal-700 dark:hover:text-teal-300 transition-colors"
-            title={t('hygiene.buttonTooltip')}
-          >
-            <ShieldCheck className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
-            <span>{t('hygiene.button')}</span>
-          </button>
-        )}
+        <div className="flex items-center gap-2">
+          {onOpenStatusLegend && (
+            <button
+              type="button"
+              onClick={onOpenStatusLegend}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-gray-100 dark:bg-gray-800 hover:bg-teal-50 dark:hover:bg-teal-950/50 border border-gray-200 dark:border-gray-700 hover:border-teal-300 dark:hover:border-teal-700 text-gray-700 dark:text-gray-300 hover:text-teal-700 dark:hover:text-teal-300 transition-colors"
+              title={t('statusLegend.buttonTooltip')}
+            >
+              <Palette className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+              <span>{t('statusLegend.button')}</span>
+            </button>
+          )}
+
+          {onOpenHygiene && (
+            <button
+              type="button"
+              onClick={onOpenHygiene}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-gray-100 dark:bg-gray-800 hover:bg-teal-50 dark:hover:bg-teal-950/50 border border-gray-200 dark:border-gray-700 hover:border-teal-300 dark:hover:border-teal-700 text-gray-700 dark:text-gray-300 hover:text-teal-700 dark:hover:text-teal-300 transition-colors"
+              title={t('hygiene.buttonTooltip')}
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+              <span>{t('hygiene.button')}</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Filters Row */}
@@ -196,6 +217,7 @@ export function FilterToolbar({ filteredCount, totalCount, onOpenHygiene }: Filt
             <option value="synced">{t('toolbar.status.synced')}</option>
             <option value="ready">{t('toolbar.status.ready')}</option>
             <option value="local_only">{t('toolbar.status.localOnly')}</option>
+            <option value="not_configured">{t('toolbar.status.notConfigured')}</option>
             <option value="error">{t('toolbar.status.error')}</option>
           </select>
           <ChevronDown className="w-3.5 h-3.5 absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />

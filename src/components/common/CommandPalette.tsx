@@ -31,6 +31,7 @@ import {
   GitCompare,
   Layers,
   SearchCode,
+  Palette,
 } from 'lucide-react';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { useRepoStore } from '../../stores/useRepoStore';
@@ -43,6 +44,7 @@ interface CommandPaletteProps {
   onAddProject: () => void;
   onOpenSettings: () => void;
   onOpenHygiene: () => void;
+  onOpenStatusLegend: () => void;
 }
 
 interface CommandItem {
@@ -65,6 +67,7 @@ export function CommandPalette({
   onAddProject,
   onOpenSettings,
   onOpenHygiene,
+  onOpenStatusLegend,
 }: CommandPaletteProps) {
   const { t } = useTranslation('common');
   const {
@@ -321,6 +324,15 @@ export function CommandPalette({
         run: onOpenHygiene,
       },
       {
+        id: 'ws-status-legend',
+        group: 'workspace',
+        title: t('commandPalette.items.openStatusLegend'),
+        subtitle: t('commandPalette.items.openStatusLegendSubtitle'),
+        keywords: 'color status legend badge dot border orange red yellow green',
+        icon: <Palette className="w-4 h-4 text-teal-600" />,
+        run: onOpenStatusLegend,
+      },
+      {
         id: 'ws-refresh-all',
         group: 'workspace',
         title: t('commandPalette.items.refreshAll'),
@@ -385,6 +397,7 @@ export function CommandPalette({
     setActiveTab,
     setDashboardView,
     onOpenHygiene,
+    onOpenStatusLegend,
     refreshAllProjects,
     onAddProject,
     toggleTheme,

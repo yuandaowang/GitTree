@@ -81,6 +81,8 @@
       "goActivity": "Go to Workspace Activity",
       "openHygiene": "Workspace Health Check (Hygiene)",
       "openHygieneSubtitle": "Audit identity mismatches, .git size & stale branches",
+      "openStatusLegend": "View Card Status Color Legend",
+      "openStatusLegendSubtitle": "Explain the Git meaning of card left bars and branch dots",
       "refreshAll": "Refresh All Repositories",
       "addProject": "Add / Scan / Clone Repository",
       "toggleTheme": "Toggle Light / Dark Theme",

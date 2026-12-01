@@ -12,15 +12,34 @@ export type ProjectCardTone =
   | 'ready'
   | 'not_configured';
 
-export interface ProjectStatusStyle {
-  tone: ProjectCardTone;
+export interface ToneVisualStyle {
   borderClass: string;
   dotClass: string;
 }
 
+export interface ProjectStatusStyle extends ToneVisualStyle {
+  tone: ProjectCardTone;
+}
+
+export type StatusLegendGroup = 'attention' | 'normal';
+
+export const STATUS_LEGEND_GROUPS: ReadonlyArray<{
+  group: StatusLegendGroup;
+  tones: readonly ProjectCardTone[];
+}> = [
+  {
+    group: 'attention',
+    tones: ['error', 'diverged', 'needs_sync', 'needs_pull', 'dirty', 'needs_push'],
+  },
+  {
+    group: 'normal',
+    tones: ['synced', 'ready', 'local_only', 'not_configured'],
+  },
+];
+
 // Aligned with BitGit's left status color bar convention (`TONE_BORDER`),
 // using brighter 400-weight tones in dark mode for crisp contrast on gray-900 cards.
-const TONE_STYLES: Record<ProjectCardTone, { borderClass: string; dotClass: string }> = {
+export const TONE_STYLES: Record<ProjectCardTone, ToneVisualStyle> = {
   synced: {
     borderClass: 'border-l-green-500 dark:border-l-green-400',
     dotClass: 'bg-green-500 dark:bg-green-400',

@@ -13,6 +13,7 @@ import { SettingsModal } from './components/settings/SettingsModal';
 import { ConfirmDialog } from './components/common/ConfirmDialog';
 import { CommandPalette } from './components/common/CommandPalette';
 import { WorkspaceHygieneModal } from './components/dashboard/WorkspaceHygieneModal';
+import { StatusLegendModal } from './components/dashboard/StatusLegendModal';
 import toast, {
   Toaster,
   ToastBar,
@@ -66,6 +67,7 @@ export default function App() {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const [isHygieneOpen, setIsHygieneOpen] = useState(false);
+  const [isStatusLegendOpen, setIsStatusLegendOpen] = useState(false);
   const startupScanDoneRef = useRef(false);
 
   // Initial load + settings
@@ -255,6 +257,12 @@ export default function App() {
           setIsHygieneOpen(false);
           return;
         }
+        if (isStatusLegendOpen) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          setIsStatusLegendOpen(false);
+          return;
+        }
         if (isSettingsOpen) {
           e.preventDefault();
           e.stopImmediatePropagation();
@@ -284,6 +292,7 @@ export default function App() {
     isCommandPaletteOpen,
     isHygieneOpen,
     isSettingsOpen,
+    isStatusLegendOpen,
     projects,
     refreshAllProjects,
     selectAll,
@@ -371,6 +380,7 @@ export default function App() {
           isAddModalOpen={isAddModalOpen}
           setIsAddModalOpen={setIsAddModalOpen}
           onOpenHygiene={() => setIsHygieneOpen(true)}
+          onOpenStatusLegend={() => setIsStatusLegendOpen(true)}
         />
       </div>
 
@@ -388,12 +398,19 @@ export default function App() {
         onAddProject={() => setIsAddModalOpen(true)}
         onOpenSettings={() => setIsSettingsOpen(true)}
         onOpenHygiene={() => setIsHygieneOpen(true)}
+        onOpenStatusLegend={() => setIsStatusLegendOpen(true)}
       />
 
       {/* Workspace Health Check Modal */}
       <WorkspaceHygieneModal
         isOpen={isHygieneOpen}
         onClose={() => setIsHygieneOpen(false)}
+      />
+
+      {/* Project Card Status Color Legend Modal */}
+      <StatusLegendModal
+        isOpen={isStatusLegendOpen}
+        onClose={() => setIsStatusLegendOpen(false)}
       />
 
       {/* Global Settings Modal */}

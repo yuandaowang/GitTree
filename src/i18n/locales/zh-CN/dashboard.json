@@ -28,6 +28,7 @@
       "synced": "已同步 (干净)",
       "ready": "已配置 (未关联上游)",
       "localOnly": "仅本地仓库",
+      "notConfigured": "未配置 / 非 Git 仓库",
       "error": "异常 / 不可访问"
     },
     "labels": "标签",
@@ -283,6 +284,71 @@
       "yesterday": "昨天",
       "openCommitTooltip": "跳转到该仓库历史图谱查看提交详情",
       "currentBranchTooltip": "仓库当前检出分支: {{branch}}（时间线按当前 HEAD 提交历史统计）"
+    }
+  },
+  "statusLegend": {
+    "button": "颜色说明",
+    "buttonTooltip": "查看卡片左侧色条与状态圆点的颜色含义",
+    "title": "卡片状态颜色说明",
+    "subtitle": "卡片左侧色条与底部「分支圆点」共同指示仓库当前的 Git 状态",
+    "repoCount": "{{count}} 个",
+    "filterHint": "点击任意状态即可按该状态筛选项目",
+    "totalStates": "共 {{count}} 种状态",
+    "groups": {
+      "attention": "需要处理或状态异常",
+      "normal": "正常与基础状态"
+    },
+    "items": {
+      "error": {
+        "title": "异常 / 不可访问",
+        "color": "玫红色",
+        "description": "目录不存在、权限受限或检测仓库状态时发生错误"
+      },
+      "diverged": {
+        "title": "已分叉 (Diverged)",
+        "color": "红色",
+        "description": "本地既有待推送提交，同时又落后于远端上游提交，需先合并或变基同步"
+      },
+      "needs_sync": {
+        "title": "需同步 (改动 + 提交差异)",
+        "color": "橙色",
+        "description": "工作区有未提交改动，且同时存在领先或落后远端的提交"
+      },
+      "needs_pull": {
+        "title": "待拉取 (Behind)",
+        "color": "橙色",
+        "description": "工作区干净，但当前分支落后于远端上游分支，建议先拉取更新"
+      },
+      "dirty": {
+        "title": "有未提交改动 (Dirty)",
+        "color": "黄色",
+        "description": "工作区存在已修改、已暂存或未跟踪文件（无提交领先/落后差异）"
+      },
+      "needs_push": {
+        "title": "待推送 (Ahead)",
+        "color": "琥珀色",
+        "description": "工作区干净，但本地有尚未推送到远端上游分支的新提交"
+      },
+      "synced": {
+        "title": "已同步 (工作区干净)",
+        "color": "绿色",
+        "description": "工作区干净，且与远端上游分支保持完全一致"
+      },
+      "ready": {
+        "title": "已配置远程 (未关联上游)",
+        "color": "蓝色",
+        "description": "工作区干净且已配置远程仓库，但当前分支尚未关联上游跟踪分支"
+      },
+      "local_only": {
+        "title": "仅本地仓库",
+        "color": "靛蓝色",
+        "description": "有效的 Git 仓库，工作区干净，但尚未配置任何远程仓库地址"
+      },
+      "not_configured": {
+        "title": "未配置 / 非 Git 仓库",
+        "color": "灰色",
+        "description": "路径尚未初始化为有效 Git 仓库或缺少 Git 状态信息"
+      }
     }
   },
   "hygiene": {

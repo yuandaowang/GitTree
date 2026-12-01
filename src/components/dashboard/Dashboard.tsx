@@ -24,12 +24,14 @@ interface DashboardProps {
   isAddModalOpen: boolean;
   setIsAddModalOpen: (open: boolean) => void;
   onOpenHygiene: () => void;
+  onOpenStatusLegend: () => void;
 }
 
 export function Dashboard({
   isAddModalOpen,
   setIsAddModalOpen,
   onOpenHygiene,
+  onOpenStatusLegend,
 }: DashboardProps) {
   const { t } = useTranslation(['dashboard', 'common']);
   const {
@@ -210,6 +212,7 @@ export function Dashboard({
         filteredCount={filtered.length}
         totalCount={projects.length}
         onOpenHygiene={onOpenHygiene}
+        onOpenStatusLegend={onOpenStatusLegend}
       />
 
       <main className="flex-1 p-4 pb-24">

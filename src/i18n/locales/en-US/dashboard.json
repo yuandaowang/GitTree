@@ -28,6 +28,7 @@
       "synced": "Synced (Clean)",
       "ready": "Ready (No Upstream)",
       "localOnly": "Local Only",
+      "notConfigured": "Not Configured / Not a Git Repo",
       "error": "Error / Unreachable"
     },
     "labels": "Labels",
@@ -283,6 +284,71 @@
       "yesterday": "Yesterday",
       "openCommitTooltip": "Open commit in repository history",
       "currentBranchTooltip": "Current checked-out HEAD branch: {{branch}} (timeline follows current HEAD history)"
+    }
+  },
+  "statusLegend": {
+    "button": "Color Legend",
+    "buttonTooltip": "Explain card left border and branch dot colors",
+    "title": "Card Status Color Legend",
+    "subtitle": "Both the card's left border bar and branch dot represent the repository's Git status",
+    "repoCount": "{{count}}",
+    "filterHint": "Click any status to filter repositories",
+    "totalStates": "{{count}} states",
+    "groups": {
+      "attention": "Action Needed & Alerts",
+      "normal": "Clean & Setup States"
+    },
+    "items": {
+      "error": {
+        "title": "Error / Unreachable",
+        "color": "Rose",
+        "description": "Directory is missing, inaccessible, or Git status inspection failed"
+      },
+      "diverged": {
+        "title": "Diverged",
+        "color": "Red",
+        "description": "Local branch is both ahead and behind its remote upstream; merge or rebase required"
+      },
+      "needs_sync": {
+        "title": "Needs Sync (Dirty + Commit Diff)",
+        "color": "Orange",
+        "description": "Working tree has uncommitted changes alongside ahead or behind commits"
+      },
+      "needs_pull": {
+        "title": "Needs Pull (Behind)",
+        "color": "Orange",
+        "description": "Working tree is clean, but local branch is behind its remote upstream"
+      },
+      "dirty": {
+        "title": "Uncommitted Changes (Dirty)",
+        "color": "Yellow",
+        "description": "Working tree has modified, staged, or untracked files with no commit diff"
+      },
+      "needs_push": {
+        "title": "Needs Push (Ahead)",
+        "color": "Amber",
+        "description": "Working tree is clean, with local commits waiting to be pushed upstream"
+      },
+      "synced": {
+        "title": "Synced (Clean)",
+        "color": "Green",
+        "description": "Working tree is clean and fully up to date with its remote upstream"
+      },
+      "ready": {
+        "title": "Remote Configured (No Upstream)",
+        "color": "Blue",
+        "description": "Working tree is clean with a remote configured, but the current branch tracks no upstream"
+      },
+      "local_only": {
+        "title": "Local Only",
+        "color": "Indigo",
+        "description": "Valid Git repository with a clean working tree and no remote configured"
+      },
+      "not_configured": {
+        "title": "Not Configured / Not a Git Repo",
+        "color": "Gray",
+        "description": "Path is not initialized as a valid Git repository or lacks Git status"
+      }
     }
   },
   "hygiene": {
