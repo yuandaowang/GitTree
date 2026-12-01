@@ -33,9 +33,11 @@ const HEATMAP_LEVEL_CLASSES = [
   'bg-[#216e39] dark:bg-[#39d353] border border-[#216e39]/60 dark:border-[#39d353]',
 ] as const;
 
-function parseLocalDate(dateKey: string): Date {
+function parseLocalDate(dateKey: string): Date | null {
   const [y, m, d] = dateKey.split('-').map(Number);
-  return new Date(y, (m || 1) - 1, d || 1);
+  if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) return null;
+  const date = new Date(y, m - 1, d);
+  return Number.isNaN(date.getTime()) ? null : date;
 }
 
 function formatHourRange(hour: number): string {
@@ -134,7 +136,7 @@ export function ActivityDashboard({ filteredProjects, onOpenProject }: ActivityD
     }
 
     const firstDate = parseLocalDate(counts[0].date);
-    const startDow = firstDate.getDay(); // 0 = Sun ... 6 = Sat
+    const startDow = firstDate ? firstDate.getDay() : 0; // 0 = Sun ... 6 = Sat
     const padded: Array<DailyCommitBucket | null> = [
       ...Array<null>(startDow).fill(null),
       ...counts,
@@ -147,13 +149,14 @@ export function ActivityDashboard({ filteredProjects, onOpenProject }: ActivityD
       weeks.push(col);
     }
 
-    const monthFmt = new Intl.DateTimeFormat(i18n.language, { month: 'short' });
+    const monthFmt = new Intl.DateTimeFormat(i18n.language || 'en-US', { month: 'short' });
     const monthLabels: Array<{ colIndex: number; label: string }> = [];
     let lastMonthKey = '';
     weeks.forEach((col, colIndex) => {
       const firstValid = col.find((c): c is DailyCommitBucket => c !== null);
       if (!firstValid) return;
       const d = parseLocalDate(firstValid.date);
+      if (!d) return;
       const monthKey = `${d.getFullYear()}-${d.getMonth()}`;
       if (monthKey !== lastMonthKey) {
         const prevLabelCol = monthLabels[monthLabels.length - 1]?.colIndex ?? -99;
@@ -207,7 +210,7 @@ export function ActivityDashboard({ filteredProjects, onOpenProject }: ActivityD
       byKey.set(item.dateKey, list);
     }
 
-    const dayFmt = new Intl.DateTimeFormat(i18n.language, {
+    const dayFmt = new Intl.DateTimeFormat(i18n.language || 'en-US', {
       year: 'numeric',
       month: 'short',
       day: 'numeric',
@@ -215,12 +218,15 @@ export function ActivityDashboard({ filteredProjects, onOpenProject }: ActivityD
     });
 
     for (const [dateKey, items] of byKey.entries()) {
+      const parsedDate = parseLocalDate(dateKey);
       const label =
         dateKey === todayKey
           ? `${t('dashboard:activity.feed.today')} · ${dateKey}`
           : dateKey === yesterdayKey
           ? `${t('dashboard:activity.feed.yesterday')} · ${dateKey}`
-          : dayFmt.format(parseLocalDate(dateKey));
+          : parsedDate
+          ? dayFmt.format(parsedDate)
+          : dateKey;
       groups.push({ dateKey, label, items });
     }
     return groups;
@@ -713,7 +719,7 @@ export function ActivityDashboard({ filteredProjects, onOpenProject }: ActivityD
                             {ev.authorName}
                           </span>
                           <span className="font-mono text-[10px]">
-                            {formatRelativeTime(new Date(ev.timestamp * 1000).toISOString())}
+                            {formatRelativeTime(ev.timestamp)}
                           </span>
                           <ArrowUpRight className="w-3.5 h-3.5 text-gray-300 group-hover:text-teal-600" />
                         </div>

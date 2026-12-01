@@ -1,11 +1,21 @@
 import i18n from '../i18n';
 
-export function formatRelativeTime(iso: string | null | undefined): string {
-  if (!iso) return i18n.t('common:time.noCommitsYet');
-  const timeMs = new Date(iso).getTime();
-  if (Number.isNaN(timeMs)) return i18n.t('common:time.noCommitsYet');
+function toValidDate(input: number | string | null | undefined): Date | null {
+  if (input === null || input === undefined || input === '') return null;
+  const date = typeof input === 'number'
+    ? Number.isFinite(input)
+      ? new Date(input * 1000)
+      : null
+    : new Date(input);
+  if (!date || Number.isNaN(date.getTime())) return null;
+  return date;
+}
 
-  const diffSec = Math.round((timeMs - Date.now()) / 1000);
+export function formatRelativeTime(input: number | string | null | undefined): string {
+  const date = toValidDate(input);
+  if (!date) return i18n.t('common:time.noCommitsYet');
+
+  const diffSec = Math.round((date.getTime() - Date.now()) / 1000);
   const absSec = Math.abs(diffSec);
 
   if (absSec < 60) {
@@ -33,15 +43,18 @@ export function formatRelativeTime(iso: string | null | undefined): string {
 }
 
 export function formatShortDate(timestampSec: number): string {
+  const date = toValidDate(timestampSec);
+  if (!date) return i18n.t('common:time.noCommitDate');
   return new Intl.DateTimeFormat(i18n.language || 'en-US', {
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
-  }).format(new Date(timestampSec * 1000));
+  }).format(date);
 }
 
-export function formatDateTime(input: number | string): string {
-  const date = typeof input === 'number' ? new Date(input * 1000) : new Date(input);
+export function formatDateTime(input: number | string | null | undefined): string {
+  const date = toValidDate(input);
+  if (!date) return i18n.t('common:time.noCommitDate');
   return new Intl.DateTimeFormat(i18n.language || 'en-US', {
     year: 'numeric',
     month: '2-digit',
@@ -51,8 +64,9 @@ export function formatDateTime(input: number | string): string {
   }).format(date);
 }
 
-export function formatFullDateTime(input: number | string): string {
-  const date = typeof input === 'number' ? new Date(input * 1000) : new Date(input);
+export function formatFullDateTime(input: number | string | null | undefined): string {
+  const date = toValidDate(input);
+  if (!date) return i18n.t('common:time.noCommitDate');
   return new Intl.DateTimeFormat(i18n.language || 'en-US', {
     year: 'numeric',
     month: '2-digit',

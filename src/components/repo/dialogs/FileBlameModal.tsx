@@ -316,7 +316,7 @@ export function FileBlameModal({
                           <div className="flex items-center gap-1.5 shrink-0 font-mono text-[10px] text-gray-400">
                             <span>
                               {line.timestamp > 0
-                                ? formatRelativeTime(new Date(line.timestamp * 1000).toISOString())
+                                ? formatRelativeTime(line.timestamp)
                                 : '—'}
                             </span>
                             <span

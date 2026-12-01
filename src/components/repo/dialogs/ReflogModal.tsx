@@ -371,7 +371,7 @@ export function ReflogModal() {
                       <div className="flex items-center justify-between text-[10px] text-gray-400">
                         <span className="truncate">{entry.authorName}</span>
                         <span title={formatDateTime(entry.timestamp)}>
-                          {formatRelativeTime(new Date(entry.timestamp * 1000).toISOString())}
+                          {formatRelativeTime(entry.timestamp)}
                         </span>
                       </div>
                     </button>

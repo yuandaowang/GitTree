@@ -864,7 +864,7 @@ const BranchRadarPanel = React.memo(function BranchRadarPanel({
                   )}
                 </div>
                 <div className="text-[11px] text-gray-500 dark:text-gray-400 truncate">
-                  {b.lastCommitSummary} · {formatRelativeTime(new Date(b.lastCommitTs * 1000).toISOString())}
+                  {b.lastCommitSummary} · {formatRelativeTime(b.lastCommitTs)}
                 </div>
               </div>
 
