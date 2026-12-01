@@ -11,6 +11,7 @@ import { ProjectGroup } from './ProjectGroup';
 import { ActivityDashboard } from './ActivityDashboard';
 import { BulkDock } from './BulkDock';
 import { AddProjectModal } from './AddProjectModal';
+import { ErrorBoundary } from '../common/ErrorBoundary';
 import {
   FolderGit2,
   Plus,
@@ -38,6 +39,7 @@ export function Dashboard({
     projects,
     loading,
     dashboardView,
+    setDashboardView,
     openRepoTab,
     searchQuery,
     statusFilter,
@@ -56,6 +58,7 @@ export function Dashboard({
       projects: s.projects,
       loading: s.loading,
       dashboardView: s.dashboardView,
+      setDashboardView: s.setDashboardView,
       openRepoTab: s.openRepoTab,
       searchQuery: s.searchQuery,
       statusFilter: s.statusFilter,
@@ -250,7 +253,12 @@ export function Dashboard({
             <p className="text-xs text-gray-500">{t('dashboard:empty.noMatch')}</p>
           </div>
         ) : dashboardView === 'activity' ? (
-          <ActivityDashboard filteredProjects={filtered} onOpenProject={openRepoTab} />
+          <ErrorBoundary
+            resetKey={dashboardView}
+            onRecover={() => setDashboardView('projects')}
+          >
+            <ActivityDashboard filteredProjects={filtered} onOpenProject={openRepoTab} />
+          </ErrorBoundary>
         ) : groupedSections ? (
           <div className="space-y-6">
             {groupedSections.map(([groupName, groupProjects]) => (

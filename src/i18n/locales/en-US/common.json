@@ -89,5 +89,11 @@
       "toggleLanguage": "Switch UI Language",
       "openSettings": "Open Settings"
     }
+  },
+  "errorBoundary": {
+    "title": "View failed to render",
+    "description": "An unexpected error occurred in this view. You can retry or return to a safe view.",
+    "retry": "Retry View",
+    "backToProjects": "Back to Projects"
   }
 }

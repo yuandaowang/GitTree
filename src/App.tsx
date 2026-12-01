@@ -12,6 +12,7 @@ import { RepoWorkspace } from './components/repo/RepoWorkspace';
 import { SettingsModal } from './components/settings/SettingsModal';
 import { ConfirmDialog } from './components/common/ConfirmDialog';
 import { CommandPalette } from './components/common/CommandPalette';
+import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { WorkspaceHygieneModal } from './components/dashboard/WorkspaceHygieneModal';
 import { StatusLegendModal } from './components/dashboard/StatusLegendModal';
 import toast, {
@@ -27,6 +28,7 @@ export default function App() {
     tabs,
     activeTabId,
     setActiveTab,
+    setDashboardView,
     closeTab,
     projects,
     loadProjects,
@@ -46,6 +48,7 @@ export default function App() {
       tabs: s.tabs,
       activeTabId: s.activeTabId,
       setActiveTab: s.setActiveTab,
+      setDashboardView: s.setDashboardView,
       closeTab: s.closeTab,
       projects: s.projects,
       loadProjects: s.loadProjects,
@@ -377,19 +380,23 @@ export default function App() {
 
       {/* Keep Dashboard mounted across tab switches to eliminate 40+ card / heatmap teardown */}
       <div className={isHomeActive ? 'flex-1 flex flex-col min-h-0' : 'hidden'}>
-        <Dashboard
-          isAddModalOpen={isAddModalOpen}
-          setIsAddModalOpen={setIsAddModalOpen}
-          onOpenHygiene={() => setIsHygieneOpen(true)}
-          onOpenStatusLegend={() => setIsStatusLegendOpen(true)}
-        />
+        <ErrorBoundary onRecover={() => setDashboardView('projects')}>
+          <Dashboard
+            isAddModalOpen={isAddModalOpen}
+            setIsAddModalOpen={setIsAddModalOpen}
+            onOpenHygiene={() => setIsHygieneOpen(true)}
+            onOpenStatusLegend={() => setIsStatusLegendOpen(true)}
+          />
+        </ErrorBoundary>
       </div>
 
       {!isHomeActive && activeProject && (
-        <RepoWorkspace
-          project={activeProject}
-          repoPath={activeTab?.repoPath || activeProject.localPath}
-        />
+        <ErrorBoundary resetKey={activeTabId} onRecover={() => setActiveTab('home')}>
+          <RepoWorkspace
+            project={activeProject}
+            repoPath={activeTab?.repoPath || activeProject.localPath}
+          />
+        </ErrorBoundary>
       )}
 
       {/* Global Command Palette (⌘K) */}

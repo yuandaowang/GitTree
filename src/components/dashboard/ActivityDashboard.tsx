@@ -234,6 +234,12 @@ export function ActivityDashboard({ filteredProjects, onOpenProject }: ActivityD
     });
   }, [filteredProjects]);
 
+  const topFiveRepos = useMemo(() => (summary?.topProjects ?? []).slice(0, 5), [summary?.topProjects]);
+  const using30dRanking = useMemo(
+    () => topFiveRepos.some((r) => r.commitCount30d > 0),
+    [topFiveRepos]
+  );
+
   const handleOpenCommit = (ev: ProjectCommitEvent) => {
     const project = projectMap.get(ev.projectId);
     if (!project) return;
@@ -255,11 +261,6 @@ export function ActivityDashboard({ filteredProjects, onOpenProject }: ActivityD
   const weekdayNames = t('dashboard:activity.insights.weekdaysShort', {
     returnObjects: true,
   }) as string[];
-  const topFiveRepos = useMemo(() => (summary?.topProjects ?? []).slice(0, 5), [summary?.topProjects]);
-  const using30dRanking = useMemo(
-    () => topFiveRepos.some((r) => r.commitCount30d > 0),
-    [topFiveRepos]
-  );
   const maxTopRepoCommits = Math.max(
     1,
     ...topFiveRepos.map((r) => (using30dRanking ? r.commitCount30d : r.commitCount365d))

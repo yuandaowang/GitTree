@@ -89,5 +89,11 @@
       "toggleLanguage": "切换界面语言",
       "openSettings": "打开设置中心"
     }
+  },
+  "errorBoundary": {
+    "title": "页面渲染遇到异常",
+    "description": "当前视图发生意外错误，已阻止整页白屏。你可以尝试重试或返回安全视图。",
+    "retry": "重新加载视图",
+    "backToProjects": "返回项目列表"
   }
 }
