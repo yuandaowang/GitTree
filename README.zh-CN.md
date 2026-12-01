@@ -165,3 +165,7 @@ npm run tauri build
 - **全平台安装包构建（`release.yml`）**：支持一键打包 **macOS Apple Silicon (`.dmg`)**、**macOS Intel (`.dmg`)**、**Windows x64 (`.msi` / `-setup.exe`)** 与 **Ubuntu x64 (`.deb` / `.AppImage`)**：
   - **手动触发**：在 GitHub 仓库 **Actions → Build & Release Installers → Run workflow** 运行后，直接从 Artifacts 下载四端安装包。
   - **Tag 自动发版**：推送版本标签（如 `git tag v0.1.0 && git push origin v0.1.0`），构建完成后自动创建 Draft GitHub Release 并挂载全部安装包。
+- **macOS 首次运行说明（Ad-Hoc 临时签名）**：由于未购买付费 Apple 开发者证书，macOS `.dmg` 默认启用 **Ad-Hoc 临时签名（`-`）**，避免系统直接误报“已损坏”。将 `GitTree.app` 拖入「应用程序」后首次打开请按以下方式放行一次：
+  - **macOS 15 Sequoia 及以上**：先双击打开一次并在提示弹窗点「完成」，随后进入 **系统设置 → 隐私与安全性**，滑到底部点击 **「仍要打开」**。
+  - **macOS 14 及更早版本**：在访达中对 `GitTree.app` **右键 → 打开**。
+  - **终端命令行放行**：`xattr -cr /Applications/GitTree.app`。

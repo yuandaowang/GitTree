@@ -165,3 +165,7 @@ GitTree ships with cross-platform workflows in [`.github/workflows/`](.github/wo
 - **Multi-Platform Installer Build (`release.yml`)**: Builds native installers for **macOS Apple Silicon (`.dmg`)**, **macOS Intel (`.dmg`)**, **Windows x64 (`.msi` & `-setup.exe`)**, and **Ubuntu x64 (`.deb` & `.AppImage`)**:
   - **Manual build**: Trigger **Actions → Build & Release Installers → Run workflow** to download installers from Workflow Artifacts.
   - **Tag release**: Push a version tag (e.g., `git tag v0.1.0 && git push origin v0.1.0`) to automatically create a Draft GitHub Release with all installers attached.
+- **macOS Gatekeeper Note (Ad-Hoc Signed)**: Without a paid Apple Developer ID certificate, macOS `.dmg` releases use **ad-hoc signing (`-`)** so they are not flagged as damaged. On first launch after dragging `GitTree.app` to `/Applications`:
+  - **macOS 15 Sequoia+**: Double-click `GitTree` once, click **Done**, then open **System Settings → Privacy & Security** and click **Open Anyway**.
+  - **macOS 14 and earlier**: Right-click `GitTree.app` → **Open**.
+  - **Terminal alternative**: `xattr -cr /Applications/GitTree.app`.

@@ -81,6 +81,14 @@ jobs:
           workspaces: src-tauri
           key: release-${{ matrix.target }}
 
+      - name: Configure macOS signing identity (ad-hoc fallback)
+        if: startsWith(matrix.runner, 'macos')
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        run: |
+          IDENTITY="${APPLE_SIGNING_IDENTITY:-"-"}"
+          echo "APPLE_SIGNING_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
+
       - name: Build Tauri installers
         uses: tauri-apps/tauri-action@v0
         env:
@@ -90,6 +98,19 @@ jobs:
         with:
           tauriScript: npm run tauri
           args: --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+
+      - name: Verify macOS bundle signature
+        if: startsWith(matrix.runner, 'macos')
+        run: |
+          for dmg in src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg; do
+            echo "Verifying $dmg"
+            MNT=$(hdiutil attach -nobrowse -readonly "$dmg" | awk '/\/Volumes\//{print substr($0, index($0, "/Volumes/"))}')
+            trap 'hdiutil detach "$MNT" >/dev/null 2>&1 || true' EXIT
+            codesign -dvv "$MNT/GitTree.app"
+            codesign --verify --deep --strict --verbose=2 "$MNT/GitTree.app"
+            hdiutil detach "$MNT" >/dev/null
+            trap - EXIT
+          done
 
       - name: Upload installer artifacts
         uses: actions/upload-artifact@v4

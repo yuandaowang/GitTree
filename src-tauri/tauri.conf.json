@@ -36,7 +36,8 @@
       "icons/icon.ico"
     ],
     "macOS": {
-      "bundleName": "GitTree"
+      "bundleName": "GitTree",
+      "signingIdentity": "-"
     }
   }
 }
