@@ -2,7 +2,6 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
-import { resolveLocale } from '../../i18n';
 import { Tooltip } from '../common/Tooltip';
 import {
   X,
@@ -24,9 +23,11 @@ interface TabBarProps {
 
 const IS_MAC = typeof navigator !== 'undefined' && navigator.userAgent.includes('Mac');
 const MOD = IS_MAC ? '⌘' : 'Ctrl+';
+const ICON_BUTTON_CLASS =
+  'p-1.5 rounded-md text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/70 dark:hover:bg-gray-800 transition-colors';
 
 export function TabBar({ onAddProject, onOpenSettings, onOpenCommandPalette }: TabBarProps) {
-  const { t, i18n } = useTranslation(['dashboard', 'common']);
+  const { t } = useTranslation(['dashboard', 'common']);
   const {
     tabs,
     activeTabId,
@@ -38,7 +39,6 @@ export function TabBar({ onAddProject, onOpenSettings, onOpenCommandPalette }: T
     isDark,
     toggleTheme,
     toggleLanguage,
-    settings,
   } = useWorkspaceStore(
     useShallow((s) => ({
       tabs: s.tabs,
@@ -51,7 +51,6 @@ export function TabBar({ onAddProject, onOpenSettings, onOpenCommandPalette }: T
       isDark: s.isDark,
       toggleTheme: s.toggleTheme,
       toggleLanguage: s.toggleLanguage,
-      settings: s.settings,
     }))
   );
 
@@ -61,8 +60,6 @@ export function TabBar({ onAddProject, onOpenSettings, onOpenCommandPalette }: T
       closeTab(tabId);
     }
   };
-
-  const activeLocale = resolveLocale(settings.language ?? i18n.language);
 
   return (
     <header className="h-11 border-b border-gray-200 dark:border-gray-800 bg-gray-100/80 dark:bg-gray-950 flex items-center justify-between px-2 select-none z-20">
@@ -146,11 +143,9 @@ export function TabBar({ onAddProject, onOpenSettings, onOpenCommandPalette }: T
             type="button"
             onClick={onOpenCommandPalette}
             aria-label={t('common:commandPalette.triggerTooltip', { mod: MOD })}
-            className="px-2 py-1 rounded-md text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white bg-white/70 dark:bg-gray-900/70 border border-gray-200 dark:border-gray-700 hover:border-teal-400 transition-colors flex items-center gap-1 text-[11px] font-medium"
+            className={ICON_BUTTON_CLASS}
           >
-            <Command className="w-3 h-3 text-teal-600 dark:text-teal-400" />
-            <span className="hidden sm:inline">{t('common:commandPalette.trigger')}</span>
-            <kbd className="text-[10px] font-mono text-gray-400">{MOD}K</kbd>
+            <Command className="w-4 h-4" />
           </button>
         </Tooltip>
 
@@ -159,10 +154,9 @@ export function TabBar({ onAddProject, onOpenSettings, onOpenCommandPalette }: T
             type="button"
             onClick={toggleLanguage}
             aria-label={t('common:language.switchTooltip')}
-            className="px-2 py-1 rounded-md text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/70 dark:hover:bg-gray-800 transition-colors flex items-center gap-1 text-[11px] font-semibold"
+            className={ICON_BUTTON_CLASS}
           >
-            <Languages className="w-3.5 h-3.5" />
-            <span>{activeLocale === 'zh-CN' ? '中' : 'EN'}</span>
+            <Languages className="w-4 h-4" />
           </button>
         </Tooltip>
 
@@ -178,7 +172,7 @@ export function TabBar({ onAddProject, onOpenSettings, onOpenCommandPalette }: T
             aria-label={t('common:theme.toggleTooltip', {
               mode: isDark ? t('common:theme.dark') : t('common:theme.light'),
             })}
-            className="p-1.5 rounded-md text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/70 dark:hover:bg-gray-800 transition-colors"
+            className={ICON_BUTTON_CLASS}
           >
             {isDark ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
           </button>
@@ -190,7 +184,7 @@ export function TabBar({ onAddProject, onOpenSettings, onOpenCommandPalette }: T
             onClick={() => void refreshAllProjects()}
             disabled={isRefreshingAll}
             aria-label={t('dashboard:tabs.refreshAllTooltip')}
-            className="p-1.5 rounded-md text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/70 dark:hover:bg-gray-800 transition-colors disabled:opacity-50"
+            className={`${ICON_BUTTON_CLASS} disabled:opacity-50`}
           >
             <RefreshCw className={`w-4 h-4 ${isRefreshingAll ? 'animate-spin text-teal-600' : ''}`} />
           </button>
@@ -213,7 +207,7 @@ export function TabBar({ onAddProject, onOpenSettings, onOpenCommandPalette }: T
             type="button"
             onClick={onOpenSettings}
             aria-label={t('dashboard:tabs.settingsTooltip')}
-            className="p-1.5 rounded-md text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/70 dark:hover:bg-gray-800 transition-colors"
+            className={ICON_BUTTON_CLASS}
           >
             <Settings className="w-4 h-4" />
           </button>

@@ -34,11 +34,19 @@ describe('TabBar quick controls tooltips', () => {
       />
     );
 
+    const commandButton = screen.getByRole('button', { name: /全局命令面板/ });
     const langButton = screen.getByRole('button', { name: '切换语言 (中文 / English)' });
     const refreshButton = screen.getByRole('button', { name: '刷新全部仓库 (⌘R)' });
     const settingsButton = screen.getByRole('button', { name: '设置 (⌘,)' });
 
+    // Consistent square icon-only controls without inline text labels
+    expect(commandButton).toHaveTextContent('');
+    expect(langButton).toHaveTextContent('');
+    expect(commandButton.className).toBe(langButton.className);
+    expect(langButton.className).toBe(settingsButton.className);
+
     // No slow native browser title attributes on quick control buttons
+    expect(commandButton).not.toHaveAttribute('title');
     expect(langButton).not.toHaveAttribute('title');
     expect(refreshButton).not.toHaveAttribute('title');
     expect(settingsButton).not.toHaveAttribute('title');
