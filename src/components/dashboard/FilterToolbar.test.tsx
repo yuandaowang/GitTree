@@ -68,10 +68,7 @@ describe('FilterToolbar label filtering', () => {
     fireEvent.click(screen.getByRole('button', { name: '全部' }));
     expect(useWorkspaceStore.getState().labelMatchMode).toBe('all');
 
-    // Active filter bar shows individual chips and "清空全部标签" tab
-    fireEvent.click(screen.getByRole('button', { name: '移除标签筛选 ASM' }));
-    expect(useWorkspaceStore.getState().selectedLabels).toEqual(['Yeahka']);
-
+    // Inline clear button on the label pill clears all selected labels in 1 click without adding a 2nd row
     fireEvent.click(screen.getByRole('button', { name: '清空全部标签' }));
     expect(useWorkspaceStore.getState().selectedLabels).toEqual([]);
   });

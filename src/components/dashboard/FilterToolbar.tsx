@@ -186,10 +186,10 @@ export function FilterToolbar({
       </div>
 
       {/* Filters Row */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-1.5">
         {/* Search Input */}
-        <div className="relative flex-1 min-w-[240px]">
-          <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+        <div className="relative flex-1 min-w-[120px]">
+          <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
           <input
             ref={searchInputRef}
             id="project-search"
@@ -197,13 +197,13 @@ export function FilterToolbar({
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={t('toolbar.searchPlaceholder', { mod: MOD })}
-            className="w-full h-8 pl-8 pr-8 text-xs bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md text-gray-900 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-teal-500 focus:border-teal-500 transition-colors"
+            className="w-full h-8 pl-8 pr-7 text-xs bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md text-gray-900 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-teal-500 focus:border-teal-500 transition-colors"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => setSearchQuery('')}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -212,11 +212,11 @@ export function FilterToolbar({
 
         {/* Status Filter */}
         <div className="relative">
-          <Filter className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+          <Filter className="w-3.5 h-3.5 absolute left-2 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as ProjectStatus | 'all')}
-            className="h-8 pl-8 pr-7 text-xs bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md text-gray-800 dark:text-gray-200 appearance-none cursor-pointer focus:outline-none focus:ring-1 focus:ring-teal-500"
+            className="h-8 pl-7 pr-6 text-xs bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md text-gray-800 dark:text-gray-200 appearance-none cursor-pointer focus:outline-none focus:ring-1 focus:ring-teal-500"
           >
             <option value="all">{t('toolbar.status.all')}</option>
             <option value="dirty">{t('toolbar.status.dirty')}</option>
@@ -230,30 +230,52 @@ export function FilterToolbar({
             <option value="not_configured">{t('toolbar.status.notConfigured')}</option>
             <option value="error">{t('toolbar.status.error')}</option>
           </select>
-          <ChevronDown className="w-3.5 h-3.5 absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+          <ChevronDown className="w-3.5 h-3.5 absolute right-1.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
         </div>
 
-        {/* Labels Filter Dropdown */}
+        {/* Labels Filter Dropdown + Inline Clear Button */}
         <div className="relative" ref={labelDropdownRef}>
-          <button
-            type="button"
-            aria-expanded={labelDropdownOpen}
-            onClick={() => setLabelDropdownOpen(!labelDropdownOpen)}
-            className={`h-8 px-2.5 flex items-center gap-1.5 text-xs rounded-md border transition-colors ${
+          <div
+            className={`inline-flex items-center h-8 rounded-md border overflow-hidden transition-colors ${
               selectedLabels.length > 0
                 ? 'bg-teal-50 dark:bg-teal-950/60 border-teal-300 dark:border-teal-700 text-teal-800 dark:text-teal-300'
                 : 'bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-750'
             }`}
           >
-            <Tag className="w-3.5 h-3.5" />
-            <span>{t('toolbar.labels')}</span>
+            <button
+              type="button"
+              aria-expanded={labelDropdownOpen}
+              onClick={() => setLabelDropdownOpen(!labelDropdownOpen)}
+              className="h-full px-2 flex items-center gap-1.5 text-xs whitespace-nowrap"
+            >
+              <Tag className="w-3.5 h-3.5 shrink-0" />
+              <span>{t('toolbar.labels')}</span>
+              {selectedLabels.length > 0 && (
+                <span className="w-4 h-4 rounded-full bg-teal-600 text-white text-[10px] flex items-center justify-center font-bold shrink-0">
+                  {selectedLabels.length}
+                </span>
+              )}
+              <ChevronDown className="w-3 h-3 opacity-60 shrink-0" />
+            </button>
             {selectedLabels.length > 0 && (
-              <span className="w-4 h-4 rounded-full bg-teal-600 text-white text-[10px] flex items-center justify-center font-bold">
-                {selectedLabels.length}
-              </span>
+              <Tooltip
+                content={t('toolbar.clearAllLabelsTooltip', {
+                  labels: selectedLabels.join(', '),
+                })}
+                placement="bottom"
+                className="h-full"
+              >
+                <button
+                  type="button"
+                  onClick={() => setSelectedLabels([])}
+                  aria-label={t('toolbar.clearAllLabelsTab')}
+                  className="h-full px-1.5 flex items-center justify-center border-l border-teal-200 dark:border-teal-800/80 text-teal-700 dark:text-teal-300 hover:bg-rose-50 dark:hover:bg-rose-950/60 hover:text-rose-600 dark:hover:text-rose-400 transition-colors"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </Tooltip>
             )}
-            <ChevronDown className="w-3 h-3 opacity-60" />
-          </button>
+          </div>
 
           {labelDropdownOpen && (
             <div className="absolute left-0 mt-1 w-64 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg z-30 flex flex-col max-h-72 overflow-hidden">
@@ -393,7 +415,7 @@ export function FilterToolbar({
             type="button"
             onClick={() => setFavoritesOnly(!favoritesOnly)}
             aria-label={t('toolbar.toggleFavoritesTooltip')}
-            className={`h-8 px-2.5 flex items-center gap-1.5 text-xs rounded-md border transition-colors ${
+            className={`h-8 px-2 flex items-center gap-1 text-xs rounded-md border transition-colors whitespace-nowrap ${
               favoritesOnly
                 ? 'bg-amber-50 dark:bg-amber-950/60 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300'
                 : 'bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-750'
@@ -413,7 +435,7 @@ export function FilterToolbar({
             type="button"
             onClick={() => setShowArchived(!showArchived)}
             aria-label={t('toolbar.toggleArchivedTooltip')}
-            className={`h-8 px-2.5 flex items-center gap-1.5 text-xs rounded-md border transition-colors ${
+            className={`h-8 px-2 flex items-center gap-1 text-xs rounded-md border transition-colors whitespace-nowrap ${
               showArchived
                 ? 'bg-orange-50 dark:bg-orange-950/60 border-orange-300 dark:border-orange-700 text-orange-800 dark:text-orange-300'
                 : 'bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-750'
@@ -426,27 +448,27 @@ export function FilterToolbar({
 
         {/* Group By Filter */}
         <div className="relative">
-          <Layers className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+          <Layers className="w-3.5 h-3.5 absolute left-2 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
           <select
             value={groupBy}
             onChange={(e) => setGroupBy(e.target.value as BoardGroupBy)}
-            className="h-8 pl-8 pr-7 text-xs bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md text-gray-800 dark:text-gray-200 appearance-none cursor-pointer focus:outline-none focus:ring-1 focus:ring-teal-500"
+            className="h-8 pl-7 pr-6 text-xs bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md text-gray-800 dark:text-gray-200 appearance-none cursor-pointer focus:outline-none focus:ring-1 focus:ring-teal-500"
           >
             <option value="none">{t('toolbar.groupBy.none')}</option>
             <option value="label">{t('toolbar.groupBy.label')}</option>
             <option value="folder">{t('toolbar.groupBy.folder')}</option>
             <option value="host">{t('toolbar.groupBy.host')}</option>
           </select>
-          <ChevronDown className="w-3.5 h-3.5 absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+          <ChevronDown className="w-3.5 h-3.5 absolute right-1.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
         </div>
 
         {/* Sort By Filter */}
         <div className="relative">
-          <ArrowUpDown className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+          <ArrowUpDown className="w-3.5 h-3.5 absolute left-2 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
           <select
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value as BoardSortBy)}
-            className="h-8 pl-8 pr-7 text-xs bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md text-gray-800 dark:text-gray-200 appearance-none cursor-pointer focus:outline-none focus:ring-1 focus:ring-teal-500"
+            className="h-8 pl-7 pr-6 text-xs bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-md text-gray-800 dark:text-gray-200 appearance-none cursor-pointer focus:outline-none focus:ring-1 focus:ring-teal-500"
           >
             <option value="custom">{t('toolbar.sortBy.custom')}</option>
             <option value="favorite">{t('toolbar.sortBy.favorite')}</option>
@@ -509,45 +531,6 @@ export function FilterToolbar({
           </button>
         </div>
       </div>
-
-      {/* Active Label Filter Chips & Clear All Labels Tab */}
-      {selectedLabels.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-xs">
-          <span className="inline-flex items-center gap-1 text-[11px] text-gray-500 dark:text-gray-400 mr-0.5">
-            <Tag className="w-3 h-3 text-teal-600 dark:text-teal-400" />
-            <span>{t('toolbar.activeLabelsPrefix')}</span>
-            <span className="px-1 py-0.2 rounded bg-gray-100 dark:bg-gray-800 text-[10px] font-medium text-gray-600 dark:text-gray-300">
-              {labelMatchMode === 'all' ? t('toolbar.labelMatchAll') : t('toolbar.labelMatchAny')}
-            </span>
-          </span>
-          {selectedLabels.map((label) => (
-            <span
-              key={label}
-              className={`inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-md text-[11px] border font-medium ${labelColorClass(
-                label
-              )}`}
-            >
-              <span>{label}</span>
-              <button
-                type="button"
-                onClick={() => toggleLabel(label)}
-                aria-label={t('toolbar.removeLabelFilter', { label })}
-                className="p-0.5 rounded hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
-              >
-                <X className="w-2.5 h-2.5" />
-              </button>
-            </span>
-          ))}
-          <button
-            type="button"
-            onClick={() => setSelectedLabels([])}
-            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:text-rose-600 dark:hover:text-rose-400 hover:border-rose-300 dark:hover:border-rose-700 hover:bg-rose-50/70 dark:hover:bg-rose-950/40 transition-colors"
-          >
-            <X className="w-3 h-3" />
-            <span>{t('toolbar.clearAllLabelsTab')}</span>
-          </button>
-        </div>
-      )}
     </div>
   );
 }
