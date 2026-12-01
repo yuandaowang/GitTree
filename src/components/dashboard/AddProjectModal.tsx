@@ -65,6 +65,7 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
   }, [isOpen, settings.defaultCloneDir, settings.scanDirectories]);
 
   // SourceTree Import
+  const [stCustomPath, setStCustomPath] = useState<string | null>(null);
   const [stPreview, setStPreview] = useState<Project[]>([]);
   const [stSelectedPaths, setStSelectedPaths] = useState<Set<string>>(new Set());
   const [stLoading, setStLoading] = useState(false);
@@ -77,7 +78,7 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
     setStLoading(true);
     setStError(null);
     void tauriApi
-      .previewSourcetreeProjects()
+      .previewSourcetreeProjects(stCustomPath ?? undefined)
       .then((list) => {
         if (cancelled) return;
         setStPreview(list);
@@ -87,13 +88,14 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
       .catch((err: unknown) => {
         if (cancelled) return;
         setStPreview([]);
+        setStSelectedPaths(new Set());
         setStError(String(err));
         setStLoading(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [isOpen, mode]);
+  }, [isOpen, mode, stCustomPath]);
 
   if (!isOpen) return null;
 
@@ -194,12 +196,26 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
     }
   };
 
+  const handlePickSourcetreeFile = async () => {
+    try {
+      const picked = await tauriApi.pickSourcetreeFile();
+      if (picked) {
+        setStCustomPath(picked);
+      }
+    } catch (err: unknown) {
+      toast.error(t('dashboard:toast.filePickerFailed', { error: String(err) }));
+    }
+  };
+
   const handleImportSourcetree = async () => {
     const selected = Array.from(stSelectedPaths);
     if (selected.length === 0) return;
     setIsImportingSt(true);
     try {
-      const imported = await tauriApi.importSourcetreeProjects(selected);
+      const imported = await tauriApi.importSourcetreeProjects(
+        selected,
+        stCustomPath ?? undefined
+      );
       await loadProjects();
       toast.success(t('dashboard:addModal.sourcetree.successToast', { count: imported.length }));
       onClose();
@@ -508,7 +524,7 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
           {mode === 'sourcetree' && (
             <div className="space-y-4">
               <div className="flex items-start justify-between gap-3">
-                <div>
+                <div className="min-w-0">
                   <h3 className="text-sm font-bold text-gray-900 dark:text-gray-100">
                     {t('dashboard:addModal.sourcetree.title')}
                   </h3>
@@ -516,7 +532,30 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
                     {t('dashboard:addModal.sourcetree.hint')}
                   </p>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => void handlePickSourcetreeFile()}
+                  className="shrink-0 px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 text-xs font-medium text-gray-700 dark:text-gray-200 inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <FolderOpen className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+                  <span>{t('dashboard:addModal.sourcetree.browseFile')}</span>
+                </button>
               </div>
+
+              {stCustomPath && (
+                <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-gray-50 dark:bg-gray-800/70 border border-gray-200 dark:border-gray-700 text-[11px]">
+                  <span className="font-mono text-gray-600 dark:text-gray-300 truncate">
+                    {t('dashboard:addModal.sourcetree.customFile', { path: stCustomPath })}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setStCustomPath(null)}
+                    className="shrink-0 text-teal-600 dark:text-teal-400 hover:underline font-medium"
+                  >
+                    {t('dashboard:addModal.sourcetree.resetAuto')}
+                  </button>
+                </div>
+              )}
 
               {stLoading ? (
                 <div className="py-10 flex items-center justify-center gap-2 text-xs text-gray-400">
@@ -524,12 +563,25 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
                   <span>{t('dashboard:addModal.sourcetree.reading')}</span>
                 </div>
               ) : stError ? (
-                <div className="p-4 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300">
-                  {stError}
+                <div className="p-4 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300 space-y-2.5">
+                  <div className="font-medium break-all">{stError}</div>
+                  <p className="text-[11px] text-rose-600/90 dark:text-rose-300/80">
+                    {t('dashboard:addModal.sourcetree.locateTip')}
+                  </p>
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => void handlePickSourcetreeFile()}
+                      className="px-3 py-1.5 rounded-lg bg-white dark:bg-gray-900 border border-rose-300 dark:border-rose-700 text-rose-700 dark:text-rose-200 hover:bg-rose-100/60 dark:hover:bg-rose-900/40 font-medium inline-flex items-center gap-1.5 transition-colors"
+                    >
+                      <FolderOpen className="w-3.5 h-3.5" />
+                      <span>{t('dashboard:addModal.sourcetree.browseFile')}</span>
+                    </button>
+                  </div>
                 </div>
               ) : stPreview.length === 0 ? (
-                <div className="py-8 text-center text-xs text-gray-400">
-                  {t('dashboard:addModal.sourcetree.empty')}
+                <div className="py-8 text-center text-xs text-gray-400 space-y-2">
+                  <div>{t('dashboard:addModal.sourcetree.empty')}</div>
                 </div>
               ) : (
                 <div className="space-y-3">

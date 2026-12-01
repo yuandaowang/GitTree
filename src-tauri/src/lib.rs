@@ -143,6 +143,7 @@ pub fn run() {
             commands::export_workspace_bundle,
             commands::import_workspace_bundle,
             commands::pick_directory,
+            commands::pick_sourcetree_file,
             commands::open_in_terminal,
             commands::open_in_editor,
             commands::open_in_finder,

@@ -29,6 +29,7 @@ dirs = "5.0"
 chrono = "0.4"
 regex = "1.10"
 plist = "1.10"
+quick-xml = "0.42"
 
 [dev-dependencies]
 tempfile = "3.10"

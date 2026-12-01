@@ -317,16 +317,25 @@ pub async fn scan_directory(path: String, max_depth: usize) -> Result<Vec<Projec
         .map_err(|e| e.to_string())
 }
 
+fn resolve_sourcetree_cache_path(custom_path: Option<String>) -> Result<PathBuf, String> {
+    if let Some(raw) = custom_path.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
+        let p = PathBuf::from(&raw);
+        if !p.is_file() {
+            return Err(format!("SourceTree bookmark file not found: {}", raw));
+        }
+        return Ok(p);
+    }
+    SourceTreeImporter::locate_sourcetree_cache().ok_or_else(|| {
+        "Could not locate SourceTree bookmarks (bookmarks.xml or browser.plist) on this system"
+            .to_string()
+    })
+}
+
 #[tauri::command]
 pub async fn preview_sourcetree_projects(
     custom_path: Option<String>,
 ) -> Result<Vec<Project>, String> {
-    let cache_path = match custom_path.filter(|s| !s.trim().is_empty()) {
-        Some(p) => PathBuf::from(p),
-        None => SourceTreeImporter::locate_sourcetree_cache().ok_or_else(|| {
-            "Could not locate SourceTree browser.plist on this system".to_string()
-        })?,
-    };
+    let cache_path = resolve_sourcetree_cache_path(custom_path)?;
     tokio::task::spawn_blocking(move || SourceTreeImporter::import_from_file(&cache_path))
         .await
         .map_err(|e| e.to_string())?
@@ -339,12 +348,7 @@ pub async fn import_sourcetree_projects(
     selected_paths: Option<Vec<String>>,
     custom_path: Option<String>,
 ) -> Result<Vec<Project>, String> {
-    let cache_path = match custom_path.filter(|s| !s.trim().is_empty()) {
-        Some(p) => PathBuf::from(p),
-        None => SourceTreeImporter::locate_sourcetree_cache().ok_or_else(|| {
-            "Could not locate SourceTree browser.plist on this system".to_string()
-        })?,
-    };
+    let cache_path = resolve_sourcetree_cache_path(custom_path)?;
 
     let mut imported =
         tokio::task::spawn_blocking(move || SourceTreeImporter::import_from_file(&cache_path))
@@ -1844,6 +1848,22 @@ pub async fn pick_directory(app: AppHandle) -> Result<Option<String>, String> {
         let res = folder.map(|f| f.to_string());
         let _ = tx.send(res);
     });
+    rx.await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn pick_sourcetree_file(app: AppHandle) -> Result<Option<String>, String> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.dialog()
+        .file()
+        .add_filter("SourceTree Bookmarks", &["xml", "plist"])
+        .add_filter("All Files", &["*"])
+        .pick_file(move |file| {
+            let path = file
+                .and_then(|f| f.into_path().ok())
+                .map(|p| p.to_string_lossy().to_string());
+            let _ = tx.send(path);
+        });
     rx.await.map_err(|e| e.to_string())
 }
 
