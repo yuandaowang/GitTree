@@ -768,7 +768,7 @@ pub struct AppSettings {
     pub confirm_before_discard: bool,
     #[serde(default = "default_protected_branches")]
     pub protected_branches: Vec<String>,
-    #[serde(default = "default_true")]
+    #[serde(default)]
     pub check_updates_on_startup: bool,
 }
 
@@ -838,7 +838,7 @@ impl Default for AppSettings {
             commit_graph_page_size: default_commit_graph_page_size(),
             confirm_before_discard: true,
             protected_branches: default_protected_branches(),
-            check_updates_on_startup: true,
+            check_updates_on_startup: false,
         }
     }
 }
@@ -918,7 +918,7 @@ mod tests {
         assert_eq!(parsed.max_diff_lines, 3000);
         assert_eq!(parsed.commit_graph_page_size, 300);
         assert!(parsed.confirm_before_discard);
-        assert!(parsed.check_updates_on_startup);
+        assert!(!parsed.check_updates_on_startup);
     }
 
     #[test]
