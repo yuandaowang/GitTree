@@ -155,7 +155,9 @@ pub(crate) fn evaluate_release(
 }
 
 /// Fetch the latest published GitHub Release and compare it against `current_version`.
-pub async fn check_github_latest_release(current_version: &str) -> Result<UpdateCheckResult, String> {
+pub async fn check_github_latest_release(
+    current_version: &str,
+) -> Result<UpdateCheckResult, String> {
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(REQUEST_TIMEOUT_SECS))
         .user_agent(format!("GitTree/{current_version}"))
@@ -234,7 +236,9 @@ mod tests {
             GITHUB_RELEASES_FALLBACK_URL
         );
         assert_eq!(
-            sanitize_release_url("https://github.com/yuandaowang/GitTree/releases/tag/v1.1.2\"&calc"),
+            sanitize_release_url(
+                "https://github.com/yuandaowang/GitTree/releases/tag/v1.1.2\"&calc"
+            ),
             GITHUB_RELEASES_FALLBACK_URL
         );
     }
@@ -274,9 +278,8 @@ mod tests {
         assert_eq!(prod_res.current_version, "1.1.1");
         assert_eq!(prod_res.latest_version, "1.1.2");
         assert_eq!(prod_res.release_name.as_deref(), Some("GitTree v1.1.2"));
-        assert!(prod_res
-            .release_notes
-            .as_deref()
-            .is_some_and(|s| s.ends_with("...") && s.chars().count() == MAX_RELEASE_NOTES_CHARS + 3));
+        assert!(prod_res.release_notes.as_deref().is_some_and(
+            |s| s.ends_with("...") && s.chars().count() == MAX_RELEASE_NOTES_CHARS + 3
+        ));
     }
 }
