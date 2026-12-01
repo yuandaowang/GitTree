@@ -304,3 +304,44 @@ export function sortProjects(list: Project[], sortBy: BoardSortBy): Project[] {
     return a.name.localeCompare(b.name);
   });
 }
+
+/** Group sorted projects by label, parent folder, or remote host while guarding missing metadata. */
+export function groupProjects(
+  projects: Project[],
+  groupBy: BoardGroupBy,
+  labels: { noLabel: string; root: string }
+): Array<[string, Project[]]> | null {
+  if (groupBy === 'none') return null;
+
+  const map = new Map<string, Project[]>();
+  const pushToGroup = (key: string, project: Project) => {
+    const list = map.get(key) || [];
+    list.push(project);
+    map.set(key, list);
+  };
+
+  if (groupBy === 'label') {
+    for (const p of projects) {
+      if (!p.labels || p.labels.length === 0) {
+        pushToGroup(labels.noLabel, p);
+      } else {
+        for (const l of p.labels) {
+          pushToGroup(l, p);
+        }
+      }
+    }
+  } else if (groupBy === 'folder') {
+    for (const p of projects) {
+      const parts = (p.localPath || '').split(/[/\\]/).filter(Boolean);
+      const parent = parts.length > 1 ? parts[parts.length - 2] : labels.root;
+      pushToGroup(parent, p);
+    }
+  } else if (groupBy === 'host') {
+    for (const p of projects) {
+      const key = (p.remoteHost || 'local').toUpperCase();
+      pushToGroup(key, p);
+    }
+  }
+
+  return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+}

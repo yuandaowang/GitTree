@@ -3,7 +3,7 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
-import { filterProjects, sortProjects } from '../../lib/dashboardView';
+import { filterProjects, groupProjects, sortProjects } from '../../lib/dashboardView';
 import { playCardFlipAnimation, registerFloatingDragEl } from '../../lib/cardDragFlip';
 import { FilterToolbar } from './FilterToolbar';
 import { ProjectCard } from './ProjectCard';
@@ -130,46 +130,14 @@ export function Dashboard({
   );
 
   // 3. Group
-  const groupedSections = useMemo(() => {
-    if (groupBy === 'none') return null;
-
-    const map = new Map<string, Project[]>();
-
-    if (groupBy === 'label') {
-      const noLabel = t('dashboard:groups.noLabel');
-      for (const p of sorted) {
-        if (!p.labels || p.labels.length === 0) {
-          const list = map.get(noLabel) || [];
-          list.push(p);
-          map.set(noLabel, list);
-        } else {
-          for (const l of p.labels) {
-            const list = map.get(l) || [];
-            list.push(p);
-            map.set(l, list);
-          }
-        }
-      }
-    } else if (groupBy === 'folder') {
-      const rootLabel = t('dashboard:groups.root');
-      for (const p of sorted) {
-        const parts = p.localPath.split(/[/\\]/).filter(Boolean);
-        const parent = parts.length > 1 ? parts[parts.length - 2] : rootLabel;
-        const list = map.get(parent) || [];
-        list.push(p);
-        map.set(parent, list);
-      }
-    } else if (groupBy === 'host') {
-      for (const p of sorted) {
-        const key = p.remoteHost.toUpperCase();
-        const list = map.get(key) || [];
-        list.push(p);
-        map.set(key, list);
-      }
-    }
-
-    return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
-  }, [sorted, groupBy, t]);
+  const groupedSections = useMemo(
+    () =>
+      groupProjects(sorted, groupBy, {
+        noLabel: t('dashboard:groups.noLabel'),
+        root: t('dashboard:groups.root'),
+      }),
+    [sorted, groupBy, t]
+  );
 
   // Play FLIP position transition whenever live reorder updates the visible cards
   useLayoutEffect(() => {

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { Project, ProjectStatus } from '../types';
 import {
   filterProjects,
+  groupProjects,
   pruneSelectedProjectIds,
   readDashboardView,
   reconcileRepoTabs,
@@ -269,5 +270,25 @@ describe('sortProjects', () => {
       'dirty'
     );
     expect(sorted.map((p) => p.id)).toEqual(['dirty', 'clean']);
+  });
+});
+
+describe('groupProjects', () => {
+  it('groups by host and safely falls back when remoteHost is missing', () => {
+    const legacy = {
+      ...project({ id: 'legacy', name: 'Legacy' }),
+      remoteHost: undefined as unknown as Project['remoteHost'],
+    };
+    const gh = project({ id: 'gh', name: 'GH', remoteHost: 'github' });
+
+    const groups = groupProjects([legacy, gh], 'host', {
+      noLabel: 'No Label',
+      root: 'Root',
+    });
+
+    expect(groups?.map(([k, list]) => [k, list.map((p) => p.id)])).toEqual([
+      ['GITHUB', ['gh']],
+      ['LOCAL', ['legacy']],
+    ]);
   });
 });
