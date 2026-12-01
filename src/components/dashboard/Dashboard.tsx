@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
@@ -8,10 +8,15 @@ import { playCardFlipAnimation, registerFloatingDragEl } from '../../lib/cardDra
 import { FilterToolbar } from './FilterToolbar';
 import { ProjectCard } from './ProjectCard';
 import { ProjectGroup } from './ProjectGroup';
-import { ActivityDashboard } from './ActivityDashboard';
 import { BulkDock } from './BulkDock';
-import { AddProjectModal } from './AddProjectModal';
 import { ErrorBoundary } from '../common/ErrorBoundary';
+
+const ActivityDashboard = lazy(() =>
+  import('./ActivityDashboard').then((m) => ({ default: m.ActivityDashboard }))
+);
+const AddProjectModal = lazy(() =>
+  import('./AddProjectModal').then((m) => ({ default: m.AddProjectModal }))
+);
 import {
   FolderGit2,
   Plus,
@@ -225,7 +230,15 @@ export function Dashboard({
             resetKey={dashboardView}
             onRecover={() => setDashboardView('projects')}
           >
-            <ActivityDashboard filteredProjects={filtered} onOpenProject={openRepoTab} />
+            <Suspense
+              fallback={
+                <div className="flex flex-col items-center justify-center py-20 text-gray-400">
+                  <RefreshCw className="w-5 h-5 animate-spin text-teal-600" />
+                </div>
+              }
+            >
+              <ActivityDashboard filteredProjects={filtered} onOpenProject={openRepoTab} />
+            </Suspense>
           </ErrorBoundary>
         ) : groupedSections ? (
           <div className="space-y-6">
@@ -294,7 +307,11 @@ export function Dashboard({
       </main>
 
       <BulkDock />
-      <AddProjectModal isOpen={isAddModalOpen} onClose={() => setIsAddModalOpen(false)} />
+      {isAddModalOpen && (
+        <Suspense fallback={null}>
+          <AddProjectModal isOpen={isAddModalOpen} onClose={() => setIsAddModalOpen(false)} />
+        </Suspense>
+      )}
 
       {/* Light Floating Top Hint Pill + Smooth Floating Card Clone */}
       {draggingProjectId && (

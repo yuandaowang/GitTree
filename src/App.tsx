@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { lazy, Suspense, useState, useEffect, useRef } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { useTranslation } from 'react-i18next';
 import { X, Copy, Check } from 'lucide-react';
@@ -9,14 +9,31 @@ import { filterProjects } from './lib/dashboardView';
 import { tauriApi } from './lib/tauri';
 import { TabBar } from './components/layout/TabBar';
 import { Dashboard } from './components/dashboard/Dashboard';
-import { RepoWorkspace } from './components/repo/RepoWorkspace';
-import { SettingsModal } from './components/settings/SettingsModal';
 import { ConfirmDialog } from './components/common/ConfirmDialog';
-import { CommandPalette } from './components/common/CommandPalette';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
-import { WorkspaceHygieneModal } from './components/dashboard/WorkspaceHygieneModal';
-import { StatusLegendModal } from './components/dashboard/StatusLegendModal';
-import { UpdateModal } from './components/common/UpdateModal';
+
+const RepoWorkspace = lazy(() =>
+  import('./components/repo/RepoWorkspace').then((m) => ({ default: m.RepoWorkspace }))
+);
+const SettingsModal = lazy(() =>
+  import('./components/settings/SettingsModal').then((m) => ({ default: m.SettingsModal }))
+);
+const CommandPalette = lazy(() =>
+  import('./components/common/CommandPalette').then((m) => ({ default: m.CommandPalette }))
+);
+const WorkspaceHygieneModal = lazy(() =>
+  import('./components/dashboard/WorkspaceHygieneModal').then((m) => ({
+    default: m.WorkspaceHygieneModal,
+  }))
+);
+const StatusLegendModal = lazy(() =>
+  import('./components/dashboard/StatusLegendModal').then((m) => ({
+    default: m.StatusLegendModal,
+  }))
+);
+const UpdateModal = lazy(() =>
+  import('./components/common/UpdateModal').then((m) => ({ default: m.UpdateModal }))
+);
 import toast, {
   Toaster,
   ToastBar,
@@ -47,6 +64,7 @@ export default function App() {
     selectedProjectIds,
     loadAppVersion,
     checkForUpdates,
+    isUpdateModalOpen,
   } = useWorkspaceStore(
     useShallow((s) => ({
       tabs: s.tabs,
@@ -69,6 +87,7 @@ export default function App() {
       selectedProjectIds: s.selectedProjectIds,
       loadAppVersion: s.loadAppVersion,
       checkForUpdates: s.checkForUpdates,
+      isUpdateModalOpen: s.isUpdateModalOpen,
     }))
   );
 
@@ -420,40 +439,66 @@ export default function App() {
 
       {!isHomeActive && activeProject && (
         <ErrorBoundary resetKey={activeTabId} onRecover={() => setActiveTab('home')}>
-          <RepoWorkspace
-            project={activeProject}
-            repoPath={activeTab?.repoPath || activeProject.localPath}
-          />
+          <Suspense
+            fallback={
+              <div className="flex-1 flex items-center justify-center bg-white dark:bg-gray-900" />
+            }
+          >
+            <RepoWorkspace
+              project={activeProject}
+              repoPath={activeTab?.repoPath || activeProject.localPath}
+            />
+          </Suspense>
         </ErrorBoundary>
       )}
 
       {/* Global Command Palette (⌘K) */}
-      <CommandPalette
-        isOpen={isCommandPaletteOpen}
-        onClose={() => setIsCommandPaletteOpen(false)}
-        onAddProject={() => setIsAddModalOpen(true)}
-        onOpenSettings={() => setIsSettingsOpen(true)}
-        onOpenHygiene={() => setIsHygieneOpen(true)}
-        onOpenStatusLegend={() => setIsStatusLegendOpen(true)}
-      />
+      {isCommandPaletteOpen && (
+        <Suspense fallback={null}>
+          <CommandPalette
+            isOpen={isCommandPaletteOpen}
+            onClose={() => setIsCommandPaletteOpen(false)}
+            onAddProject={() => setIsAddModalOpen(true)}
+            onOpenSettings={() => setIsSettingsOpen(true)}
+            onOpenHygiene={() => setIsHygieneOpen(true)}
+            onOpenStatusLegend={() => setIsStatusLegendOpen(true)}
+          />
+        </Suspense>
+      )}
 
       {/* Workspace Health Check Modal */}
-      <WorkspaceHygieneModal
-        isOpen={isHygieneOpen}
-        onClose={() => setIsHygieneOpen(false)}
-      />
+      {isHygieneOpen && (
+        <Suspense fallback={null}>
+          <WorkspaceHygieneModal
+            isOpen={isHygieneOpen}
+            onClose={() => setIsHygieneOpen(false)}
+          />
+        </Suspense>
+      )}
 
       {/* Project Card Status Color Legend Modal */}
-      <StatusLegendModal
-        isOpen={isStatusLegendOpen}
-        onClose={() => setIsStatusLegendOpen(false)}
-      />
+      {isStatusLegendOpen && (
+        <Suspense fallback={null}>
+          <StatusLegendModal
+            isOpen={isStatusLegendOpen}
+            onClose={() => setIsStatusLegendOpen(false)}
+          />
+        </Suspense>
+      )}
 
       {/* Global Settings Modal */}
-      <SettingsModal isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} />
+      {isSettingsOpen && (
+        <Suspense fallback={null}>
+          <SettingsModal isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} />
+        </Suspense>
+      )}
 
       {/* App Update Details Modal */}
-      <UpdateModal />
+      {isUpdateModalOpen && (
+        <Suspense fallback={null}>
+          <UpdateModal />
+        </Suspense>
+      )}
 
       {/* Global Confirmation Modal */}
       <ConfirmDialog />

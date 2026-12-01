@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from 'react';
+import { lazy, Suspense, useLayoutEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import type { Project } from '../../types';
@@ -7,22 +7,61 @@ import { RepoToolbar } from './RepoToolbar';
 import { RepoSidebar } from './RepoSidebar';
 import { FileStatusView } from './FileStatusView';
 import { CommitGraphView } from './CommitGraphView';
-import { InsightsView } from './InsightsView';
 import { BisectWizardBar } from './BisectWizardBar';
 import { SplitResizer, usePersistentSplit } from './SplitResizer';
-import { PullModal } from './dialogs/PullModal';
-import { PushModal } from './dialogs/PushModal';
-import { RemoteModal } from './dialogs/RemoteModal';
-import { BranchModal } from './dialogs/BranchModal';
-import { TagModal } from './dialogs/TagModal';
-import { StashModal } from './dialogs/StashModal';
-import { WorktreeModal } from './dialogs/WorktreeModal';
-import { ReflogModal } from './dialogs/ReflogModal';
-import { CompareModal } from './dialogs/CompareModal';
-import { InteractiveRebaseModal } from './dialogs/InteractiveRebaseModal';
-import { BisectModal } from './dialogs/BisectModal';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { Terminal, CheckCircle2, AlertCircle, X, ChevronUp, ChevronDown, ShieldAlert } from 'lucide-react';
+
+const InsightsView = lazy(() =>
+  import('./InsightsView').then((m) => ({ default: m.InsightsView }))
+);
+const PullModal = lazy(() =>
+  import('./dialogs/PullModal').then((m) => ({ default: m.PullModal }))
+);
+const PushModal = lazy(() =>
+  import('./dialogs/PushModal').then((m) => ({ default: m.PushModal }))
+);
+const RemoteModal = lazy(() =>
+  import('./dialogs/RemoteModal').then((m) => ({ default: m.RemoteModal }))
+);
+const BranchModal = lazy(() =>
+  import('./dialogs/BranchModal').then((m) => ({ default: m.BranchModal }))
+);
+const TagModal = lazy(() =>
+  import('./dialogs/TagModal').then((m) => ({ default: m.TagModal }))
+);
+const StashModal = lazy(() =>
+  import('./dialogs/StashModal').then((m) => ({ default: m.StashModal }))
+);
+const WorktreeModal = lazy(() =>
+  import('./dialogs/WorktreeModal').then((m) => ({ default: m.WorktreeModal }))
+);
+const ReflogModal = lazy(() =>
+  import('./dialogs/ReflogModal').then((m) => ({ default: m.ReflogModal }))
+);
+const CompareModal = lazy(() =>
+  import('./dialogs/CompareModal').then((m) => ({ default: m.CompareModal }))
+);
+const InteractiveRebaseModal = lazy(() =>
+  import('./dialogs/InteractiveRebaseModal').then((m) => ({ default: m.InteractiveRebaseModal }))
+);
+const BisectModal = lazy(() =>
+  import('./dialogs/BisectModal').then((m) => ({ default: m.BisectModal }))
+);
+
+const REPO_MODALS = {
+  pull: PullModal,
+  push: PushModal,
+  remote: RemoteModal,
+  branch: BranchModal,
+  tag: TagModal,
+  stash: StashModal,
+  worktree: WorktreeModal,
+  reflog: ReflogModal,
+  compare: CompareModal,
+  interactiveRebase: InteractiveRebaseModal,
+  bisect: BisectModal,
+} as const;
 
 interface RepoWorkspaceProps {
   project: Project;
@@ -32,15 +71,18 @@ interface RepoWorkspaceProps {
 export function RepoWorkspace({ project, repoPath }: RepoWorkspaceProps) {
   const effectiveRepoPath = repoPath || project.localPath;
   const { t } = useTranslation('repo');
-  const { currentRepoPath, setRepoPath, viewMode, lastCmdResult, clearCmdResult } = useRepoStore(
-    useShallow((s) => ({
-      currentRepoPath: s.currentRepoPath,
-      setRepoPath: s.setRepoPath,
-      viewMode: s.viewMode,
-      lastCmdResult: s.lastCmdResult,
-      clearCmdResult: s.clearCmdResult,
-    }))
-  );
+  const { currentRepoPath, setRepoPath, viewMode, activeModal, lastCmdResult, clearCmdResult } =
+    useRepoStore(
+      useShallow((s) => ({
+        currentRepoPath: s.currentRepoPath,
+        setRepoPath: s.setRepoPath,
+        viewMode: s.viewMode,
+        activeModal: s.activeModal,
+        lastCmdResult: s.lastCmdResult,
+        clearCmdResult: s.clearCmdResult,
+      }))
+    );
+  const ActiveDialog = activeModal ? REPO_MODALS[activeModal] : null;
   const setProjectTrust = useWorkspaceStore((s) => s.setProjectTrust);
   const [logExpanded, setLogExpanded] = useState(false);
   const {
@@ -93,7 +135,13 @@ export function RepoWorkspace({ project, repoPath }: RepoWorkspaceProps) {
         {viewMode === 'status' ? (
           <FileStatusView />
         ) : viewMode === 'insights' ? (
-          <InsightsView />
+          <Suspense
+            fallback={
+              <div className="flex-1 flex items-center justify-center bg-white dark:bg-gray-900" />
+            }
+          >
+            <InsightsView />
+          </Suspense>
         ) : (
           <CommitGraphView />
         )}
@@ -159,17 +207,11 @@ export function RepoWorkspace({ project, repoPath }: RepoWorkspaceProps) {
       )}
 
       {/* Dialogs */}
-      <PullModal />
-      <PushModal />
-      <RemoteModal />
-      <BranchModal />
-      <TagModal />
-      <StashModal />
-      <WorktreeModal />
-      <ReflogModal />
-      <CompareModal />
-      <InteractiveRebaseModal />
-      <BisectModal />
+      {ActiveDialog && (
+        <Suspense fallback={null}>
+          <ActiveDialog />
+        </Suspense>
+      )}
     </div>
   );
 }
