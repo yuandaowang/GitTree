@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
@@ -9,7 +9,6 @@ import {
   RefreshCw,
   Sun,
   Moon,
-  GitBranch,
   Settings,
   Languages,
   Command,
@@ -54,6 +53,12 @@ export function TabBar({ onAddProject, onOpenSettings, onOpenCommandPalette }: T
     }))
   );
 
+  const activeTabRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    activeTabRef.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }, [activeTabId]);
+
   const handleAuxClick = (e: React.MouseEvent, tabId: string) => {
     if (e.button === 1 && tabId !== 'home') {
       e.preventDefault();
@@ -62,69 +67,68 @@ export function TabBar({ onAddProject, onOpenSettings, onOpenCommandPalette }: T
   };
 
   return (
-    <header className="h-11 border-b border-gray-200 dark:border-gray-800 bg-gray-100/80 dark:bg-gray-950 flex items-center justify-between px-2 select-none z-20">
+    <header className="h-11 border-b border-gray-200 dark:border-gray-800 bg-gray-100/80 dark:bg-gray-950 flex items-center justify-between gap-2 px-2 select-none z-20">
       {/* Left Tabs Area */}
-      <div className="flex items-center gap-1 overflow-x-auto no-scrollbar max-w-[70%] h-full pt-1.5">
+      <div className="flex items-center gap-1 flex-1 min-w-0 overflow-x-auto overflow-y-hidden no-scrollbar h-full pt-1.5">
         {tabs.map((tab) => {
           const isActive = tab.id === activeTabId;
+          const isHome = tab.type === 'home';
           const project = tab.projectId
             ? projects.find((p) => p.id === tab.projectId)
             : null;
 
           const hasDirty = (project?.gitStatus?.uncommittedFiles ?? 0) > 0;
           const hasAhead = (project?.gitStatus?.unpushedCommits ?? 0) > 0;
+          const statusDot =
+            project?.projectStatus === 'error'
+              ? { color: 'bg-rose-500', title: t('dashboard:tabs.repoErrorTooltip') }
+              : hasDirty || hasAhead
+                ? { color: 'bg-amber-500', title: t('dashboard:tabs.repoPendingTooltip') }
+                : { color: 'bg-emerald-500/70', title: t('common:status.clean') };
 
           return (
             <div
               key={tab.id}
+              ref={isActive ? activeTabRef : undefined}
               onClick={() => setActiveTab(tab.id)}
               onAuxClick={(e) => handleAuxClick(e, tab.id)}
-              className={`group flex items-center gap-2 px-3 py-1.5 rounded-t-lg text-xs font-medium cursor-pointer transition-colors border-t border-x ${
+              className={`group flex items-center py-1.5 rounded-t-lg text-xs font-medium cursor-pointer transition-colors border-t border-x whitespace-nowrap ${
+                isHome
+                  ? 'shrink-0 gap-2 px-3'
+                  : 'flex-[0_1_auto] min-w-[72px] max-w-[168px] overflow-hidden gap-1.5 px-2.5'
+              } ${
                 isActive
                   ? 'bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 border-gray-200 dark:border-gray-800 shadow-xs'
                   : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200 border-transparent hover:bg-gray-200/60 dark:hover:bg-gray-900/40'
               }`}
               title={
-                tab.type === 'home'
+                isHome
                   ? t('dashboard:tabs.homeTooltip')
                   : `${tab.title} (${tab.repoPath})`
               }
             >
-              {tab.type === 'home' ? (
+              {isHome ? (
                 <>
                   <img src="/logo.png" alt="GitTree" className="w-4 h-4 rounded-sm shrink-0" />
-                  <span>{t('dashboard:tabs.projects')}</span>
-                  <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-gray-200 dark:bg-gray-800 text-gray-600 dark:text-gray-300 font-mono">
+                  <span className="whitespace-nowrap">{t('dashboard:tabs.projects')}</span>
+                  <span className="shrink-0 text-[10px] px-1.5 py-0.2 rounded-full bg-gray-200 dark:bg-gray-800 text-gray-600 dark:text-gray-300 font-mono">
                     {projects.length}
                   </span>
                 </>
               ) : (
                 <>
-                  <GitBranch className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
-                  <span className="max-w-[120px] truncate">{tab.title}</span>
-                  {project?.projectStatus === 'error' ? (
-                    <span
-                      className="w-1.5 h-1.5 rounded-full bg-rose-500"
-                      title={t('dashboard:tabs.repoErrorTooltip')}
-                    />
-                  ) : hasDirty || hasAhead ? (
-                    <span
-                      className="w-1.5 h-1.5 rounded-full bg-amber-500"
-                      title={t('dashboard:tabs.repoPendingTooltip')}
-                    />
-                  ) : (
-                    <span
-                      className="w-1.5 h-1.5 rounded-full bg-emerald-500/70"
-                      title={t('common:status.clean')}
-                    />
-                  )}
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusDot.color}`}
+                    title={statusDot.title}
+                  />
+                  <span className="min-w-0 flex-1 truncate">{tab.title}</span>
                   <button
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
                       closeTab(tab.id);
                     }}
-                    className="p-0.5 rounded-md hover:bg-gray-200 dark:hover:bg-gray-800 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 opacity-60 group-hover:opacity-100 transition-opacity"
+                    className="shrink-0 p-0.5 rounded-md hover:bg-gray-200 dark:hover:bg-gray-800 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 opacity-60 group-hover:opacity-100 transition-opacity"
                     title={t('dashboard:tabs.closeTabTooltip')}
                   >
                     <X className="w-3 h-3" />
@@ -137,7 +141,7 @@ export function TabBar({ onAddProject, onOpenSettings, onOpenCommandPalette }: T
       </div>
 
       {/* Right Quick Controls */}
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center gap-1.5 shrink-0">
         <Tooltip content={t('common:commandPalette.triggerTooltip', { mod: MOD })} placement="bottom">
           <button
             type="button"
@@ -195,7 +199,7 @@ export function TabBar({ onAddProject, onOpenSettings, onOpenCommandPalette }: T
             type="button"
             onClick={onAddProject}
             aria-label={t('dashboard:tabs.addProjectTooltip')}
-            className="flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-white bg-teal-600 dark:bg-teal-700 hover:bg-teal-700 dark:hover:bg-teal-800 rounded-md shadow-xs transition-colors"
+            className="flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-white bg-teal-600 dark:bg-teal-700 hover:bg-teal-700 dark:hover:bg-teal-800 rounded-md shadow-xs transition-colors whitespace-nowrap shrink-0"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>{t('dashboard:tabs.addProject')}</span>
