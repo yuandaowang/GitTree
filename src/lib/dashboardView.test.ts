@@ -6,6 +6,7 @@ import {
   groupProjects,
   pruneSelectedProjectIds,
   readDashboardView,
+  readWorkspaceSession,
   reconcileRepoTabs,
   sortProjects,
   submoduleTabTarget,
@@ -209,6 +210,31 @@ describe('reconcileRepoTabs', () => {
       { id: 'p1', title: 'Renamed', repoPath: '/new/path', projectId: 'p1' },
       { id: 'wt:p1:/tmp/wt', title: 'Feature', repoPath: '/tmp/wt', projectId: 'p1' },
       { id: 'sm:p1:libs/child', title: 'Child', repoPath: '/new/path/libs/child', projectId: 'p1' },
+    ]);
+  });
+
+  it('preserves pinned state and orders pinned tabs before unpinned tabs', () => {
+    const projects = [
+      project({ id: 'p1', name: 'One', localPath: '/p1' }),
+      project({ id: 'p2', name: 'Two', localPath: '/p2' }),
+      project({ id: 'p3', name: 'Three', localPath: '/p3' }),
+    ];
+    writeWorkspaceSession({
+      activeTabId: 'p2',
+      tabs: [
+        { id: 'p1', title: 'One', repoPath: '/p1', projectId: 'p1' },
+        { id: 'p2', title: 'Two', repoPath: '/p2', projectId: 'p2', pinned: true },
+        { id: 'p3', title: 'Three', repoPath: '/p3', projectId: 'p3', pinned: true },
+      ],
+    });
+    const read = readWorkspaceSession();
+    localStorage.clear();
+    const session = reconcileRepoTabs(read, projects);
+    expect(session.activeTabId).toBe('p2');
+    expect(session.tabs).toEqual([
+      { id: 'p2', title: 'Two', repoPath: '/p2', projectId: 'p2', pinned: true },
+      { id: 'p3', title: 'Three', repoPath: '/p3', projectId: 'p3', pinned: true },
+      { id: 'p1', title: 'One', repoPath: '/p1', projectId: 'p1' },
     ]);
   });
 });

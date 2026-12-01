@@ -196,6 +196,7 @@ export interface PersistedRepoTab {
   title: string;
   repoPath: string;
   projectId: string;
+  pinned?: boolean;
 }
 
 export interface PersistedWorkspaceSession {
@@ -218,6 +219,7 @@ export function readWorkspaceSession(): PersistedWorkspaceSession | null {
         title: typeof item.title === 'string' ? item.title : '',
         repoPath: item.repoPath,
         projectId: item.projectId,
+        ...(item.pinned === true ? { pinned: true } : {}),
       });
       if (tabs.length >= 30) break;
     }
@@ -251,6 +253,7 @@ export function reconcileRepoTabs(
     const project = byId.get(tab.projectId);
     if (!project || seen.has(tab.id)) continue;
     seen.add(tab.id);
+    const pinnedProp = tab.pinned ? { pinned: true } : {};
     const submodulePrefix = `sm:${project.id}:`;
     if (tab.id.startsWith(submodulePrefix)) {
       tabs.push({
@@ -258,6 +261,7 @@ export function reconcileRepoTabs(
         title: tab.title || project.name,
         repoPath: joinRepoPath(project.localPath, tab.id.slice(submodulePrefix.length)),
         projectId: project.id,
+        ...pinnedProp,
       });
       continue;
     }
@@ -267,10 +271,17 @@ export function reconcileRepoTabs(
       title: keepsOwnPath ? tab.title || project.name : project.name,
       repoPath: keepsOwnPath ? tab.repoPath : project.localPath,
       projectId: project.id,
+      ...pinnedProp,
     });
   }
-  const activeTabId = tabs.some((tab) => tab.id === saved.activeTabId) ? saved.activeTabId : 'home';
-  return { activeTabId, tabs };
+  const orderedTabs = [
+    ...tabs.filter((tab) => tab.pinned),
+    ...tabs.filter((tab) => !tab.pinned),
+  ];
+  const activeTabId = orderedTabs.some((tab) => tab.id === saved.activeTabId)
+    ? saved.activeTabId
+    : 'home';
+  return { activeTabId, tabs: orderedTabs };
 }
 
 export function joinRepoPath(base: string, relative: string): string {

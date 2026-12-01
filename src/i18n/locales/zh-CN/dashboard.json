@@ -3,12 +3,28 @@
     "projects": "项目总览",
     "homeTooltip": "首页项目聚合看板",
     "closeTabTooltip": "关闭标签页 (⌘W / 中键点击)",
+    "unpinTabTooltip": "取消固定标签页",
     "repoErrorTooltip": "仓库状态异常",
     "repoPendingTooltip": "存在未提交改动或待推送提交",
     "refreshAllTooltip": "刷新全部仓库 (⌘R)",
     "addProject": "添加项目",
     "addProjectTooltip": "添加、扫描、克隆或导入仓库 (⌘N)",
-    "settingsTooltip": "设置 (⌘,)"
+    "settingsTooltip": "设置 (⌘,)",
+    "menu": {
+      "pin": "固定标签页",
+      "unpin": "取消固定标签页",
+      "close": "关闭标签页",
+      "closeLeft": "关闭左侧标签页",
+      "closeRight": "关闭右侧标签页",
+      "closeOthers": "关闭其他标签页",
+      "closeAll": "关闭全部标签页",
+      "closeUnpinned": "关闭未固定标签页",
+      "refresh": "刷新仓库状态",
+      "copyPath": "复制本地路径",
+      "openFinder": "在访达 (Finder) 中打开",
+      "openEditor": "在编辑器中打开",
+      "openTerminal": "在终端中打开"
+    }
   },
   "views": {
     "projects": "项目列表",

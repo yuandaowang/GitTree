@@ -3,12 +3,28 @@
     "projects": "Projects",
     "homeTooltip": "Dashboard (Projects Overview)",
     "closeTabTooltip": "Close tab (⌘W / Middle click)",
+    "unpinTabTooltip": "Unpin tab",
     "repoErrorTooltip": "Repository status error",
     "repoPendingTooltip": "Has pending changes or unpushed commits",
     "refreshAllTooltip": "Refresh all repositories (⌘R)",
     "addProject": "Add Project",
     "addProjectTooltip": "Add, scan, clone, or import repositories (⌘N)",
-    "settingsTooltip": "Settings (⌘,)"
+    "settingsTooltip": "Settings (⌘,)",
+    "menu": {
+      "pin": "Pin Tab",
+      "unpin": "Unpin Tab",
+      "close": "Close Tab",
+      "closeLeft": "Close Tabs to the Left",
+      "closeRight": "Close Tabs to the Right",
+      "closeOthers": "Close Other Tabs",
+      "closeAll": "Close All Tabs",
+      "closeUnpinned": "Close Unpinned Tabs",
+      "refresh": "Refresh Repository Status",
+      "copyPath": "Copy Local Path",
+      "openFinder": "Open in Finder",
+      "openEditor": "Open in Editor",
+      "openTerminal": "Open in Terminal"
+    }
   },
   "views": {
     "projects": "Projects",

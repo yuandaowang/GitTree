@@ -179,3 +179,161 @@ describe('TabBar tab layout and compression', () => {
     expect(container.querySelectorAll('svg.lucide-git-branch')).toHaveLength(0);
   });
 });
+
+describe('TabBar context menu and pinning', () => {
+  const setupRepoTabs = () => {
+    useWorkspaceStore.setState({
+      tabs: [
+        { id: 'home', title: 'Projects', type: 'home' },
+        { id: 'repo-1', title: 'Alpha', type: 'repo', projectId: 'repo-1', repoPath: '/repos/alpha' },
+        { id: 'repo-2', title: 'Beta', type: 'repo', projectId: 'repo-2', repoPath: '/repos/beta' },
+        { id: 'repo-3', title: 'Gamma', type: 'repo', projectId: 'repo-3', repoPath: '/repos/gamma' },
+        { id: 'repo-4', title: 'Delta', type: 'repo', projectId: 'repo-4', repoPath: '/repos/delta' },
+      ],
+      activeTabId: 'repo-2',
+      projects: [],
+    });
+  };
+
+  it('pins and unpins a tab via context menu and pin button, keeping pinned tabs on the left', () => {
+    setupRepoTabs();
+    render(
+      <TabBar
+        onAddProject={vi.fn()}
+        onOpenSettings={vi.fn()}
+        onOpenCommandPalette={vi.fn()}
+      />
+    );
+
+    // Right-click Gamma (repo-3) and click Pin Tab
+    fireEvent.contextMenu(screen.getByText('Gamma'), { clientX: 200, clientY: 20 });
+    const menu = screen.getByRole('menu');
+    expect(menu).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('menuitem', { name: '固定标签页' }));
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+
+    // Gamma moved right after home, marked pinned, and shows unpin button instead of close button
+    expect(useWorkspaceStore.getState().tabs.map((t) => [t.id, Boolean(t.pinned)])).toEqual([
+      ['home', false],
+      ['repo-3', true],
+      ['repo-1', false],
+      ['repo-2', false],
+      ['repo-4', false],
+    ]);
+    const gammaTab = screen.getByText('Gamma').parentElement as HTMLElement;
+    expect(gammaTab).toHaveAttribute('data-pinned', 'true');
+    const unpinBtn = screen.getByRole('button', { name: '取消固定标签页' });
+    expect(gammaTab).toContainElement(unpinBtn);
+
+    // Clicking the pin icon button unpins Gamma back to start of unpinned group
+    fireEvent.click(unpinBtn);
+    expect(useWorkspaceStore.getState().tabs.map((t) => [t.id, Boolean(t.pinned)])).toEqual([
+      ['home', false],
+      ['repo-3', false],
+      ['repo-1', false],
+      ['repo-2', false],
+      ['repo-4', false],
+    ]);
+  });
+
+  it('closes left, right, others, and unpinned tabs while preserving home and pinned tabs', () => {
+    useWorkspaceStore.setState({
+      tabs: [
+        { id: 'home', title: 'Projects', type: 'home' },
+        { id: 'repo-1', title: 'PinnedOne', type: 'repo', projectId: 'repo-1', repoPath: '/repos/p1', pinned: true },
+        { id: 'repo-2', title: 'LeftTab', type: 'repo', projectId: 'repo-2', repoPath: '/repos/left' },
+        { id: 'repo-3', title: 'MiddleTab', type: 'repo', projectId: 'repo-3', repoPath: '/repos/mid' },
+        { id: 'repo-4', title: 'RightTab', type: 'repo', projectId: 'repo-4', repoPath: '/repos/right' },
+      ],
+      activeTabId: 'repo-2',
+      projects: [],
+    });
+
+    render(
+      <TabBar
+        onAddProject={vi.fn()}
+        onOpenSettings={vi.fn()}
+        onOpenCommandPalette={vi.fn()}
+      />
+    );
+
+    // Close Left from MiddleTab: closes LeftTab, preserves PinnedOne & home, switches active to MiddleTab
+    fireEvent.contextMenu(screen.getByText('MiddleTab'), { clientX: 250, clientY: 20 });
+    fireEvent.click(screen.getByRole('menuitem', { name: '关闭左侧标签页' }));
+    expect(useWorkspaceStore.getState().tabs.map((t) => t.id)).toEqual([
+      'home',
+      'repo-1',
+      'repo-3',
+      'repo-4',
+    ]);
+    expect(useWorkspaceStore.getState().activeTabId).toBe('repo-3');
+
+    // Now on MiddleTab, Close Left should be disabled (only home & pinned tab are to its left)
+    fireEvent.contextMenu(screen.getByText('MiddleTab'), { clientX: 250, clientY: 20 });
+    expect(screen.getByRole('menuitem', { name: '关闭左侧标签页' })).toBeDisabled();
+    expect(screen.getByRole('menuitem', { name: '关闭右侧标签页' })).not.toBeDisabled();
+
+    // Close Right from MiddleTab: closes RightTab
+    fireEvent.click(screen.getByRole('menuitem', { name: '关闭右侧标签页' }));
+    expect(useWorkspaceStore.getState().tabs.map((t) => t.id)).toEqual(['home', 'repo-1', 'repo-3']);
+
+    // Close Unpinned Tabs: closes MiddleTab, keeps home & PinnedOne, activates PinnedOne
+    fireEvent.contextMenu(screen.getByText('PinnedOne'), { clientX: 140, clientY: 20 });
+    expect(screen.getByRole('menuitem', { name: '取消固定标签页' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('menuitem', { name: '关闭未固定标签页' }));
+    expect(useWorkspaceStore.getState().tabs.map((t) => t.id)).toEqual(['home', 'repo-1']);
+    expect(useWorkspaceStore.getState().activeTabId).toBe('repo-1');
+  });
+
+  it('closes other unpinned tabs, disables Close Tab on home, and closes menu on Escape or outside click', () => {
+    setupRepoTabs();
+    render(
+      <TabBar
+        onAddProject={vi.fn()}
+        onOpenSettings={vi.fn()}
+        onOpenCommandPalette={vi.fn()}
+      />
+    );
+
+    // Right-click home tab: Close Tab is disabled, Pin is omitted, Escape closes menu
+    fireEvent.contextMenu(screen.getByText('项目总览'), { clientX: 40, clientY: 20 });
+    expect(screen.getByRole('menuitem', { name: '关闭标签页' })).toBeDisabled();
+    expect(screen.queryByRole('menuitem', { name: '固定标签页' })).not.toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+
+    // Right-click Delta and Close Others
+    fireEvent.contextMenu(screen.getByText('Delta'), { clientX: 300, clientY: 20 });
+    fireEvent.click(screen.getByRole('menuitem', { name: '关闭其他标签页' }));
+    expect(useWorkspaceStore.getState().tabs.map((t) => t.id)).toEqual(['home', 'repo-4']);
+    expect(useWorkspaceStore.getState().activeTabId).toBe('repo-4');
+
+    // Right-click Delta and click outside to dismiss
+    fireEvent.contextMenu(screen.getByText('Delta'), { clientX: 150, clientY: 20 });
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    fireEvent.mouseDown(document.body);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
+  it('closes individual tab via context menu', () => {
+    setupRepoTabs();
+    render(
+      <TabBar
+        onAddProject={vi.fn()}
+        onOpenSettings={vi.fn()}
+        onOpenCommandPalette={vi.fn()}
+      />
+    );
+
+    fireEvent.contextMenu(screen.getByText('Beta'), { clientX: 160, clientY: 20 });
+    fireEvent.click(screen.getByRole('menuitem', { name: '关闭标签页' }));
+    expect(useWorkspaceStore.getState().tabs.map((t) => t.id)).toEqual([
+      'home',
+      'repo-1',
+      'repo-3',
+      'repo-4',
+    ]);
+    expect(useWorkspaceStore.getState().activeTabId).toBe('repo-1');
+  });
+});

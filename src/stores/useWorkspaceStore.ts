@@ -44,6 +44,7 @@ export interface WorkspaceTab {
   type: 'home' | 'repo';
   repoPath?: string;
   projectId?: string;
+  pinned?: boolean;
 }
 
 export interface BulkResultItem {
@@ -64,6 +65,11 @@ interface WorkspaceState {
   /** Returns false when no tracked project owns `parentRepoPath`. */
   openSubmoduleTab: (parentRepoPath: string, submodulePath: string, title: string) => boolean;
   closeTab: (tabId: string) => void;
+  closeOtherTabs: (tabId: string) => void;
+  closeTabsToRight: (tabId: string) => void;
+  closeTabsToLeft: (tabId: string) => void;
+  closeUnpinnedTabs: () => void;
+  togglePinTab: (tabId: string) => void;
   setActiveTab: (tabId: string) => void;
 
   // Dashboard Sub-view
@@ -185,13 +191,23 @@ const initialView = readDashboardView();
 const HOME_TAB: WorkspaceTab = { id: 'home', title: 'Projects', type: 'home' };
 let workspaceSessionHydrated = false;
 
-function tabsFromSession(session: { activeTabId: string; tabs: { id: string; title: string; repoPath: string; projectId: string }[] }): {
+function normalizeTabOrder(tabs: WorkspaceTab[]): WorkspaceTab[] {
+  const home = tabs.filter((tab) => tab.type === 'home');
+  const pinned = tabs.filter((tab) => tab.type === 'repo' && tab.pinned);
+  const unpinned = tabs.filter((tab) => tab.type === 'repo' && !tab.pinned);
+  return [...home, ...pinned, ...unpinned];
+}
+
+function tabsFromSession(session: {
+  activeTabId: string;
+  tabs: { id: string; title: string; repoPath: string; projectId: string; pinned?: boolean }[];
+}): {
   tabs: WorkspaceTab[];
   activeTabId: string;
 } {
   return {
     activeTabId: session.activeTabId,
-    tabs: [
+    tabs: normalizeTabOrder([
       HOME_TAB,
       ...session.tabs.map((tab) => ({
         id: tab.id,
@@ -199,8 +215,9 @@ function tabsFromSession(session: { activeTabId: string; tabs: { id: string; tit
         type: 'repo' as const,
         repoPath: tab.repoPath,
         projectId: tab.projectId,
+        ...(tab.pinned ? { pinned: true } : {}),
       })),
-    ],
+    ]),
   };
 }
 
@@ -316,6 +333,62 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       nextActive = newTabs[Math.max(0, idx - 1)]?.id || 'home';
     }
     set({ tabs: newTabs, activeTabId: nextActive });
+  },
+
+  closeOtherTabs: (tabId: string) => {
+    const { tabs, activeTabId } = get();
+    const newTabs = tabs.filter((t) => t.type === 'home' || t.id === tabId || t.pinned);
+    const activeStillOpen = newTabs.some((t) => t.id === activeTabId);
+    const nextActive = activeStillOpen
+      ? activeTabId
+      : newTabs.find((t) => t.id === tabId)?.id || 'home';
+    set({ tabs: newTabs, activeTabId: nextActive });
+  },
+
+  closeTabsToRight: (tabId: string) => {
+    const { tabs, activeTabId } = get();
+    const targetIdx = tabs.findIndex((t) => t.id === tabId);
+    if (targetIdx === -1) return;
+    const newTabs = tabs.filter(
+      (t, idx) => idx <= targetIdx || t.type === 'home' || Boolean(t.pinned)
+    );
+    const activeStillOpen = newTabs.some((t) => t.id === activeTabId);
+    set({ tabs: newTabs, activeTabId: activeStillOpen ? activeTabId : tabId });
+  },
+
+  closeTabsToLeft: (tabId: string) => {
+    const { tabs, activeTabId } = get();
+    const targetIdx = tabs.findIndex((t) => t.id === tabId);
+    if (targetIdx === -1) return;
+    const newTabs = tabs.filter(
+      (t, idx) => idx >= targetIdx || t.type === 'home' || Boolean(t.pinned)
+    );
+    const activeStillOpen = newTabs.some((t) => t.id === activeTabId);
+    set({ tabs: newTabs, activeTabId: activeStillOpen ? activeTabId : tabId });
+  },
+
+  closeUnpinnedTabs: () => {
+    const { tabs, activeTabId } = get();
+    const newTabs = tabs.filter((t) => t.type === 'home' || Boolean(t.pinned));
+    const activeStillOpen = newTabs.some((t) => t.id === activeTabId);
+    const nextActive = activeStillOpen ? activeTabId : newTabs[newTabs.length - 1]?.id || 'home';
+    set({ tabs: newTabs, activeTabId: nextActive });
+  },
+
+  togglePinTab: (tabId: string) => {
+    if (tabId === 'home') return;
+    const { tabs } = get();
+    if (!tabs.some((t) => t.id === tabId)) return;
+    const updated = tabs.map((t) => {
+      if (t.id !== tabId) return t;
+      if (t.pinned) {
+        const next = { ...t };
+        delete next.pinned;
+        return next;
+      }
+      return { ...t, pinned: true };
+    });
+    set({ tabs: normalizeTabOrder(updated) });
   },
 
   setActiveTab: (tabId: string) => set({ activeTabId: tabId }),
@@ -934,6 +1007,7 @@ useWorkspaceStore.subscribe((state, prev) => {
           title: tab.title,
           repoPath: tab.repoPath,
           projectId: tab.projectId,
+          ...(tab.pinned ? { pinned: true } : {}),
         },
       ];
     }),
