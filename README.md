@@ -1,35 +1,78 @@
 <div align="center">
 
+<img src="public/logo.png" alt="GitTree Logo" width="88" />
+
 # GitTree
 
-**A high-performance, multi-repository desktop Git client built with Tauri v2, Rust, and React.**
+**Managing 20+ Git repos in SourceTree? Stop the freezes.**
+**GitTree is built for multi-repo workflows — local-first, zero account lock-in, powered by Tauri v2, Rust (`libgit2`), and React.**
 
-English | [简体中文](README.zh-CN.md)
+[English](README.md) | [简体中文](README.zh-CN.md)
+
+<p>
+  <a href="https://github.com/yuandaowang/GitTree/stargazers">
+    <img src="https://img.shields.io/github/stars/yuandaowang/GitTree?style=for-the-badge&logo=github&label=Star%20GitTree&color=0d9488" alt="GitHub Stars" />
+  </a>
+  <a href="https://github.com/yuandaowang/GitTree/releases/latest">
+    <img src="https://img.shields.io/github/v/release/yuandaowang/GitTree?style=for-the-badge&color=2563eb" alt="Latest Release" />
+  </a>
+  <a href="https://github.com/yuandaowang/GitTree/actions/workflows/ci.yml">
+    <img src="https://img.shields.io/github/actions/workflow/status/yuandaowang/GitTree/ci.yml?branch=main&style=for-the-badge&label=CI" alt="CI Status" />
+  </a>
+  <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-475569?style=for-the-badge" alt="Platforms" />
+  <a href="LICENSE">
+    <img src="https://img.shields.io/github/license/yuandaowang/GitTree?style=for-the-badge&color=16a34a" alt="MIT License" />
+  </a>
+</p>
+
+<p>
+  <a href="https://github.com/yuandaowang/GitTree/releases/latest"><strong>Download v1.1.0</strong></a>
+  &nbsp;·&nbsp;
+  <a href="#why-gittree-over-sourcetree">Why GitTree over SourceTree?</a>
+  &nbsp;·&nbsp;
+  <a href="#core-features">Features</a>
+  &nbsp;·&nbsp;
+  <a href="#getting-started">Getting Started</a>
+</p>
 
 </div>
 
 ---
 
-## Overview
+<div align="center">
 
-**GitTree** combines a **multi-repository aggregation dashboard** with a **multi-tab single-repository workspace**. Designed for developers managing dozens of local and remote repositories simultaneously (GitHub, GitLab, Gitee, and self-hosted Git servers), GitTree eliminates slow UI freezes, fragmented window management, and mandatory cloud account logins.
+<img src="docs/assets/dashboard.png" alt="GitTree Multi-Repository Aggregation Dashboard" width="100%" />
+
+*See 10+ to 50+ repositories at a glance: 10-state color strips, ahead/behind & dirty counters, 14-day commit sparklines, worktree rows, and pinned workspace tabs.*
+
+</div>
+
+### See It in Action
+
+> Select multiple repos to **Bulk Fetch / Pull / Push** from the bottom dock, track cross-repo momentum in the **53-week Activity Heatmap**, jump into a repo tab with **SVG Commit Graph + Split Hunk Diff**, or press `⌘K` / `Ctrl+K` to navigate anywhere without touching the mouse.
+
+<div align="center">
+  <img src="docs/assets/demo.gif" alt="GitTree Multi-Repo Workflow Demo" width="100%" />
+</div>
 
 ---
 
 ## Why GitTree Over SourceTree?
 
-While SourceTree pioneered visual single-repo Git workflows, managing many repositories in modern daily development exposes several pain points that GitTree directly solves:
+While SourceTree pioneered visual single-repo Git workflows, juggling dozens of microservices, libraries, and worktrees exposes daily bottlenecks that GitTree is engineered to eliminate:
 
 | Capability | GitTree | SourceTree |
 | :--- | :--- | :--- |
-| **Multi-Repo Overview** | **Full Project Dashboard** with 10-tone status color bars & clickable Status Legend, search (`⌘F`), status filters, color-coded labels, grouping (by Label / Folder / Host), Grid & List views, Detail / Simple density, and drag-to-reorder cards | Basic bookmark sidebar/list; checking dirty/ahead/behind status across many repos is slow and fragmented |
-| **Batch Sync Operations** | **Bulk Dock** for multi-select **Bulk Fetch**, **Bulk Pull** (Fast-Forward Only by default, or Rebase when that pull preference is on), and **Bulk Push** with per-repo result breakdown | One repository at a time |
+| **Multi-Repo Overview** | **Full Project Dashboard** with 10-tone status color bars & clickable Status Legend, instant search (`⌘F`), status filters, color-coded labels, grouping (by Label / Folder / Host), Grid & List views, Detail / Simple density, and drag-to-reorder cards | Basic bookmark sidebar/list; checking dirty/ahead/behind status across 20+ repos is slow and fragmented |
+| **Batch Sync Operations** | **Bulk Dock** for multi-select **Bulk Fetch**, **Bulk Pull** (Fast-Forward Only by default, or Rebase when enabled), and **Bulk Push** with itemized per-repo results | One repository at a time |
+| **Multi-Repo Read Performance** | **In-process `git2` (`libgit2`)** on a bounded Tokio thread pool + **cross-platform file watcher (`notify`)** partial refresh—no child-process storms across 50+ repos | Spawns external `git` processes heavily; prone to UI freezes on large repo collections |
 | **Workspace Activity Analytics** | Built-in **Activity Dashboard** with 53-week commit heatmap, streaks, top repos/authors, and a cross-repo timeline that jumps straight to a commit in Graph | Not available |
-| **Multi-Repo Read Performance** | **In-process `git2` (libgit2)** on a bounded Tokio thread pool + **cross-platform real-time file watcher (`notify`)** partial refresh—avoids child-process storms across 50+ repos | Spawns external `git` processes heavily; prone to sluggishness with large repo collections |
 | **Account Requirement** | **Zero account lock-in.** Works offline out of the box and inherits your local SSH Agent, `.gitconfig`, GPG, and system Credential Helper | Historically pushes Atlassian / Bitbucket account setup during onboarding |
-| **Migration & Backup** | Built-in **SourceTree bookmark/group importer** (`NSKeyedArchiver` plist) and **JSON workspace backup export/import** | Manual setup when migrating machines |
+| **Migration & Backup** | Built-in **SourceTree bookmark/group importer** (`NSKeyedArchiver` plist) + recursive folder scanner + **JSON workspace backup export/import** | Manual setup when migrating machines |
 | **Personalization** | Light / Dark / System mode, **8 live-preview Theme Accent Colors**, `English` / `简体中文` i18n, custom external Terminal & Code Editor launchers | Limited legacy UI customization |
-| **Runtime Footprint** | Native OS WebView (**Tauri v2** + **Rust** backend), lightweight memory footprint | Heavy native/legacy wrapper footprint |
+| **Runtime Footprint** | Native OS WebView (**Tauri v2** + **Rust** backend), lightweight memory footprint across macOS, Windows & Linux | Heavy legacy wrapper footprint (no official Linux support) |
+
+> **Switching from SourceTree?** Open **+ Add Project → Import from SourceTree** on macOS to migrate your existing bookmarks and folder groups in one click—or scan your entire workspace directory automatically.
 
 ---
 
@@ -39,13 +82,13 @@ While SourceTree pioneered visual single-repo Git workflows, managing many repos
 - **10-State Visual Status Strip, Status Legend & 14-Day Sparklines**: Instant left border & branch dot cues for `Synced`, `Dirty`, `Needs Push`, `Needs Pull`, `Needs Sync`, `Diverged`, `Error`, `Ready`, `Local Only`, and `Not Configured`, a clickable **Status Legend** modal with live counts and click-to-filter, plus per-card 14-day commit pulse sparklines in Detail view and instant hover tooltips.
 - **Collapsible Linked Worktree & Submodule Rows**: Repositories with linked Git worktrees or `.gitmodules` submodules display expandable sub-lists directly inside the card showing branch/status cues and one-click actions to open a dedicated Workspace tab, Editor, or Terminal.
 - **Workspace Hygiene Scan & Repository Trust**: Audit all tracked repositories for local vs. global `user.name`/`user.email` mismatches, oversized `.git` directories (with one-click `git gc`), and merged/gone branches with batch cleanup; newly discovered repositories enforce an explicit **Trust** guard before running local Git commands or external tools.
-- **Quick Card Actions & Command Palette (`⌘K`)**: Open the local folder, terminal, editor, or remote URL straight from any card, or press `⌘K` to jump across repos, trigger Git actions, or toggle settings.
+- **Quick Card Actions & Command Palette (`⌘K` / `Ctrl+K`)**: Open the local folder, terminal, editor, or remote URL straight from any card, or press `⌘K` to jump across repos, trigger Git actions, or toggle settings.
 - **Smart Filtering, Sorting & Grouping**: Filter by status, multi-select custom labels, favorites, or archived state; sort by custom drag-order, favorites, latest activity, name, or dirty count; switch **Detail / Simple** density and **Grid / List** layout; and group by **Label**, **Parent Folder**, or **Remote Host** (`GitHub`, `Gitee`, `GitLab`, `Custom`, `Local`).
 - **Workspace Auto-Discovery**: Recursive directory scanner (pruning `node_modules`, `target`, `dist`, linked worktrees, and nested `.git`), optional startup auto-scan, and direct `git clone` support.
 - **Bulk Action Dock**: Select multiple repositories to run batch `Fetch`, `Pull` (Fast-Forward Only by default, or Rebase when that pull preference is on), or `Push` (automatically skipping dirty repos on push) with itemized success/failure feedback.
 
 ### 2. Multi-Tab Single-Repository Workspace
-- **Persistent Browser-Style Tabs**: Fixed Home tab + independent repository, worktree, or submodule tabs (`⌘1~9` to switch, `⌘W` to close) preserving each workspace's view mode, commit draft, and diff selection.
+- **Persistent Browser-Style Tabs**: Fixed Home tab + independent repository, worktree, or submodule tabs (`⌘1~9` to switch, `⌘W` to close, right-click context menu to pin or bulk-close) preserving each workspace's view mode, commit draft, and diff selection.
 - **Workspace, Diff, Hunk / Line Staging & Interactive Conflict Editor**:
   - Split **Unstaged** (including untracked) & **Staged** file lists with batch Stage/Unstage/Discard, `.gitignore` rules, and disk deletion.
   - **Interactive Conflict Editor**: Resolve merge/rebase conflicts block-by-block (`Current`, `Incoming`, `Both`, or inline `Manual Edit`), regenerate markers with `diff3`, jump between conflicts, resolve delete-vs-modify conflicts, or fall back to whole-file `ours` / `theirs`.
@@ -87,6 +130,7 @@ While SourceTree pioneered visual single-repo Git workflows, managing many repos
 ```text
 GitTree/
 ├── .github/workflows/          # Cross-platform CI checks & installer release workflows
+├── docs/assets/                # Product screenshots & workflow demo GIF
 ├── src/                        # React + TypeScript + Tailwind CSS v4 frontend
 │   ├── components/
 │   │   ├── common/             # ConfirmDialog, CommandPalette (⌘K) & instant Portal Tooltip
@@ -128,13 +172,24 @@ GitTree/
 
 ## Getting Started
 
-### Prerequisites
+### Install Prebuilt Binaries
+
+Download native installers for **macOS (Apple Silicon & Intel `.dmg`)**, **Windows (`.msi` / `.exe`)**, and **Linux (`.deb` / `.AppImage`)** from the [Latest GitHub Release](https://github.com/yuandaowang/GitTree/releases/latest).
+
+> **macOS Gatekeeper Note (Ad-Hoc Signed)**: Without a paid Apple Developer ID certificate, macOS `.dmg` releases use **ad-hoc signing (`-`)**. On first launch after dragging `GitTree.app` to `/Applications`:
+> - **macOS 15 Sequoia+**: Double-click `GitTree`, click **Done**, then open **System Settings → Privacy & Security** and click **Open Anyway**.
+> - **macOS 14 and earlier**: Right-click `GitTree.app` → **Open**.
+> - **Terminal alternative**: `xattr -cr /Applications/GitTree.app`.
+
+### Build from Source
+
+#### Prerequisites
 - **Node.js** 20+ and **npm**
 - **Rust** toolchain (`rustup`, `cargo`)
 - **Git** installed and available in `PATH`
 - System dependencies required by [Tauri v2](https://v2.tauri.app/start/prerequisites/) (Xcode Command Line Tools on macOS)
 
-### Development
+#### Development
 
 ```bash
 # Install frontend dependencies
@@ -144,7 +199,7 @@ npm install
 npm run tauri dev
 ```
 
-### Build & Verification
+#### Build & Verification
 
 ```bash
 # Run Rust formatting check, linter, and tests (including 50-repo in-process benchmark)
@@ -160,21 +215,23 @@ npm test
 npm run tauri build
 ```
 
-### Cloud Builds & Releases (GitHub Actions)
+#### Cloud Builds & Releases (GitHub Actions)
 
 GitTree ships with cross-platform workflows in [`.github/workflows/`](.github/workflows):
 
 - **Automated CI (`ci.yml`)**: Runs `npm run build`, `npm test`, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test` on `macos-latest`, `windows-latest`, and `ubuntu-22.04` for every push/PR to `main`.
-- **Multi-Platform Installer Build (`release.yml`)**: Builds native installers for **macOS Apple Silicon (`.dmg`)**, **macOS Intel (`.dmg`)**, **Windows x64 (`.msi` & `-setup.exe`)**, and **Ubuntu x64 (`.deb` & `.AppImage`)**:
-  - **Manual build**: Trigger **Actions → Build & Release Installers → Run workflow** to download installers from Workflow Artifacts.
-  - **Tag release**: Push a version tag (e.g., `git tag v1.0.0 && git push origin v1.0.0`) to automatically create a Draft GitHub Release with all installers attached.
-- **macOS Gatekeeper Note (Ad-Hoc Signed)**: Without a paid Apple Developer ID certificate, macOS `.dmg` releases use **ad-hoc signing (`-`)** so they are not flagged as damaged. On first launch after dragging `GitTree.app` to `/Applications`:
-  - **macOS 15 Sequoia+**: Double-click `GitTree` once, click **Done**, then open **System Settings → Privacy & Security** and click **Open Anyway**.
-  - **macOS 14 and earlier**: Right-click `GitTree.app` → **Open**.
-  - **Terminal alternative**: `xattr -cr /Applications/GitTree.app`.
+- **Multi-Platform Installer Build (`release.yml`)**: Builds native installers for **macOS Apple Silicon (`.dmg`)**, **macOS Intel (`.dmg`)**, **Windows x64 (`.msi` & `-setup.exe`)**, and **Ubuntu x64 (`.deb` & `.AppImage`)** on version tag push (`v*`) or manual `workflow_dispatch`.
 
 ---
 
 ## License
 
 Released under the [MIT License](LICENSE).
+
+<div align="center">
+  <br />
+  <p>If GitTree saves you from SourceTree freezes and tab chaos, consider giving it a ⭐!</p>
+  <a href="https://github.com/yuandaowang/GitTree/stargazers">
+    <img src="https://img.shields.io/github/stars/yuandaowang/GitTree?style=social" alt="Star GitTree on GitHub" />
+  </a>
+</div>
