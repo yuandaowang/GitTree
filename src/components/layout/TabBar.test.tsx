@@ -16,6 +16,9 @@ beforeEach(() => {
     projects: [],
     isRefreshingAll: false,
     isDark: false,
+    updateInfo: null,
+    skippedUpdateVersion: null,
+    isUpdateModalOpen: false,
   });
 });
 
@@ -335,5 +338,46 @@ describe('TabBar context menu and pinning', () => {
       'repo-4',
     ]);
     expect(useWorkspaceStore.getState().activeTabId).toBe('repo-1');
+  });
+});
+
+describe('TabBar update badge', () => {
+  it('shows update pill only when a non-skipped newer release is available and opens the modal on click', () => {
+    useWorkspaceStore.setState({
+      updateInfo: {
+        hasUpdate: true,
+        currentVersion: '1.1.1',
+        latestVersion: '1.1.2',
+        releaseUrl: 'https://github.com/yuandaowang/GitTree/releases/tag/v1.1.2',
+      },
+      skippedUpdateVersion: null,
+      isUpdateModalOpen: false,
+    });
+
+    const { rerender } = render(
+      <TabBar
+        onAddProject={vi.fn()}
+        onOpenSettings={vi.fn()}
+        onOpenCommandPalette={vi.fn()}
+      />
+    );
+
+    const pill = screen.getByRole('button', { name: '发现新版本 v1.1.2，点击查看更新详情' });
+    expect(pill).toHaveTextContent('v1.1.2 可用');
+    fireEvent.click(pill);
+    expect(useWorkspaceStore.getState().isUpdateModalOpen).toBe(true);
+
+    // Skipping the version hides the badge
+    act(() => {
+      useWorkspaceStore.getState().skipUpdateVersion('1.1.2');
+    });
+    rerender(
+      <TabBar
+        onAddProject={vi.fn()}
+        onOpenSettings={vi.fn()}
+        onOpenCommandPalette={vi.fn()}
+      />
+    );
+    expect(screen.queryByText('v1.1.2 可用')).not.toBeInTheDocument();
   });
 });

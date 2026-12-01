@@ -4,6 +4,7 @@ pub mod importer;
 pub mod models;
 pub mod scanner;
 pub mod store;
+pub mod updater;
 pub mod watcher;
 
 use commands::AppState;
@@ -148,6 +149,8 @@ pub fn run() {
             commands::open_in_editor,
             commands::open_in_finder,
             commands::open_external_url,
+            commands::get_app_version,
+            commands::check_for_updates,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

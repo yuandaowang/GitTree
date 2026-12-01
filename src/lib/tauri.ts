@@ -16,6 +16,7 @@ import type {
   SubmoduleInfo,
   GlobalGitIdentity,
   DiagnosticsInfo,
+  UpdateCheckResult,
   WorkspaceImportResult,
   AppSettings,
   WorkspaceActivitySummary,
@@ -373,4 +374,6 @@ export const tauriApi = {
   openInEditor: (path: string) => invoke<void>('open_in_editor', { path }),
   openInFinder: (path: string) => invoke<void>('open_in_finder', { path }),
   openExternalUrl: (url: string) => invoke<void>('open_external_url', { url }),
+  getAppVersion: () => invoke<string>('get_app_version'),
+  checkForUpdates: () => invoke<UpdateCheckResult>('check_for_updates'),
 };

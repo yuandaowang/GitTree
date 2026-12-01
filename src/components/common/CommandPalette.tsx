@@ -32,6 +32,7 @@ import {
   Layers,
   SearchCode,
   Palette,
+  ArrowUpCircle,
 } from 'lucide-react';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { useRepoStore } from '../../stores/useRepoStore';
@@ -373,6 +374,15 @@ export function CommandPalette({
         keywords: 'language zh en chinese english',
         icon: <Languages className="w-4 h-4 text-gray-500" />,
         run: toggleLanguage,
+      },
+      {
+        id: 'ws-check-updates',
+        group: 'workspace',
+        title: t('commandPalette.items.checkUpdates'),
+        subtitle: t('commandPalette.items.checkUpdatesSubtitle'),
+        keywords: 'update release version github check',
+        icon: <ArrowUpCircle className="w-4 h-4 text-teal-600" />,
+        run: () => void useWorkspaceStore.getState().checkForUpdates({ manual: true }),
       },
       {
         id: 'ws-settings',

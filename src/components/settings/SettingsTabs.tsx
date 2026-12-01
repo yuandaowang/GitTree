@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import toast from 'react-hot-toast';
+import { useShallow } from 'zustand/react/shallow';
 import {
   FolderPlus,
   FolderSearch,
@@ -11,11 +12,15 @@ import {
   Upload,
   Activity,
   Check,
+  ArrowUpCircle,
+  RefreshCw,
 } from 'lucide-react';
 import type { AppSettings, DiagnosticsInfo, DiffViewMode, LanguagePreference } from '../../types';
 import { ACCENT_COLOR_PRESETS } from '../../lib/settings';
 import { parseProtectedBranches } from '../../lib/protectedBranch';
 import { tauriApi } from '../../lib/tauri';
+import { getVisibleAvailableUpdate } from '../../lib/updater';
+import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 
 interface TabProps {
   draft: AppSettings;
@@ -109,6 +114,31 @@ function BranchListInput({
 
 export function GeneralTab({ draft, updateDraft }: TabProps) {
   const { t } = useTranslation(['settings', 'common']);
+  const {
+    appVersion,
+    isCheckingUpdate,
+    updateInfo,
+    skippedUpdateVersion,
+    loadAppVersion,
+    checkForUpdates,
+    openUpdateModal,
+  } = useWorkspaceStore(
+    useShallow((s) => ({
+      appVersion: s.appVersion,
+      isCheckingUpdate: s.isCheckingUpdate,
+      updateInfo: s.updateInfo,
+      skippedUpdateVersion: s.skippedUpdateVersion,
+      loadAppVersion: s.loadAppVersion,
+      checkForUpdates: s.checkForUpdates,
+      openUpdateModal: s.openUpdateModal,
+    }))
+  );
+
+  useEffect(() => {
+    void loadAppVersion();
+  }, [loadAppVersion]);
+
+  const visibleUpdate = getVisibleAvailableUpdate(updateInfo, skippedUpdateVersion);
 
   return (
     <div className="space-y-5">
@@ -179,6 +209,54 @@ export function GeneralTab({ draft, updateDraft }: TabProps) {
         checked={draft.confirmBeforeDiscard}
         onChange={(checked) => updateDraft('confirmBeforeDiscard', checked)}
       />
+
+      <SettingsToggle
+        label={t('settings:checkUpdatesOnStartup')}
+        description={t('settings:checkUpdatesOnStartupDesc')}
+        checked={draft.checkUpdatesOnStartup}
+        onChange={(checked) => updateDraft('checkUpdatesOnStartup', checked)}
+      />
+
+      <div className="p-3.5 rounded-xl bg-gray-50/80 dark:bg-gray-800/40 border border-gray-200/80 dark:border-gray-800 flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-0.5">
+          <div className="font-semibold text-gray-800 dark:text-gray-200 flex items-center gap-2">
+            <span>{t('settings:update.sectionTitle')}</span>
+            <span className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300">
+              {appVersion ? `v${appVersion}` : '...'}
+            </span>
+          </div>
+          <div className="text-[11px] text-gray-500 dark:text-gray-400">
+            {t('settings:update.currentVersion')}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {visibleUpdate ? (
+            <button
+              type="button"
+              onClick={openUpdateModal}
+              className="px-2.5 py-1.5 rounded-lg bg-teal-50 dark:bg-teal-950/60 hover:bg-teal-100 dark:hover:bg-teal-900/60 border border-teal-200 dark:border-teal-800 text-teal-700 dark:text-teal-300 font-semibold inline-flex items-center gap-1.5"
+            >
+              <ArrowUpCircle className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                {t('settings:update.availableBadge', { version: visibleUpdate.latestVersion })}
+              </span>
+            </button>
+          ) : null}
+
+          <button
+            type="button"
+            disabled={isCheckingUpdate}
+            onClick={() => void checkForUpdates({ manual: true })}
+            className="px-3 py-1.5 rounded-lg bg-white dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-200 font-medium inline-flex items-center gap-1.5 disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isCheckingUpdate ? 'animate-spin' : ''}`} />
+            <span>
+              {isCheckingUpdate ? t('settings:update.checking') : t('settings:update.checkNow')}
+            </span>
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

@@ -401,6 +401,18 @@ pub struct DiagnosticsInfo {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct UpdateCheckResult {
+    pub has_update: bool,
+    pub current_version: String,
+    pub latest_version: String,
+    pub release_name: Option<String>,
+    pub release_url: String,
+    pub release_notes: Option<String>,
+    pub published_at: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct WorkspaceBackupBundle {
     pub version: u32,
     pub exported_at: String,
@@ -756,6 +768,8 @@ pub struct AppSettings {
     pub confirm_before_discard: bool,
     #[serde(default = "default_protected_branches")]
     pub protected_branches: Vec<String>,
+    #[serde(default = "default_true")]
+    pub check_updates_on_startup: bool,
 }
 
 impl AppSettings {
@@ -824,6 +838,7 @@ impl Default for AppSettings {
             commit_graph_page_size: default_commit_graph_page_size(),
             confirm_before_discard: true,
             protected_branches: default_protected_branches(),
+            check_updates_on_startup: true,
         }
     }
 }
@@ -903,6 +918,7 @@ mod tests {
         assert_eq!(parsed.max_diff_lines, 3000);
         assert_eq!(parsed.commit_graph_page_size, 300);
         assert!(parsed.confirm_before_discard);
+        assert!(parsed.check_updates_on_startup);
     }
 
     #[test]

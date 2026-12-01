@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
+import { getVisibleAvailableUpdate } from '../../lib/updater';
 import { Tooltip } from '../common/Tooltip';
 import { TabContextMenu, type TabContextTarget } from './TabContextMenu';
 import {
@@ -14,6 +15,7 @@ import {
   Settings,
   Languages,
   Command,
+  ArrowUpCircle,
 } from 'lucide-react';
 
 interface TabBarProps {
@@ -28,7 +30,7 @@ const ICON_BUTTON_CLASS =
   'p-1.5 rounded-md text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/70 dark:hover:bg-gray-800 transition-colors';
 
 export function TabBar({ onAddProject, onOpenSettings, onOpenCommandPalette }: TabBarProps) {
-  const { t } = useTranslation(['dashboard', 'common']);
+  const { t } = useTranslation(['dashboard', 'common', 'settings']);
   const {
     tabs,
     activeTabId,
@@ -41,6 +43,9 @@ export function TabBar({ onAddProject, onOpenSettings, onOpenCommandPalette }: T
     isDark,
     toggleTheme,
     toggleLanguage,
+    updateInfo,
+    skippedUpdateVersion,
+    openUpdateModal,
   } = useWorkspaceStore(
     useShallow((s) => ({
       tabs: s.tabs,
@@ -54,8 +59,13 @@ export function TabBar({ onAddProject, onOpenSettings, onOpenCommandPalette }: T
       isDark: s.isDark,
       toggleTheme: s.toggleTheme,
       toggleLanguage: s.toggleLanguage,
+      updateInfo: s.updateInfo,
+      skippedUpdateVersion: s.skippedUpdateVersion,
+      openUpdateModal: s.openUpdateModal,
     }))
   );
+
+  const visibleUpdate = getVisibleAvailableUpdate(updateInfo, skippedUpdateVersion);
 
   const activeTabRef = useRef<HTMLDivElement | null>(null);
   const [contextTarget, setContextTarget] = useState<TabContextTarget | null>(null);
@@ -181,6 +191,29 @@ export function TabBar({ onAddProject, onOpenSettings, onOpenCommandPalette }: T
 
       {/* Right Quick Controls */}
       <div className="flex items-center gap-1.5 shrink-0">
+        {visibleUpdate ? (
+          <Tooltip
+            content={t('settings:update.availableTooltip', {
+              version: visibleUpdate.latestVersion,
+            })}
+            placement="bottom"
+          >
+            <button
+              type="button"
+              onClick={openUpdateModal}
+              aria-label={t('settings:update.availableTooltip', {
+                version: visibleUpdate.latestVersion,
+              })}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-semibold bg-teal-50 dark:bg-teal-950/70 text-teal-700 dark:text-teal-300 border border-teal-200/80 dark:border-teal-800 hover:bg-teal-100 dark:hover:bg-teal-900/70 transition-colors whitespace-nowrap shrink-0"
+            >
+              <ArrowUpCircle className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                {t('settings:update.availableBadge', { version: visibleUpdate.latestVersion })}
+              </span>
+            </button>
+          </Tooltip>
+        ) : null}
+
         <Tooltip content={t('common:commandPalette.triggerTooltip', { mod: MOD })} placement="bottom">
           <button
             type="button"

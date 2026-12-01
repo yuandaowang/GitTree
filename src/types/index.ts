@@ -190,6 +190,16 @@ export interface DiagnosticsInfo {
   projectCount: number;
 }
 
+export interface UpdateCheckResult {
+  hasUpdate: boolean;
+  currentVersion: string;
+  latestVersion: string;
+  releaseName?: string | null;
+  releaseUrl: string;
+  releaseNotes?: string | null;
+  publishedAt?: string | null;
+}
+
 export interface WorkspaceImportResult {
   importedCount: number;
   totalProjects: number;
@@ -237,6 +247,7 @@ export interface AppSettings {
   commitGraphPageSize: number;
   confirmBeforeDiscard: boolean;
   protectedBranches: string[];
+  checkUpdatesOnStartup: boolean;
 }
 
 export interface DailyCommitBucket {

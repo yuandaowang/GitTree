@@ -42,5 +42,7 @@ describe('normalizeAppSettings', () => {
       ...DEFAULT_APP_SETTINGS,
       accentColor: 'teal',
     });
+    expect(normalizeAppSettings(null).checkUpdatesOnStartup).toBe(true);
+    expect(normalizeAppSettings({ checkUpdatesOnStartup: false }).checkUpdatesOnStartup).toBe(false);
   });
 });

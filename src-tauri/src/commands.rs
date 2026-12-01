@@ -6,10 +6,12 @@ use crate::models::{
     DiagnosticsInfo, DiffFile, DiffHunk, FileBlameResult, FileChange, GitExecResult,
     GlobalGitIdentity, Project, ProjectStatus, RebaseStateInfo, RebaseTodoItem, ReflogEntry,
     RemoteHost, RemoteInfo, RepoCompareSummary, RepoInsightsSummary, StashInfo, TagInfo,
-    WorkspaceActivitySummary, WorkspaceHygieneSummary, WorkspaceImportResult, WorktreeInfo,
+    UpdateCheckResult, WorkspaceActivitySummary, WorkspaceHygieneSummary, WorkspaceImportResult,
+    WorktreeInfo,
 };
 use crate::scanner::RepositoryScanner;
 use crate::store::ProjectStore;
+use crate::updater::check_github_latest_release;
 use crate::watcher::RepoWatcher;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Component, Path, PathBuf};
@@ -2081,6 +2083,16 @@ pub async fn open_in_finder(state: State<'_, AppState>, path: String) -> Result<
             .map_err(|e| e.to_string())?;
     }
     Ok(())
+}
+
+#[tauri::command]
+pub fn get_app_version() -> String {
+    env!("CARGO_PKG_VERSION").to_string()
+}
+
+#[tauri::command]
+pub async fn check_for_updates() -> Result<UpdateCheckResult, String> {
+    check_github_latest_release(env!("CARGO_PKG_VERSION")).await
 }
 
 #[tauri::command]

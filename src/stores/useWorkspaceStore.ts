@@ -4,9 +4,17 @@ import type {
   LanguagePreference,
   Project,
   ProjectStatus,
+  UpdateCheckResult,
   WorktreeInfo,
 } from '../types';
 import { tauriApi } from '../lib/tauri';
+import {
+  isUpdateVersionSkipped,
+  readSkippedUpdateVersion,
+  recordUpdateCheckTimestamp,
+  shouldRunAutoUpdateCheck,
+  writeSkippedUpdateVersion,
+} from '../lib/updater';
 import {
   DEFAULT_APP_SETTINGS,
   applyAccentColor,
@@ -177,6 +185,18 @@ interface WorkspaceState {
   toggleLanguage: () => void;
   isDark: boolean;
   toggleTheme: () => void;
+
+  // App Update Check
+  appVersion: string | null;
+  updateInfo: UpdateCheckResult | null;
+  skippedUpdateVersion: string | null;
+  isCheckingUpdate: boolean;
+  isUpdateModalOpen: boolean;
+  loadAppVersion: () => Promise<void>;
+  checkForUpdates: (options?: { manual?: boolean }) => Promise<UpdateCheckResult | null>;
+  skipUpdateVersion: (version: string) => void;
+  openUpdateModal: () => void;
+  closeUpdateModal: () => void;
 }
 
 function applyThemeMode(mode: 'light' | 'dark' | 'system') {
@@ -964,6 +984,71 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     set({ isDark: nextDark, settings: nextSettings });
     void tauriApi.saveSettings(nextSettings).catch(() => undefined);
   },
+
+  appVersion: null,
+  updateInfo: null,
+  skippedUpdateVersion: readSkippedUpdateVersion(),
+  isCheckingUpdate: false,
+  isUpdateModalOpen: false,
+
+  loadAppVersion: async () => {
+    if (get().appVersion) return;
+    try {
+      const version = await tauriApi.getAppVersion();
+      if (version) {
+        set({ appVersion: version });
+      }
+    } catch {
+      // ignore in non-Tauri test environments
+    }
+  },
+
+  checkForUpdates: async (options) => {
+    const manual = Boolean(options?.manual);
+    if (!manual && !shouldRunAutoUpdateCheck(get().settings.checkUpdatesOnStartup)) {
+      return null;
+    }
+    if (get().isCheckingUpdate) {
+      return null;
+    }
+
+    set({ isCheckingUpdate: true });
+    recordUpdateCheckTimestamp();
+    try {
+      const res = await tauriApi.checkForUpdates();
+      const nextSkipped =
+        manual && res.hasUpdate && isUpdateVersionSkipped(res.latestVersion, get().skippedUpdateVersion)
+          ? writeSkippedUpdateVersion(null)
+          : get().skippedUpdateVersion;
+
+      set({
+        appVersion: res.currentVersion,
+        updateInfo: res,
+        skippedUpdateVersion: nextSkipped,
+        isCheckingUpdate: false,
+        ...(manual && res.hasUpdate ? { isUpdateModalOpen: true } : {}),
+      });
+
+      if (manual && !res.hasUpdate) {
+        toast.success(i18n.t('settings:update.upToDate', { version: res.currentVersion }));
+      }
+      return res;
+    } catch (e: unknown) {
+      set({ isCheckingUpdate: false });
+      if (manual) {
+        toast.error(i18n.t('settings:update.checkFailed', { error: String(e) }));
+      }
+      return null;
+    }
+  },
+
+  skipUpdateVersion: (version: string) => {
+    const persisted = writeSkippedUpdateVersion(version);
+    set({ skippedUpdateVersion: persisted, isUpdateModalOpen: false });
+  },
+
+  openUpdateModal: () => set({ isUpdateModalOpen: true }),
+  closeUpdateModal: () => set({ isUpdateModalOpen: false }),
 }));
 
 useWorkspaceStore.subscribe((state, prev) => {

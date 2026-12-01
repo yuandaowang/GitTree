@@ -87,6 +87,8 @@
       "addProject": "添加 / 扫描 / 克隆仓库",
       "toggleTheme": "切换浅色 / 深色主题",
       "toggleLanguage": "切换界面语言",
+      "checkUpdates": "检查应用更新",
+      "checkUpdatesSubtitle": "查询 GitHub Releases 是否有新版本",
       "openSettings": "打开设置中心"
     }
   },

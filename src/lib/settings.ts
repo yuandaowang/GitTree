@@ -70,6 +70,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   commitGraphPageSize: 300,
   confirmBeforeDiscard: true,
   protectedBranches: ['main', 'master'],
+  checkUpdatesOnStartup: true,
 };
 
 function clampInt(value: unknown, fallback: number, min: number, max: number): number {
@@ -140,5 +141,6 @@ export function normalizeAppSettings(
       raw?.protectedBranches,
       Boolean(raw && Object.prototype.hasOwnProperty.call(raw, 'protectedBranches'))
     ),
+    checkUpdatesOnStartup: merged.checkUpdatesOnStartup ?? true,
   };
 }

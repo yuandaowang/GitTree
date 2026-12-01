@@ -15,6 +15,7 @@ import { CommandPalette } from './components/common/CommandPalette';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { WorkspaceHygieneModal } from './components/dashboard/WorkspaceHygieneModal';
 import { StatusLegendModal } from './components/dashboard/StatusLegendModal';
+import { UpdateModal } from './components/common/UpdateModal';
 import toast, {
   Toaster,
   ToastBar,
@@ -43,6 +44,8 @@ export default function App() {
     selectAll,
     clearSelection,
     selectedProjectIds,
+    loadAppVersion,
+    checkForUpdates,
   } = useWorkspaceStore(
     useShallow((s) => ({
       tabs: s.tabs,
@@ -63,6 +66,8 @@ export default function App() {
       selectAll: s.selectAll,
       clearSelection: s.clearSelection,
       selectedProjectIds: s.selectedProjectIds,
+      loadAppVersion: s.loadAppVersion,
+      checkForUpdates: s.checkForUpdates,
     }))
   );
 
@@ -72,12 +77,25 @@ export default function App() {
   const [isHygieneOpen, setIsHygieneOpen] = useState(false);
   const [isStatusLegendOpen, setIsStatusLegendOpen] = useState(false);
   const startupScanDoneRef = useRef(false);
+  const startupUpdateCheckDoneRef = useRef(false);
 
   // Initial load + settings
   useEffect(() => {
+    void loadAppVersion();
     void loadSettings();
     void loadProjects().then(() => refreshAllProjects(true));
-  }, [loadProjects, loadSettings, refreshAllProjects]);
+  }, [loadAppVersion, loadProjects, loadSettings, refreshAllProjects]);
+
+  // Optional one-shot silent GitHub Release check on startup
+  useEffect(() => {
+    if (!settingsLoaded || startupUpdateCheckDoneRef.current) return;
+    startupUpdateCheckDoneRef.current = true;
+    if (!settings.checkUpdatesOnStartup) return;
+    const timer = window.setTimeout(() => {
+      void checkForUpdates({ manual: false });
+    }, 3500);
+    return () => window.clearTimeout(timer);
+  }, [settingsLoaded, settings.checkUpdatesOnStartup, checkForUpdates]);
 
   // Optional one-shot auto-scan of configured directories on startup
   useEffect(() => {
@@ -249,6 +267,13 @@ export default function App() {
 
       // Esc: Close modals or clear selection
       if (e.key === 'Escape' && !e.isComposing) {
+        const ws = useWorkspaceStore.getState();
+        if (ws.isUpdateModalOpen) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          ws.closeUpdateModal();
+          return;
+        }
         if (isCommandPaletteOpen) {
           e.preventDefault();
           e.stopImmediatePropagation();
@@ -423,6 +448,9 @@ export default function App() {
 
       {/* Global Settings Modal */}
       <SettingsModal isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} />
+
+      {/* App Update Details Modal */}
+      <UpdateModal />
 
       {/* Global Confirmation Modal */}
       <ConfirmDialog />
