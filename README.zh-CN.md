@@ -26,7 +26,7 @@
 </p>
 
 <p>
-  <a href="https://github.com/yuandaowang/GitTree/releases/latest"><strong>下载 v1.1.1 安装包</strong></a>
+  <a href="https://github.com/yuandaowang/GitTree/releases/latest"><strong>下载 v1.1.2 安装包</strong></a>
   &nbsp;·&nbsp;
   <a href="#相比-sourcetree-的核心优势">为什么选 GitTree</a>
   &nbsp;·&nbsp;
