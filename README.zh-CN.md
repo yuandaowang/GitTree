@@ -224,6 +224,12 @@ npm run tauri build
 
 ---
 
+## 代码签名与隐私政策
+
+- **代码签名政策**：参见 [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md)。
+  - 免费代码签名由 [SignPath.io](https://signpath.io) 提供，证书由 [SignPath Foundation](https://signpath.org) 签发。
+- **隐私政策**：参见 [PRIVACY.md](PRIVACY.md)。GitTree 采用纯本地优先架构，不收集任何遥测或用户个人数据。
+
 ## 开源协议
 
 基于 [MIT License](LICENSE) 开源。

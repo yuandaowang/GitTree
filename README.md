@@ -224,6 +224,12 @@ GitTree ships with cross-platform workflows in [`.github/workflows/`](.github/wo
 
 ---
 
+## Code Signing & Privacy
+
+- **Code Signing Policy**: See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
+  - Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+- **Privacy Policy**: See [PRIVACY.md](PRIVACY.md). GitTree is 100% local-first and collects no telemetry or user data.
+
 ## License
 
 Released under the [MIT License](LICENSE).
