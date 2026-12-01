@@ -5,6 +5,7 @@ import { AlertTriangle, RotateCcw, ArrowLeft } from 'lucide-react';
 interface ErrorBoundaryProps {
   children: ReactNode;
   resetKey?: string | number;
+  fullScreen?: boolean;
   onRecover?: () => void;
   recoverLabel?: string;
 }
@@ -15,11 +16,13 @@ interface ErrorBoundaryState {
 
 function ErrorFallback({
   error,
+  fullScreen,
   onRetry,
   onRecover,
   recoverLabel,
 }: {
   error: Error;
+  fullScreen?: boolean;
   onRetry: () => void;
   onRecover?: () => void;
   recoverLabel?: string;
@@ -27,7 +30,13 @@ function ErrorFallback({
   const { t } = useTranslation('common');
 
   return (
-    <div className="flex-1 flex items-center justify-center p-6">
+    <div
+      className={
+        fullScreen
+          ? 'min-h-screen w-screen flex items-center justify-center p-6 bg-gray-50 dark:bg-gray-950 text-gray-900 dark:text-gray-100'
+          : 'flex-1 flex items-center justify-center p-6'
+      }
+    >
       <div className="max-w-md w-full bg-white dark:bg-gray-900 border border-rose-200 dark:border-rose-900/60 rounded-xl p-5 shadow-xs space-y-3 text-center">
         <div className="w-10 h-10 rounded-full bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 mx-auto flex items-center justify-center">
           <AlertTriangle className="w-5 h-5" />
@@ -93,8 +102,8 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   };
 
   private handleRecover = () => {
-    this.setState({ error: null });
     this.props.onRecover?.();
+    this.setState({ error: null });
   };
 
   render() {
@@ -102,6 +111,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       return (
         <ErrorFallback
           error={this.state.error}
+          fullScreen={this.props.fullScreen}
           onRetry={this.handleRetry}
           onRecover={this.props.onRecover ? this.handleRecover : undefined}
           recoverLabel={this.props.recoverLabel}
