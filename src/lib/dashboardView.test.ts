@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Project, ProjectStatus } from '../types';
 import {
+  DEFAULT_VIEW_PREF,
   filterProjects,
   groupProjects,
   pruneSelectedProjectIds,
@@ -9,6 +10,7 @@ import {
   sortProjects,
   submoduleTabTarget,
   writeDashboardView,
+  writeWorkspaceSession,
   type DashboardFilterCriteria,
 } from './dashboardView';
 
@@ -290,5 +292,20 @@ describe('groupProjects', () => {
       ['GITHUB', ['gh']],
       ['LOCAL', ['legacy']],
     ]);
+  });
+});
+
+describe('localStorage write resilience', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('swallows QuotaExceededError in writeDashboardView and writeWorkspaceSession', () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Quota exceeded', 'QuotaExceededError');
+    });
+
+    expect(() => writeDashboardView(DEFAULT_VIEW_PREF)).not.toThrow();
+    expect(() => writeWorkspaceSession({ activeTabId: 'home', tabs: [] })).not.toThrow();
   });
 });

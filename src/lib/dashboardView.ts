@@ -184,7 +184,11 @@ export function readDashboardView(): DashboardViewPreference {
 }
 
 export function writeDashboardView(pref: DashboardViewPreference) {
-  localStorage.setItem(DASHBOARD_VIEW_KEY, JSON.stringify(pref));
+  try {
+    localStorage.setItem(DASHBOARD_VIEW_KEY, JSON.stringify(pref));
+  } catch {
+    // ignore storage quota/access errors
+  }
 }
 
 export interface PersistedRepoTab {
@@ -227,7 +231,11 @@ export function readWorkspaceSession(): PersistedWorkspaceSession | null {
 }
 
 export function writeWorkspaceSession(session: PersistedWorkspaceSession) {
-  localStorage.setItem(WORKSPACE_SESSION_KEY, JSON.stringify(session));
+  try {
+    localStorage.setItem(WORKSPACE_SESSION_KEY, JSON.stringify(session));
+  } catch {
+    // ignore storage quota/access errors
+  }
 }
 
 /** Drop tabs whose project was removed, and refresh paths from the current project list. */
