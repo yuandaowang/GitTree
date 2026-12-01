@@ -1603,13 +1603,16 @@ pub async fn get_settings(state: State<'_, AppState>) -> Result<AppSettings, Str
 
 #[tauri::command]
 pub async fn save_settings(
+    app: AppHandle,
     state: State<'_, AppState>,
     settings: AppSettings,
 ) -> Result<(), String> {
     state
         .store
         .save_settings(&settings)
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    crate::update_tray_menu_language(&app, &settings.language);
+    Ok(())
 }
 
 #[tauri::command]
@@ -2088,6 +2091,11 @@ pub async fn open_in_finder(state: State<'_, AppState>, path: String) -> Result<
 #[tauri::command]
 pub fn get_app_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
+}
+
+#[tauri::command]
+pub fn hide_main_window(app: AppHandle) {
+    crate::hide_main_window(&app);
 }
 
 #[tauri::command]

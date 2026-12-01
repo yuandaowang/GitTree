@@ -163,7 +163,7 @@ GitTree/
 | `⌘D` / `Ctrl+D` | Toggle Light / Dark theme |
 | `⌘,` / `Ctrl+,` | Open Settings |
 | `⌘1` ~ `⌘9` | Switch workspace tab by position |
-| `⌘W` / `Ctrl+W` | Close active repository tab |
+| `⌘W` / `Ctrl+W` | Close active repository tab, or hide window to background on Home |
 | `⌘A` / `Ctrl+A` | Select all projects on Dashboard |
 | `⌘Enter` / `Ctrl+Enter` | Commit staged changes (when focused in commit box) |
 | `Esc` | Close active dialog or clear selection |

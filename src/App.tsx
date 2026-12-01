@@ -6,6 +6,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useWorkspaceStore } from './stores/useWorkspaceStore';
 import { useRepoStore } from './stores/useRepoStore';
 import { filterProjects } from './lib/dashboardView';
+import { tauriApi } from './lib/tauri';
 import { TabBar } from './components/layout/TabBar';
 import { Dashboard } from './components/dashboard/Dashboard';
 import { RepoWorkspace } from './components/repo/RepoWorkspace';
@@ -213,11 +214,13 @@ export default function App() {
         return;
       }
 
-      // ⌘W: Close current Repo Tab
-      if (mod && e.key === 'w') {
+      // ⌘W / Ctrl+W: Close current Repo Tab, or hide main window on Home tab
+      if (mod && e.key.toLowerCase() === 'w' && !e.shiftKey && !e.altKey) {
+        e.preventDefault();
         if (activeTabId !== 'home') {
-          e.preventDefault();
           closeTab(activeTabId);
+        } else {
+          void tauriApi.hideMainWindow();
         }
         return;
       }

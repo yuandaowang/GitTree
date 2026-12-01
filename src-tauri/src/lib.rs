@@ -9,17 +9,158 @@ pub mod watcher;
 
 use commands::AppState;
 use git::GitPool;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use store::ProjectStore;
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::Manager;
 use watcher::RepoWatcher;
+
+const TRAY_MENU_SHOW_ID: &str = "tray_show_main_window";
+const TRAY_MENU_QUIT_ID: &str = "tray_quit_app";
+
+pub(crate) struct TrayState {
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    available: AtomicBool,
+    show_item: Mutex<Option<MenuItem<tauri::Wry>>>,
+    quit_item: Mutex<Option<MenuItem<tauri::Wry>>>,
+}
+
+impl Default for TrayState {
+    fn default() -> Self {
+        Self {
+            available: AtomicBool::new(false),
+            show_item: Mutex::new(None),
+            quit_item: Mutex::new(None),
+        }
+    }
+}
+
+pub(crate) fn tray_menu_labels(language: &str) -> (&'static str, &'static str) {
+    let prefer_zh = match language {
+        "zh-CN" => true,
+        "en-US" => false,
+        _ => std::env::var("LC_ALL")
+            .or_else(|_| std::env::var("LANG"))
+            .map(|val| val.to_lowercase().starts_with("zh"))
+            .unwrap_or(false),
+    };
+    if prefer_zh {
+        ("显示 GitTree", "退出 GitTree")
+    } else {
+        ("Show GitTree", "Quit GitTree")
+    }
+}
+
+pub(crate) fn update_tray_menu_language(app: &tauri::AppHandle, language: &str) {
+    let Some(tray_state) = app.try_state::<TrayState>() else {
+        return;
+    };
+    let (show_label, quit_label) = tray_menu_labels(language);
+    if let Ok(guard) = tray_state.show_item.lock() {
+        if let Some(item) = guard.as_ref() {
+            let _ = item.set_text(show_label);
+        }
+    }
+    if let Ok(guard) = tray_state.quit_item.lock() {
+        if let Some(item) = guard.as_ref() {
+            let _ = item.set_text(quit_label);
+        }
+    };
+}
+
+pub(crate) fn can_hide_to_background(app: &tauri::AppHandle) -> bool {
+    if cfg!(target_os = "macos") {
+        true
+    } else {
+        app.try_state::<TrayState>()
+            .map(|state| state.available.load(Ordering::Relaxed))
+            .unwrap_or(false)
+    }
+}
+
+pub(crate) fn show_main_window(app: &tauri::AppHandle) {
+    #[cfg(target_os = "macos")]
+    let _ = app.show();
+
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+pub(crate) fn hide_main_window(app: &tauri::AppHandle) {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    if !can_hide_to_background(app) {
+        let _ = window.minimize();
+        return;
+    }
+
+    #[cfg(target_os = "macos")]
+    if window.is_fullscreen().unwrap_or(false) {
+        let _ = app.hide();
+        return;
+    }
+
+    let _ = window.hide();
+}
+
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+fn setup_system_tray(app: &tauri::App, language: &str) -> tauri::Result<()> {
+    let (show_label, quit_label) = tray_menu_labels(language);
+    let show_item = MenuItem::with_id(app, TRAY_MENU_SHOW_ID, show_label, true, None::<&str>)?;
+    let quit_item = MenuItem::with_id(app, TRAY_MENU_QUIT_ID, quit_label, true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&show_item, &quit_item])?;
+
+    let mut builder = TrayIconBuilder::with_id("main-tray")
+        .tooltip("GitTree")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            TRAY_MENU_SHOW_ID => show_main_window(app),
+            TRAY_MENU_QUIT_ID => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                show_main_window(tray.app_handle());
+            }
+        });
+
+    if let Some(icon) = app.default_window_icon().cloned() {
+        builder = builder.icon(icon);
+    }
+
+    builder.build(app)?;
+
+    if let Some(tray_state) = app.try_state::<TrayState>() {
+        if let Ok(mut guard) = tray_state.show_item.lock() {
+            *guard = Some(show_item);
+        }
+        if let Ok(mut guard) = tray_state.quit_item.lock() {
+            *guard = Some(quit_item);
+        }
+        tray_state.available.store(true, Ordering::Relaxed);
+    }
+
+    Ok(())
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let store = Arc::new(ProjectStore::default_store().expect("Failed to initialize store"));
     let git_pool = Arc::new(GitPool::new(6));
 
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(move |app| {
             let watcher = Arc::new(RepoWatcher::new(app.handle().clone()));
@@ -30,12 +171,30 @@ pub fn run() {
                 .collect();
             watcher.sync_paths(initial_paths);
 
+            app.manage(TrayState::default());
+
+            #[cfg(not(target_os = "macos"))]
+            {
+                let language = store.load_settings().language;
+                if let Err(err) = setup_system_tray(app, &language) {
+                    eprintln!("Failed to initialize system tray: {err}");
+                }
+            }
+
             app.manage(AppState {
                 store: store.clone(),
                 git_pool: git_pool.clone(),
                 watcher,
             });
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == "main" && can_hide_to_background(window.app_handle()) {
+                    api.prevent_close();
+                    hide_main_window(window.app_handle());
+                }
+            }
         })
         .invoke_handler(tauri::generate_handler![
             commands::list_projects,
@@ -150,8 +309,29 @@ pub fn run() {
             commands::open_in_finder,
             commands::open_external_url,
             commands::get_app_version,
+            commands::hide_main_window,
             commands::check_for_updates,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application");
+
+    app.run(|app_handle, event| {
+        #[cfg(target_os = "macos")]
+        if let tauri::RunEvent::Reopen { .. } = event {
+            show_main_window(app_handle);
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = (app_handle, event);
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::tray_menu_labels;
+
+    #[test]
+    fn tray_menu_labels_respects_explicit_language() {
+        assert_eq!(tray_menu_labels("zh-CN"), ("显示 GitTree", "退出 GitTree"));
+        assert_eq!(tray_menu_labels("en-US"), ("Show GitTree", "Quit GitTree"));
+    }
 }
