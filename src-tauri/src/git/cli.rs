@@ -2892,6 +2892,7 @@ mod tests {
         config
             .set_str("user.email", "tester@example.com")
             .expect("email");
+        config.set_bool("core.autocrlf", false).expect("autocrlf");
 
         let file_path = temp.path().join("app.txt");
         std::fs::write(&file_path, b"v1\n").expect("write v1");
@@ -2974,6 +2975,7 @@ mod tests {
         config
             .set_str("user.email", "tester@example.com")
             .expect("email");
+        config.set_bool("core.autocrlf", false).expect("autocrlf");
 
         let file_path = temp.path().join("demo.txt");
         std::fs::write(&file_path, "line1\nline2\nline3\nline4\n").expect("write base");
@@ -3311,6 +3313,7 @@ mod tests {
         config
             .set_str("user.email", "tester@example.com")
             .expect("email");
+        config.set_bool("core.autocrlf", false).expect("autocrlf");
 
         // Base commit
         std::fs::write(temp.path().join("conflict.txt"), "base\n").expect("write base");
