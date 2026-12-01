@@ -318,7 +318,10 @@ pub async fn scan_directory(path: String, max_depth: usize) -> Result<Vec<Projec
 }
 
 fn resolve_sourcetree_cache_path(custom_path: Option<String>) -> Result<PathBuf, String> {
-    if let Some(raw) = custom_path.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
+    if let Some(raw) = custom_path
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+    {
         let p = PathBuf::from(&raw);
         if !p.is_file() {
             return Err(format!("SourceTree bookmark file not found: {}", raw));
@@ -1915,6 +1918,8 @@ fn launch_with_editor(editor_pref: &str, target: &Path) -> Result<(), String> {
     }
     #[cfg(target_os = "windows")]
     {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         let bin = match editor_pref {
             "vscode" => "code",
             "cursor" => "cursor",
@@ -1922,10 +1927,12 @@ fn launch_with_editor(editor_pref: &str, target: &Path) -> Result<(), String> {
             "idea" => "idea64",
             _ => "explorer",
         };
-        std::process::Command::new(bin)
-            .arg(target)
-            .spawn()
-            .map_err(|e| e.to_string())?;
+        let mut cmd = std::process::Command::new(bin);
+        cmd.arg(target);
+        if bin != "explorer" {
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+        cmd.spawn().map_err(|e| e.to_string())?;
     }
     #[cfg(target_os = "linux")]
     {

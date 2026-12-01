@@ -409,6 +409,12 @@ impl GitCli {
         };
 
         let mut cmd = Command::new("git");
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
         cmd.current_dir(repo_path);
         cmd.args(["--literal-pathspecs", "-c", "core.quotepath=false"]);
         let honor_repo_config = HONOR_REPO_CONFIG.with(Cell::get);

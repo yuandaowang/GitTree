@@ -507,10 +507,18 @@ fn walk_xml_nodes(
 }
 
 fn push_sourcetree_dir_variants(candidates: &mut Vec<PathBuf>, base: &Path) {
-    candidates.push(base.join("Atlassian").join("SourceTree").join("bookmarks.xml"));
+    candidates.push(
+        base.join("Atlassian")
+            .join("SourceTree")
+            .join("bookmarks.xml"),
+    );
     candidates.push(base.join("SourceTree").join("bookmarks.xml"));
     candidates.push(base.join("sourcetree").join("bookmarks.xml"));
-    candidates.push(base.join("Atlassian").join("SourceTree").join("browser.plist"));
+    candidates.push(
+        base.join("Atlassian")
+            .join("SourceTree")
+            .join("browser.plist"),
+    );
     candidates.push(base.join("SourceTree").join("browser.plist"));
     candidates.push(base.join("sourcetree").join("browser.plist"));
 }
@@ -617,8 +625,9 @@ impl SourceTreeImporter {
     }
 
     pub fn import_from_file(path: &Path) -> Result<Vec<Project>> {
-        let bytes = std::fs::read(path)
-            .with_context(|| format!("Failed to read SourceTree bookmarks at {}", path.display()))?;
+        let bytes = std::fs::read(path).with_context(|| {
+            format!("Failed to read SourceTree bookmarks at {}", path.display())
+        })?;
 
         let decoded = if bytes.starts_with(b"bplist") {
             None
@@ -627,7 +636,8 @@ impl SourceTreeImporter {
         };
 
         if looks_like_windows_bookmarks_xml(path, decoded.as_deref()) {
-            let xml_text = decoded.context("SourceTree bookmarks.xml is not valid UTF-8 or UTF-16")?;
+            let xml_text =
+                decoded.context("SourceTree bookmarks.xml is not valid UTF-8 or UTF-16")?;
             let roots = parse_windows_bookmarks_xml(&xml_text)?;
             let mut projects = Vec::new();
             let mut group_stack = Vec::new();
