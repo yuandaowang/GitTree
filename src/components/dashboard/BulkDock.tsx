@@ -21,6 +21,7 @@ export function BulkDock() {
     searchQuery,
     statusFilter,
     selectedLabels,
+    labelMatchMode,
     favoritesOnly,
     showArchived,
     selectAll,
@@ -38,6 +39,7 @@ export function BulkDock() {
       searchQuery: s.searchQuery,
       statusFilter: s.statusFilter,
       selectedLabels: s.selectedLabels,
+      labelMatchMode: s.labelMatchMode,
       favoritesOnly: s.favoritesOnly,
       showArchived: s.showArchived,
       selectAll: s.selectAll,
@@ -111,6 +113,7 @@ export function BulkDock() {
                     searchQuery,
                     statusFilter,
                     selectedLabels,
+                    labelMatchMode,
                     favoritesOnly,
                     showArchived,
                   }).map((p) => p.id)

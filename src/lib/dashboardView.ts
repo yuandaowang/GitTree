@@ -4,11 +4,13 @@ export type BoardDensity = 'detail' | 'simple';
 export type BoardLayout = 'list' | 'grid';
 export type BoardGroupBy = 'none' | 'label' | 'folder' | 'host';
 export type BoardSortBy = 'favorite' | 'activity' | 'name' | 'dirty' | 'custom';
+export type LabelMatchMode = 'any' | 'all';
 
 export interface DashboardFilterCriteria {
   searchQuery: string;
   statusFilter: ProjectStatus | 'all';
   selectedLabels: string[];
+  labelMatchMode?: LabelMatchMode;
   favoritesOnly: boolean;
   showArchived: boolean;
 }
@@ -18,7 +20,14 @@ export function filterProjects(
   projects: Project[],
   criteria: DashboardFilterCriteria
 ): Project[] {
-  const { searchQuery, statusFilter, selectedLabels, favoritesOnly, showArchived } = criteria;
+  const {
+    searchQuery,
+    statusFilter,
+    selectedLabels,
+    labelMatchMode = 'any',
+    favoritesOnly,
+    showArchived,
+  } = criteria;
   return projects.filter((p) => {
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
@@ -51,10 +60,12 @@ export function filterProjects(
     if (!showArchived && p.archived) return false;
 
     if (selectedLabels.length > 0) {
-      const hasAll = selectedLabels.every((sel) =>
-        (p.labels || []).some((l) => l.toLowerCase() === sel.toLowerCase())
-      );
-      if (!hasAll) return false;
+      const projectLabels = new Set((p.labels || []).map((l) => l.toLowerCase()));
+      const matchesLabels =
+        labelMatchMode === 'all'
+          ? selectedLabels.every((sel) => projectLabels.has(sel.toLowerCase()))
+          : selectedLabels.some((sel) => projectLabels.has(sel.toLowerCase()));
+      if (!matchesLabels) return false;
     }
 
     return true;
@@ -97,6 +108,7 @@ export interface DashboardViewPreference {
   sortBy: BoardSortBy;
   statusFilter: ProjectStatus | 'all';
   selectedLabels: string[];
+  labelMatchMode: LabelMatchMode;
   favoritesOnly: boolean;
   showArchived: boolean;
   searchQuery: string;
@@ -113,6 +125,7 @@ export const DEFAULT_VIEW_PREF: DashboardViewPreference = {
   sortBy: 'favorite',
   statusFilter: 'all',
   selectedLabels: [],
+  labelMatchMode: 'any',
   favoritesOnly: false,
   showArchived: false,
   searchQuery: '',
@@ -159,6 +172,7 @@ export function readDashboardView(): DashboardViewPreference {
         : 'favorite',
       statusFilter: readStatusFilter(parsed.statusFilter),
       selectedLabels: readLabelList(parsed.selectedLabels),
+      labelMatchMode: parsed.labelMatchMode === 'all' ? 'all' : 'any',
       favoritesOnly: parsed.favoritesOnly === true,
       showArchived: parsed.showArchived === true,
       searchQuery: typeof parsed.searchQuery === 'string' ? parsed.searchQuery.slice(0, 200) : '',

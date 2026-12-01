@@ -14,6 +14,7 @@ import {
   Archive,
   ChevronDown,
   X,
+  Check,
   Layers,
   ArrowUpDown,
   FolderGit2,
@@ -49,6 +50,8 @@ export function FilterToolbar({
     setStatusFilter,
     selectedLabels,
     setSelectedLabels,
+    labelMatchMode,
+    setLabelMatchMode,
     favoritesOnly,
     setFavoritesOnly,
     showArchived,
@@ -72,6 +75,8 @@ export function FilterToolbar({
       setStatusFilter: s.setStatusFilter,
       selectedLabels: s.selectedLabels,
       setSelectedLabels: s.setSelectedLabels,
+      labelMatchMode: s.labelMatchMode,
+      setLabelMatchMode: s.setLabelMatchMode,
       favoritesOnly: s.favoritesOnly,
       setFavoritesOnly: s.setFavoritesOnly,
       showArchived: s.showArchived,
@@ -250,44 +255,94 @@ export function FilterToolbar({
           </button>
 
           {labelDropdownOpen && (
-            <div className="absolute left-0 mt-1 w-56 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg py-2 z-30 max-h-64 overflow-y-auto">
-              <div className="px-3 py-1 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">
-                {t('toolbar.filterByLabel')}
-              </div>
-              {catalog.length === 0 ? (
-                <div className="px-3 py-2 text-xs text-gray-500">
-                  {t('toolbar.noLabelsCreated')}
+            <div className="absolute left-0 mt-1 w-64 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg z-30 flex flex-col max-h-72 overflow-hidden">
+              <div className="shrink-0 px-3 py-2 border-b border-gray-100 dark:border-gray-700/80 flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                  {t('toolbar.filterByLabel')}
+                </span>
+                <div
+                  className="inline-flex items-center rounded-md bg-gray-100 dark:bg-gray-900/70 p-0.5 border border-gray-200 dark:border-gray-700 text-[10px]"
+                  role="group"
+                  aria-label={t('toolbar.labelMatchModeLabel')}
+                >
+                  <button
+                    type="button"
+                    aria-pressed={labelMatchMode === 'any'}
+                    title={t('toolbar.labelMatchAnyTooltip')}
+                    onClick={() => setLabelMatchMode('any')}
+                    className={`px-1.5 py-0.5 rounded transition-colors ${
+                      labelMatchMode === 'any'
+                        ? 'bg-white dark:bg-gray-800 text-teal-700 dark:text-teal-300 font-semibold shadow-2xs'
+                        : 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'
+                    }`}
+                  >
+                    {t('toolbar.labelMatchAny')}
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={labelMatchMode === 'all'}
+                    title={t('toolbar.labelMatchAllTooltip')}
+                    onClick={() => setLabelMatchMode('all')}
+                    className={`px-1.5 py-0.5 rounded transition-colors ${
+                      labelMatchMode === 'all'
+                        ? 'bg-white dark:bg-gray-800 text-teal-700 dark:text-teal-300 font-semibold shadow-2xs'
+                        : 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'
+                    }`}
+                  >
+                    {t('toolbar.labelMatchAll')}
+                  </button>
                 </div>
-              ) : (
-                catalog.map((cat) => {
-                  const isSelected = selectedLabels.some(
-                    (l) => l.toLowerCase() === cat.name.toLowerCase()
-                  );
-                  return (
-                    <button
-                      key={cat.name}
-                      type="button"
-                      onClick={() => toggleLabel(cat.name)}
-                      className={`w-full px-3 py-1.5 flex items-center justify-between text-xs transition-colors ${
-                        isSelected
-                          ? 'bg-teal-50/80 dark:bg-teal-950/60 font-semibold'
-                          : 'hover:bg-gray-100 dark:hover:bg-gray-700/60'
-                      }`}
-                    >
-                      <span
-                        className={`px-2 py-0.5 rounded text-[11px] border ${labelColorClass(
-                          cat.name
-                        )}`}
+              </div>
+              <div className="flex-1 overflow-y-auto py-1">
+                {catalog.length === 0 ? (
+                  <div className="px-3 py-2 text-xs text-gray-500">
+                    {t('toolbar.noLabelsCreated')}
+                  </div>
+                ) : (
+                  catalog.map((cat) => {
+                    const isSelected = selectedLabels.some(
+                      (l) => l.toLowerCase() === cat.name.toLowerCase()
+                    );
+                    return (
+                      <button
+                        key={cat.name}
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => toggleLabel(cat.name)}
+                        className={`w-full px-3 py-1.5 flex items-center justify-between text-xs transition-colors ${
+                          isSelected
+                            ? 'bg-teal-50/80 dark:bg-teal-950/60 font-semibold'
+                            : 'hover:bg-gray-100 dark:hover:bg-gray-700/60'
+                        }`}
                       >
-                        {cat.name}
-                      </span>
-                      <span className="text-gray-400 font-mono text-[10px]">{cat.count}</span>
-                    </button>
-                  );
-                })
-              )}
+                        <span className="flex items-center gap-2 min-w-0">
+                          <span
+                            className={`w-3.5 h-3.5 rounded border flex items-center justify-center shrink-0 ${
+                              isSelected
+                                ? 'bg-teal-600 border-teal-600 text-white'
+                                : 'border-gray-300 dark:border-gray-600'
+                            }`}
+                          >
+                            {isSelected && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded text-[11px] border truncate ${labelColorClass(
+                              cat.name
+                            )}`}
+                          >
+                            {cat.name}
+                          </span>
+                        </span>
+                        <span className="text-gray-400 font-mono text-[10px] shrink-0 ml-2">
+                          {cat.count}
+                        </span>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
               {selectedLabels.length > 0 && (
-                <div className="mt-1 pt-1 border-t border-gray-200 dark:border-gray-700 px-3">
+                <div className="shrink-0 py-1.5 px-3 border-t border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-900/40">
                   <button
                     type="button"
                     onClick={() => setSelectedLabels([])}

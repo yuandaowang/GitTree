@@ -42,6 +42,7 @@ export function Dashboard({
     searchQuery,
     statusFilter,
     selectedLabels,
+    labelMatchMode,
     favoritesOnly,
     showArchived,
     sortBy,
@@ -59,6 +60,7 @@ export function Dashboard({
       searchQuery: s.searchQuery,
       statusFilter: s.statusFilter,
       selectedLabels: s.selectedLabels,
+      labelMatchMode: s.labelMatchMode,
       favoritesOnly: s.favoritesOnly,
       showArchived: s.showArchived,
       sortBy: s.sortBy,
@@ -97,10 +99,11 @@ export function Dashboard({
         searchQuery,
         statusFilter,
         selectedLabels,
+        labelMatchMode,
         favoritesOnly,
         showArchived,
       }),
-    [projects, searchQuery, statusFilter, favoritesOnly, showArchived, selectedLabels]
+    [projects, searchQuery, statusFilter, favoritesOnly, showArchived, selectedLabels, labelMatchMode]
   );
 
   // 2. Sort

@@ -114,6 +114,27 @@ describe('filterProjects', () => {
       )
     ).toEqual(['a']);
   });
+
+  it('matches any selected label by default (OR) and supports matching all (AND)', () => {
+    const tagged = [
+      ...projects,
+      project({ id: 'e', name: 'Echo', labels: ['Work', 'Home'] }),
+    ];
+
+    // Default OR ('any'): selecting two non-overlapping labels returns projects matching either
+    expect(
+      filterProjects(tagged, { ...openCriteria, selectedLabels: ['work', 'home'] }).map((p) => p.id)
+    ).toEqual(['a', 'b', 'e']);
+
+    // Explicit AND ('all'): only projects carrying both labels match
+    expect(
+      filterProjects(tagged, {
+        ...openCriteria,
+        selectedLabels: ['work', 'home'],
+        labelMatchMode: 'all',
+      }).map((p) => p.id)
+    ).toEqual(['e']);
+  });
 });
 
 describe('pruneSelectedProjectIds', () => {
@@ -144,6 +165,7 @@ describe('readDashboardView', () => {
       sortBy: 'name',
       statusFilter: 'not-a-status' as ProjectStatus,
       selectedLabels: ['A', 'a', ...Array.from({ length: 50 }, (_, i) => `L${i}`)],
+      labelMatchMode: 'all',
       favoritesOnly: true,
       showArchived: false,
       searchQuery: 'x'.repeat(250),
@@ -153,11 +175,13 @@ describe('readDashboardView', () => {
     expect(stored.statusFilter).toBe('all');
     expect(stored.selectedLabels).toHaveLength(40);
     expect(stored.selectedLabels[0]).toBe('A');
+    expect(stored.labelMatchMode).toBe('all');
     expect(stored.searchQuery).toHaveLength(200);
     expect(stored.favoritesOnly).toBe(true);
 
     localStorage.setItem('gittree.dashboard.view', '{');
     expect(readDashboardView().density).toBe('simple');
+    expect(readDashboardView().labelMatchMode).toBe('any');
   });
 });
 

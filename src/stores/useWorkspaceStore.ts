@@ -33,6 +33,7 @@ import {
   type BoardSortBy,
   type DashboardSubView,
   type DashboardViewPreference,
+  type LabelMatchMode,
 } from '../lib/dashboardView';
 import { resolveProjectRemote } from '../lib/gitRemote';
 import toast from 'react-hot-toast';
@@ -97,6 +98,8 @@ interface WorkspaceState {
   setStatusFilter: (status: ProjectStatus | 'all') => void;
   selectedLabels: string[];
   setSelectedLabels: (labels: string[]) => void;
+  labelMatchMode: LabelMatchMode;
+  setLabelMatchMode: (mode: LabelMatchMode) => void;
   favoritesOnly: boolean;
   setFavoritesOnly: (fav: boolean) => void;
   showArchived: boolean;
@@ -208,6 +211,7 @@ function dashboardPreferenceFrom(state: {
   sortBy: BoardSortBy;
   statusFilter: WorkspaceState['statusFilter'];
   selectedLabels: string[];
+  labelMatchMode: LabelMatchMode;
   favoritesOnly: boolean;
   showArchived: boolean;
   searchQuery: string;
@@ -220,6 +224,7 @@ function dashboardPreferenceFrom(state: {
     sortBy: state.sortBy,
     statusFilter: state.statusFilter,
     selectedLabels: state.selectedLabels,
+    labelMatchMode: state.labelMatchMode,
     favoritesOnly: state.favoritesOnly,
     showArchived: state.showArchived,
     searchQuery: state.searchQuery,
@@ -436,6 +441,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   setStatusFilter: (statusFilter) => set({ statusFilter }),
   selectedLabels: initialView.selectedLabels,
   setSelectedLabels: (selectedLabels) => set({ selectedLabels }),
+  labelMatchMode: initialView.labelMatchMode,
+  setLabelMatchMode: (labelMatchMode) => set({ labelMatchMode }),
   favoritesOnly: initialView.favoritesOnly,
   setFavoritesOnly: (favoritesOnly) => set({ favoritesOnly }),
   showArchived: initialView.showArchived,
@@ -892,6 +899,7 @@ useWorkspaceStore.subscribe((state, prev) => {
     state.searchQuery !== prev.searchQuery ||
     state.statusFilter !== prev.statusFilter ||
     state.selectedLabels !== prev.selectedLabels ||
+    state.labelMatchMode !== prev.labelMatchMode ||
     state.favoritesOnly !== prev.favoritesOnly ||
     state.showArchived !== prev.showArchived ||
     state.selectedProjectIds !== prev.selectedProjectIds;
@@ -900,6 +908,7 @@ useWorkspaceStore.subscribe((state, prev) => {
       searchQuery: state.searchQuery,
       statusFilter: state.statusFilter,
       selectedLabels: state.selectedLabels,
+      labelMatchMode: state.labelMatchMode,
       favoritesOnly: state.favoritesOnly,
       showArchived: state.showArchived,
     });

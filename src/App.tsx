@@ -236,6 +236,7 @@ export default function App() {
           searchQuery: wsState.searchQuery,
           statusFilter: wsState.statusFilter,
           selectedLabels: wsState.selectedLabels,
+          labelMatchMode: wsState.labelMatchMode,
           favoritesOnly: wsState.favoritesOnly,
           showArchived: wsState.showArchived,
         }).map((p) => p.id);
