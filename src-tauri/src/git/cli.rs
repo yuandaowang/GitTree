@@ -2738,8 +2738,18 @@ mod tests {
         std::fs::write(parent.join("libs/child/node_modules/pkg/index.js"), "x\n").expect("dep");
         std::fs::write(parent.join("libs/child/.gitignore"), "node_modules/\n").expect("ignore");
         let child_in_parent = parent.join("libs/child");
+        let child_in_parent_repo =
+            git2::Repository::open(&child_in_parent).expect("open submodule");
+        let mut child_in_parent_config = child_in_parent_repo.config().expect("config");
+        child_in_parent_config
+            .set_str("user.name", "Tester")
+            .expect("name");
+        child_in_parent_config
+            .set_str("user.email", "tester@example.com")
+            .expect("email");
         assert!(GitCli::stage_file(&child_in_parent, ".gitignore").success);
-        assert!(GitCli::commit(&child_in_parent, "ignore deps", false).success);
+        let child_commit = GitCli::commit(&child_in_parent, "ignore deps", false);
+        assert!(child_commit.success, "{}", child_commit.stderr);
         let after_ignore = crate::git::GitReader::get_submodules(&parent).expect("modules");
         assert_eq!(after_ignore[0].status, SubmoduleState::PointerMismatch);
         let changed = crate::git::GitReader::get_status_files(&parent).expect("status files");

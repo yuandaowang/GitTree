@@ -2505,9 +2505,9 @@ mod tests {
         let root_canon = dir.path().canonicalize().expect("canonical root");
         assert_eq!(ok, root_canon.join("src/main.rs"));
 
-        let link = dir.path().join("escape");
         #[cfg(unix)]
         {
+            let link = dir.path().join("escape");
             std::os::unix::fs::symlink("/tmp", &link).expect("symlink");
             assert!(resolve_safe_repo_path(&root, "escape/secret").is_err());
         }
