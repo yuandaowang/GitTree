@@ -140,12 +140,12 @@ jobs:
           path: release-artifacts
           merge-multiple: true
 
-      - name: Create Draft GitHub Release
+      - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          draft: true
+          draft: false
           generate_release_notes: true
           files: |
             release-artifacts/**/*.dmg
