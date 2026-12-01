@@ -160,7 +160,15 @@ pub fn run() {
     let store = Arc::new(ProjectStore::default_store().expect("Failed to initialize store"));
     let git_pool = Arc::new(GitPool::new(6));
 
-    let app = tauri::Builder::default()
+    #[cfg(not(target_os = "macos"))]
+    let builder =
+        tauri::Builder::default().plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            show_main_window(app);
+        }));
+    #[cfg(target_os = "macos")]
+    let builder = tauri::Builder::default();
+
+    let app = builder
         .plugin(tauri_plugin_dialog::init())
         .setup(move |app| {
             let watcher = Arc::new(RepoWatcher::new(app.handle().clone()));
