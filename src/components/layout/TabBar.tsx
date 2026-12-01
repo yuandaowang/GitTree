@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { resolveLocale } from '../../i18n';
+import { Tooltip } from '../common/Tooltip';
 import {
   X,
   Plus,
@@ -140,66 +141,83 @@ export function TabBar({ onAddProject, onOpenSettings, onOpenCommandPalette }: T
 
       {/* Right Quick Controls */}
       <div className="flex items-center gap-1.5">
-        <button
-          type="button"
-          onClick={onOpenCommandPalette}
-          className="px-2 py-1 rounded-md text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white bg-white/70 dark:bg-gray-900/70 border border-gray-200 dark:border-gray-700 hover:border-teal-400 transition-colors flex items-center gap-1 text-[11px] font-medium"
-          title={t('common:commandPalette.triggerTooltip', { mod: MOD })}
-        >
-          <Command className="w-3 h-3 text-teal-600 dark:text-teal-400" />
-          <span className="hidden sm:inline">{t('common:commandPalette.trigger')}</span>
-          <kbd className="text-[10px] font-mono text-gray-400">{MOD}K</kbd>
-        </button>
+        <Tooltip content={t('common:commandPalette.triggerTooltip', { mod: MOD })} placement="bottom">
+          <button
+            type="button"
+            onClick={onOpenCommandPalette}
+            aria-label={t('common:commandPalette.triggerTooltip', { mod: MOD })}
+            className="px-2 py-1 rounded-md text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white bg-white/70 dark:bg-gray-900/70 border border-gray-200 dark:border-gray-700 hover:border-teal-400 transition-colors flex items-center gap-1 text-[11px] font-medium"
+          >
+            <Command className="w-3 h-3 text-teal-600 dark:text-teal-400" />
+            <span className="hidden sm:inline">{t('common:commandPalette.trigger')}</span>
+            <kbd className="text-[10px] font-mono text-gray-400">{MOD}K</kbd>
+          </button>
+        </Tooltip>
 
-        <button
-          type="button"
-          onClick={toggleLanguage}
-          className="px-2 py-1 rounded-md text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/70 dark:hover:bg-gray-800 transition-colors flex items-center gap-1 text-[11px] font-semibold"
-          title={t('common:language.switchTooltip')}
-        >
-          <Languages className="w-3.5 h-3.5" />
-          <span>{activeLocale === 'zh-CN' ? '中' : 'EN'}</span>
-        </button>
+        <Tooltip content={t('common:language.switchTooltip')} placement="bottom">
+          <button
+            type="button"
+            onClick={toggleLanguage}
+            aria-label={t('common:language.switchTooltip')}
+            className="px-2 py-1 rounded-md text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/70 dark:hover:bg-gray-800 transition-colors flex items-center gap-1 text-[11px] font-semibold"
+          >
+            <Languages className="w-3.5 h-3.5" />
+            <span>{activeLocale === 'zh-CN' ? '中' : 'EN'}</span>
+          </button>
+        </Tooltip>
 
-        <button
-          type="button"
-          onClick={toggleTheme}
-          className="p-1.5 rounded-md text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/70 dark:hover:bg-gray-800 transition-colors"
-          title={t('common:theme.toggleTooltip', {
+        <Tooltip
+          content={t('common:theme.toggleTooltip', {
             mode: isDark ? t('common:theme.dark') : t('common:theme.light'),
           })}
+          placement="bottom"
         >
-          {isDark ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
-        </button>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={t('common:theme.toggleTooltip', {
+              mode: isDark ? t('common:theme.dark') : t('common:theme.light'),
+            })}
+            className="p-1.5 rounded-md text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/70 dark:hover:bg-gray-800 transition-colors"
+          >
+            {isDark ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
+          </button>
+        </Tooltip>
 
-        <button
-          type="button"
-          onClick={() => void refreshAllProjects()}
-          disabled={isRefreshingAll}
-          className="p-1.5 rounded-md text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/70 dark:hover:bg-gray-800 transition-colors disabled:opacity-50"
-          title={t('dashboard:tabs.refreshAllTooltip')}
-        >
-          <RefreshCw className={`w-4 h-4 ${isRefreshingAll ? 'animate-spin text-teal-600' : ''}`} />
-        </button>
+        <Tooltip content={t('dashboard:tabs.refreshAllTooltip')} placement="bottom">
+          <button
+            type="button"
+            onClick={() => void refreshAllProjects()}
+            disabled={isRefreshingAll}
+            aria-label={t('dashboard:tabs.refreshAllTooltip')}
+            className="p-1.5 rounded-md text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/70 dark:hover:bg-gray-800 transition-colors disabled:opacity-50"
+          >
+            <RefreshCw className={`w-4 h-4 ${isRefreshingAll ? 'animate-spin text-teal-600' : ''}`} />
+          </button>
+        </Tooltip>
 
-        <button
-          type="button"
-          onClick={onAddProject}
-          className="flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-white bg-teal-600 dark:bg-teal-700 hover:bg-teal-700 dark:hover:bg-teal-800 rounded-md shadow-xs transition-colors"
-          title={t('dashboard:tabs.addProjectTooltip')}
-        >
-          <Plus className="w-3.5 h-3.5" />
-          <span>{t('dashboard:tabs.addProject')}</span>
-        </button>
+        <Tooltip content={t('dashboard:tabs.addProjectTooltip')} placement="bottom">
+          <button
+            type="button"
+            onClick={onAddProject}
+            aria-label={t('dashboard:tabs.addProjectTooltip')}
+            className="flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-white bg-teal-600 dark:bg-teal-700 hover:bg-teal-700 dark:hover:bg-teal-800 rounded-md shadow-xs transition-colors"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>{t('dashboard:tabs.addProject')}</span>
+          </button>
+        </Tooltip>
 
-        <button
-          type="button"
-          onClick={onOpenSettings}
-          className="p-1.5 rounded-md text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/70 dark:hover:bg-gray-800 transition-colors"
-          title={t('dashboard:tabs.settingsTooltip')}
-        >
-          <Settings className="w-4 h-4" />
-        </button>
+        <Tooltip content={t('dashboard:tabs.settingsTooltip')} placement="bottom">
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            aria-label={t('dashboard:tabs.settingsTooltip')}
+            className="p-1.5 rounded-md text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/70 dark:hover:bg-gray-800 transition-colors"
+          >
+            <Settings className="w-4 h-4" />
+          </button>
+        </Tooltip>
       </div>
     </header>
   );

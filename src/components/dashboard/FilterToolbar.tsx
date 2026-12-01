@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { labelCatalog, labelColorClass } from '../../lib/labels';
+import { Tooltip } from '../common/Tooltip';
 import type { BoardGroupBy, BoardSortBy } from '../../lib/dashboardView';
 import type { ProjectStatus } from '../../types';
 import {
@@ -150,27 +151,31 @@ export function FilterToolbar({
 
         <div className="flex items-center gap-2">
           {onOpenStatusLegend && (
-            <button
-              type="button"
-              onClick={onOpenStatusLegend}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-gray-100 dark:bg-gray-800 hover:bg-teal-50 dark:hover:bg-teal-950/50 border border-gray-200 dark:border-gray-700 hover:border-teal-300 dark:hover:border-teal-700 text-gray-700 dark:text-gray-300 hover:text-teal-700 dark:hover:text-teal-300 transition-colors"
-              title={t('statusLegend.buttonTooltip')}
-            >
-              <Palette className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
-              <span>{t('statusLegend.button')}</span>
-            </button>
+            <Tooltip content={t('statusLegend.buttonTooltip')} placement="bottom">
+              <button
+                type="button"
+                onClick={onOpenStatusLegend}
+                aria-label={t('statusLegend.buttonTooltip')}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-gray-100 dark:bg-gray-800 hover:bg-teal-50 dark:hover:bg-teal-950/50 border border-gray-200 dark:border-gray-700 hover:border-teal-300 dark:hover:border-teal-700 text-gray-700 dark:text-gray-300 hover:text-teal-700 dark:hover:text-teal-300 transition-colors"
+              >
+                <Palette className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+                <span>{t('statusLegend.button')}</span>
+              </button>
+            </Tooltip>
           )}
 
           {onOpenHygiene && (
-            <button
-              type="button"
-              onClick={onOpenHygiene}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-gray-100 dark:bg-gray-800 hover:bg-teal-50 dark:hover:bg-teal-950/50 border border-gray-200 dark:border-gray-700 hover:border-teal-300 dark:hover:border-teal-700 text-gray-700 dark:text-gray-300 hover:text-teal-700 dark:hover:text-teal-300 transition-colors"
-              title={t('hygiene.buttonTooltip')}
-            >
-              <ShieldCheck className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
-              <span>{t('hygiene.button')}</span>
-            </button>
+            <Tooltip content={t('hygiene.buttonTooltip')} placement="bottom">
+              <button
+                type="button"
+                onClick={onOpenHygiene}
+                aria-label={t('hygiene.buttonTooltip')}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-gray-100 dark:bg-gray-800 hover:bg-teal-50 dark:hover:bg-teal-950/50 border border-gray-200 dark:border-gray-700 hover:border-teal-300 dark:hover:border-teal-700 text-gray-700 dark:text-gray-300 hover:text-teal-700 dark:hover:text-teal-300 transition-colors"
+              >
+                <ShieldCheck className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+                <span>{t('hygiene.button')}</span>
+              </button>
+            </Tooltip>
           )}
         </div>
       </div>
@@ -297,37 +302,41 @@ export function FilterToolbar({
         </div>
 
         {/* Favorites Filter */}
-        <button
-          type="button"
-          onClick={() => setFavoritesOnly(!favoritesOnly)}
-          className={`h-8 px-2.5 flex items-center gap-1.5 text-xs rounded-md border transition-colors ${
-            favoritesOnly
-              ? 'bg-amber-50 dark:bg-amber-950/60 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300'
-              : 'bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-750'
-          }`}
-          title={t('toolbar.toggleFavoritesTooltip')}
-        >
-          <Star className={`w-3.5 h-3.5 ${favoritesOnly ? 'fill-amber-500 text-amber-500' : ''}`} />
-          <span>{t('toolbar.favorites')}</span>
-          {favoriteCount > 0 && (
-            <span className="text-[10px] text-gray-500 font-mono">({favoriteCount})</span>
-          )}
-        </button>
+        <Tooltip content={t('toolbar.toggleFavoritesTooltip')} placement="bottom">
+          <button
+            type="button"
+            onClick={() => setFavoritesOnly(!favoritesOnly)}
+            aria-label={t('toolbar.toggleFavoritesTooltip')}
+            className={`h-8 px-2.5 flex items-center gap-1.5 text-xs rounded-md border transition-colors ${
+              favoritesOnly
+                ? 'bg-amber-50 dark:bg-amber-950/60 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300'
+                : 'bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-750'
+            }`}
+          >
+            <Star className={`w-3.5 h-3.5 ${favoritesOnly ? 'fill-amber-500 text-amber-500' : ''}`} />
+            <span>{t('toolbar.favorites')}</span>
+            {favoriteCount > 0 && (
+              <span className="text-[10px] text-gray-500 font-mono">({favoriteCount})</span>
+            )}
+          </button>
+        </Tooltip>
 
         {/* Archived Filter */}
-        <button
-          type="button"
-          onClick={() => setShowArchived(!showArchived)}
-          className={`h-8 px-2.5 flex items-center gap-1.5 text-xs rounded-md border transition-colors ${
-            showArchived
-              ? 'bg-orange-50 dark:bg-orange-950/60 border-orange-300 dark:border-orange-700 text-orange-800 dark:text-orange-300'
-              : 'bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-750'
-          }`}
-          title={t('toolbar.toggleArchivedTooltip')}
-        >
-          <Archive className="w-3.5 h-3.5" />
-          <span>{showArchived ? t('toolbar.withArchived') : t('toolbar.noArchived')}</span>
-        </button>
+        <Tooltip content={t('toolbar.toggleArchivedTooltip')} placement="bottom">
+          <button
+            type="button"
+            onClick={() => setShowArchived(!showArchived)}
+            aria-label={t('toolbar.toggleArchivedTooltip')}
+            className={`h-8 px-2.5 flex items-center gap-1.5 text-xs rounded-md border transition-colors ${
+              showArchived
+                ? 'bg-orange-50 dark:bg-orange-950/60 border-orange-300 dark:border-orange-700 text-orange-800 dark:text-orange-300'
+                : 'bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-750'
+            }`}
+          >
+            <Archive className="w-3.5 h-3.5" />
+            <span>{showArchived ? t('toolbar.withArchived') : t('toolbar.noArchived')}</span>
+          </button>
+        </Tooltip>
 
         {/* Group By Filter */}
         <div className="relative">
