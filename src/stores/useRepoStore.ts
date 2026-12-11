@@ -193,6 +193,7 @@ interface RepoState {
 
   // Actions
   loadRepoData: (opts?: { silent?: boolean }) => Promise<void>;
+  silentFetchRepo: (repoPath: string) => Promise<void>;
   selectFile: (path: string, staged: boolean, allowLarge?: boolean) => Promise<void>;
   stageFile: (filePath: string) => Promise<void>;
   stageFiles: (filePaths: string[]) => Promise<void>;
@@ -299,6 +300,18 @@ function saveCurrentSession(state: RepoState): Record<string, RepoSessionSnapsho
   };
 }
 
+const inFlightSilentFetches = new Set<string>();
+
+function isRepoPathTrusted(repoPath: string): boolean {
+  const ws = useWorkspaceStore.getState();
+  const matchingTab = ws.tabs.find((t) => t.repoPath === repoPath);
+  const owner =
+    (matchingTab?.projectId
+      ? ws.projects.find((p) => p.id === matchingTab.projectId)
+      : undefined) ?? ws.projects.find((p) => p.localPath === repoPath);
+  return Boolean(owner?.trusted);
+}
+
 function resolveRemoteName(remotes: RemoteInfo[], explicit?: string): string {
   if (explicit && explicit.trim()) return explicit.trim();
   return remotes.find((r) => r.name === 'origin')?.name ?? remotes[0]?.name ?? 'origin';
@@ -391,7 +404,9 @@ export const useRepoStore = create<RepoState>((set, get) => ({
     });
 
     if (!restored.loaded) {
-      void get().loadRepoData();
+      void get()
+        .loadRepoData()
+        .then(() => get().silentFetchRepo(nextRepoPath));
     } else if (Date.now() - restored.lastFetchedAt > SESSION_STALE_MS) {
       void get().loadRepoData({ silent: true });
     } else if (restored.viewMode === 'history') {
@@ -1734,6 +1749,45 @@ export const useRepoStore = create<RepoState>((set, get) => ({
       toast.error(i18n.t('repo:toast.commitFailed', { error: String(e) }));
       set({ isCommitting: false });
       return false;
+    }
+  },
+
+  silentFetchRepo: async (targetRepoPath: string) => {
+    if (!targetRepoPath || inFlightSilentFetches.has(targetRepoPath)) return;
+    if (!isRepoPathTrusted(targetRepoPath)) return;
+
+    const state = get();
+    const remotes =
+      state.currentRepoPath === targetRepoPath
+        ? state.remotes
+        : state.sessions[targetRepoPath]?.remotes;
+    if (!remotes || remotes.length === 0) return;
+
+    const remoteName = resolveRemoteName(remotes);
+    inFlightSilentFetches.add(targetRepoPath);
+    try {
+      const res = await tauriApi.gitFetch(targetRepoPath, remoteName);
+      if (!res.success) return;
+
+      if (get().currentRepoPath === targetRepoPath) {
+        await get().loadRepoData({ silent: true });
+      } else if (get().sessions[targetRepoPath]) {
+        set((s) => {
+          const existing = s.sessions[targetRepoPath];
+          if (!existing) return s;
+          return {
+            sessions: {
+              ...s.sessions,
+              [targetRepoPath]: { ...existing, lastFetchedAt: 0 },
+            },
+          };
+        });
+      }
+      syncDashboardCard(targetRepoPath);
+    } catch {
+      // Best-effort silent fetch on tab open; network errors must not block opening the repo.
+    } finally {
+      inFlightSilentFetches.delete(targetRepoPath);
     }
   },
 
