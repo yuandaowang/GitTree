@@ -689,6 +689,10 @@ fn default_scan_depth() -> usize {
     3
 }
 
+fn default_auto_fetch_interval() -> u64 {
+    60
+}
+
 fn default_true() -> bool {
     true
 }
@@ -748,7 +752,7 @@ pub struct AppSettings {
     pub scan_depth: usize,
     #[serde(default)]
     pub auto_scan_on_startup: bool,
-    #[serde(default)]
+    #[serde(default = "default_auto_fetch_interval")]
     pub auto_fetch_interval: u64,
     #[serde(default = "default_true")]
     pub fetch_prune: bool,
@@ -828,7 +832,7 @@ impl Default for AppSettings {
             default_clone_dir: String::new(),
             scan_depth: default_scan_depth(),
             auto_scan_on_startup: false,
-            auto_fetch_interval: 0,
+            auto_fetch_interval: default_auto_fetch_interval(),
             fetch_prune: true,
             default_pull_rebase: false,
             git_command_timeout_secs: default_git_timeout_secs(),
@@ -909,7 +913,7 @@ mod tests {
         assert_eq!(parsed.default_editor, "vscode");
         assert_eq!(parsed.scan_depth, 3);
         assert!(!parsed.auto_scan_on_startup);
-        assert_eq!(parsed.auto_fetch_interval, 0);
+        assert_eq!(parsed.auto_fetch_interval, 60);
         assert!(parsed.fetch_prune);
         assert!(!parsed.default_pull_rebase);
         assert_eq!(parsed.git_command_timeout_secs, 30);

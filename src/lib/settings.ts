@@ -60,7 +60,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   defaultCloneDir: '',
   scanDepth: 3,
   autoScanOnStartup: false,
-  autoFetchInterval: 0,
+  autoFetchInterval: 60,
   fetchPrune: true,
   defaultPullRebase: false,
   gitCommandTimeoutSecs: 30,

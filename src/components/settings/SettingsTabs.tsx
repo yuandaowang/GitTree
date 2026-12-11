@@ -367,6 +367,7 @@ export function GitSyncTab({ draft, updateDraft }: TabProps) {
             className={INPUT_CLASS}
           >
             <option value={0}>{t('autoFetchOptions.disabled')}</option>
+            <option value={60}>{t('autoFetchOptions.60s')}</option>
             <option value={300}>{t('autoFetchOptions.300s')}</option>
             <option value={900}>{t('autoFetchOptions.900s')}</option>
             <option value={1800}>{t('autoFetchOptions.1800s')}</option>

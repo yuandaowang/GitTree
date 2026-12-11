@@ -78,6 +78,7 @@
   "autoFetchInterval": "Background Auto-Fetch Interval",
   "autoFetchOptions": {
     "disabled": "Disabled (Manual fetch only)",
+    "60s": "Every 60 seconds (Recommended)",
     "300s": "Every 5 minutes",
     "900s": "Every 15 minutes",
     "1800s": "Every 30 minutes"

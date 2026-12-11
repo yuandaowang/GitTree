@@ -42,6 +42,8 @@ describe('normalizeAppSettings', () => {
       ...DEFAULT_APP_SETTINGS,
       accentColor: 'teal',
     });
+    expect(normalizeAppSettings(null).autoFetchInterval).toBe(60);
+    expect(normalizeAppSettings({ autoFetchInterval: 0 }).autoFetchInterval).toBe(0);
     expect(normalizeAppSettings(null).checkUpdatesOnStartup).toBe(false);
     expect(normalizeAppSettings({ checkUpdatesOnStartup: true }).checkUpdatesOnStartup).toBe(true);
   });
