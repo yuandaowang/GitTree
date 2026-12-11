@@ -23,6 +23,12 @@ impl Default for RepositoryScanner {
     }
 }
 
+enum GitInspectResult {
+    Project(Box<Project>),
+    Worktree,
+    NotARepo,
+}
+
 impl RepositoryScanner {
     pub fn new(max_depth: usize) -> Self {
         Self {
@@ -37,17 +43,10 @@ impl RepositoryScanner {
             return results;
         }
 
-        // Check if root_dir itself is a git repository
-        if root_dir.join(".git").exists() {
-            if let Some(project) = self.inspect_git_dir(root_dir) {
-                results.push(project);
-            }
-            return results;
-        }
-
         let mut it = WalkDir::new(root_dir)
             .max_depth(self.max_depth)
             .follow_links(false)
+            .sort_by_file_name()
             .into_iter();
 
         while let Some(entry_res) = it.next() {
@@ -56,31 +55,38 @@ impl RepositoryScanner {
                 continue;
             }
 
-            let file_name = entry.file_name().to_string_lossy();
-            if self.exclude_patterns.iter().any(|p| file_name == *p) {
-                it.skip_current_dir();
-                continue;
+            if entry.depth() > 0 {
+                let file_name = entry.file_name().to_string_lossy();
+                if self.exclude_patterns.iter().any(|p| file_name == *p) {
+                    it.skip_current_dir();
+                    continue;
+                }
             }
 
-            // If this directory contains a .git folder, it's a repository!
+            // If this directory contains a .git entry, inspect it as a repository
+            // while continuing to descend up to max_depth for nested repositories.
             let path = entry.path();
-            if path.join(".git").exists() && path != root_dir {
-                if let Some(project) = self.inspect_git_dir(path) {
-                    results.push(project);
+            if path.join(".git").exists() {
+                match self.inspect_git_dir(path) {
+                    GitInspectResult::Project(project) => results.push(*project),
+                    GitInspectResult::Worktree => {
+                        it.skip_current_dir();
+                    }
+                    GitInspectResult::NotARepo => {}
                 }
-                // Do not recurse into nested directories of an existing repository
-                it.skip_current_dir();
             }
         }
 
         results
     }
 
-    fn inspect_git_dir(&self, dir: &Path) -> Option<Project> {
-        let repo = git2::Repository::open(dir).ok()?;
+    fn inspect_git_dir(&self, dir: &Path) -> GitInspectResult {
+        let Ok(repo) = git2::Repository::open(dir) else {
+            return GitInspectResult::NotARepo;
+        };
         // Skip linked worktrees so workspace directory scans don't duplicate the main repository card.
         if repo.is_worktree() {
-            return None;
+            return GitInspectResult::Worktree;
         }
         let name = dir
             .file_name()
@@ -96,7 +102,7 @@ impl RepositoryScanner {
         let remote_host = RemoteHost::from_url(remote_url.as_deref());
         let id = format!("{:x}", md5_hash(dir.to_string_lossy().as_bytes()));
 
-        Some(Project {
+        GitInspectResult::Project(Box::new(Project {
             id,
             name,
             local_path: dir.to_string_lossy().to_string(),
@@ -112,7 +118,7 @@ impl RepositoryScanner {
             labels: Vec::new(),
             description: None,
             trusted: false,
-        })
+        }))
     }
 }
 
@@ -182,5 +188,65 @@ mod tests {
         let found = scanner.scan_path(temp.path());
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].name, "main-repo");
+    }
+
+    #[test]
+    fn test_scanner_discovers_nested_repos_up_to_depth_3() {
+        let temp = tempdir().expect("tempdir");
+        let root = temp.path().join("workspace-root");
+        let l1_repo = root.join("level1");
+        let l2_repo = l1_repo.join("level2");
+        let l3_repo = l2_repo.join("level3");
+        let l4_repo = l3_repo.join("level4");
+        let group_l2_repo = root.join("group").join("sub-repo");
+        let group_l3_repo = root.join("group").join("sub").join("deep-repo");
+        let ignored_repo = root.join("node_modules").join("dep-repo");
+
+        for dir in [
+            &root,
+            &l1_repo,
+            &l2_repo,
+            &l3_repo,
+            &l4_repo,
+            &group_l2_repo,
+            &group_l3_repo,
+            &ignored_repo,
+        ] {
+            std::fs::create_dir_all(dir).expect("create dir");
+            git2::Repository::init(dir).expect("git init");
+        }
+
+        let scanner = RepositoryScanner::new(3);
+        let found = scanner.scan_path(&root);
+        let names: Vec<&str> = found.iter().map(|p| p.name.as_str()).collect();
+
+        assert_eq!(found[0].name, "workspace-root");
+        assert!(names.contains(&"level1"));
+        assert!(names.contains(&"level2"));
+        assert!(names.contains(&"level3"));
+        assert!(names.contains(&"sub-repo"));
+        assert!(names.contains(&"deep-repo"));
+        assert!(!names.contains(&"level4"));
+        assert!(!names.contains(&"dep-repo"));
+        assert_eq!(found.len(), 6);
+    }
+
+    #[test]
+    fn test_scanner_respects_max_depth_2() {
+        let temp = tempdir().expect("tempdir");
+        let root = temp.path();
+        let l2_repo = root.join("a").join("repo-l2");
+        let l3_repo = root.join("a").join("b").join("repo-l3");
+
+        for dir in [&l2_repo, &l3_repo] {
+            std::fs::create_dir_all(dir).expect("create dir");
+            git2::Repository::init(dir).expect("git init");
+        }
+
+        let scanner = RepositoryScanner::new(2);
+        let found = scanner.scan_path(root);
+        let names: Vec<&str> = found.iter().map(|p| p.name.as_str()).collect();
+
+        assert_eq!(names, vec!["repo-l2"]);
     }
 }
