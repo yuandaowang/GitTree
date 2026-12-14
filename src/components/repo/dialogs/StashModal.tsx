@@ -7,7 +7,7 @@ import { confirmDialog } from '../../../stores/useConfirmStore';
 import { useEscapeKey } from '../../../hooks/useEscapeKey';
 import { tauriApi } from '../../../lib/tauri';
 import { DiffViewer } from '../DiffViewer';
-import type { DiffFile } from '../../../types';
+import type { StashDiff, StashInfo } from '../../../types';
 import { Archive, X, Plus, Trash2, ArrowUpRight, CopyCheck } from 'lucide-react';
 
 export function StashModal() {
@@ -41,58 +41,56 @@ export function StashModal() {
   const [stashMsg, setStashMsg] = useState('');
   const [includeUntracked, setIncludeUntracked] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
-  const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
-  const [stashDiff, setStashDiff] = useState<DiffFile | null>(null);
+  const [selection, setSelection] = useState<StashInfo | null>(null);
+  const [stashDiff, setStashDiff] = useState<StashDiff | null>(null);
+  const [previewPart, setPreviewPart] = useState<'tracked' | 'untracked' | null>(null);
+  const [allowLarge, setAllowLarge] = useState(false);
   const [loadingDiff, setLoadingDiff] = useState(false);
+  const selected = stashes.find((stash) => stash === selection || (
+    stash.index === selection?.index && stash.commitId === selection.commitId
+  )) ?? stashes.find((stash) => stash.commitId === selection?.commitId);
+  const selectedIndex = selected?.index;
 
   useEscapeKey(activeModal === 'stash', () => setActiveModal(null));
 
   useEffect(() => {
-    if (activeModal !== 'stash') {
-      setSelectedIndex(null);
-      setStashDiff(null);
-      return;
-    }
-    if (stashPresetIndex !== null && currentRepoPath) {
-      let cancelled = false;
-      setSelectedIndex(stashPresetIndex);
-      setLoadingDiff(true);
-      void tauriApi
-        .getStashDiff(currentRepoPath, stashPresetIndex)
-        .then((diff) => {
-          if (!cancelled) setStashDiff(diff);
-        })
-        .catch(() => {
-          if (!cancelled) setStashDiff(null);
-        })
-        .finally(() => {
-          if (!cancelled) setLoadingDiff(false);
-        });
-      return () => {
-        cancelled = true;
-      };
-    }
+    const preset = activeModal === 'stash'
+      ? useRepoStore.getState().stashes.find((stash) => stash.index === stashPresetIndex)
+      : undefined;
+    selectStash(preset ?? null);
   }, [activeModal, stashPresetIndex, currentRepoPath]);
+
+  useEffect(() => {
+    if (activeModal !== 'stash' || !currentRepoPath || selectedIndex === undefined) return;
+    let cancelled = false;
+    setLoadingDiff(true);
+    void tauriApi.getStashDiff(currentRepoPath, selectedIndex, allowLarge).then(
+      (diff) => { if (!cancelled) setStashDiff(diff); },
+      () => { if (!cancelled) setStashDiff(null); },
+    ).finally(() => {
+      if (!cancelled) setLoadingDiff(false);
+    });
+    return () => { cancelled = true; };
+  }, [activeModal, currentRepoPath, selection, selectedIndex, allowLarge]);
+
+  function selectStash(stash: StashInfo | null) {
+    setSelection(stash);
+    setStashDiff(null);
+    setPreviewPart(null);
+    setAllowLarge(false);
+    setLoadingDiff(stash !== null);
+  }
 
   if (activeModal !== 'stash') return null;
 
-  const handlePreviewStash = async (index: number) => {
-    if (!currentRepoPath) return;
-    setSelectedIndex(index);
-    setLoadingDiff(true);
-    try {
-      const diff = await tauriApi.getStashDiff(currentRepoPath, index);
-      setStashDiff(diff);
-    } catch {
-      setStashDiff(null);
-    } finally {
-      setLoadingDiff(false);
-    }
-  };
+  const hasTrackedChanges = Boolean(stashDiff?.tracked.isBinary || stashDiff?.tracked.totalLines);
+  const showUntracked = Boolean(stashDiff?.untracked && (previewPart === 'untracked' || (!previewPart && !hasTrackedChanges)));
+  const preview = showUntracked ? stashDiff?.untracked : stashDiff?.tracked;
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentRepoPath) return;
+    const previousStash = stashes[0]?.commitId;
     setIsSaving(true);
     try {
       const res = await tauriApi.gitStash(
@@ -111,6 +109,11 @@ export function StashModal() {
         setStashMsg('');
         toast.success(t('toast.stashSaved'));
         await loadRepoData();
+        const state = useRepoStore.getState();
+        const newest = state.stashes[0];
+        if (state.currentRepoPath === currentRepoPath && newest && newest.commitId !== previousStash) {
+          selectStash(newest);
+        }
       } else {
         toast.error(t('toast.stashSaveFailed', { error: res.stderr || res.stdout }));
       }
@@ -130,8 +133,7 @@ export function StashModal() {
     if (ok) {
       await dropStash(index);
       if (selectedIndex === index) {
-        setSelectedIndex(null);
-        setStashDiff(null);
+        selectStash(null);
       }
     }
   };
@@ -171,7 +173,7 @@ export function StashModal() {
                 className="w-full h-8 px-3 text-xs bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg outline-none focus:border-blue-500"
               />
               <div className="flex items-center justify-between pt-1">
-                <label className="flex items-center gap-1.5 cursor-pointer">
+                <label className="flex items-center gap-1.5 cursor-pointer" title={t('dialogs.stash.includeUntrackedHint')}>
                   <input
                     type="checkbox"
                     checked={includeUntracked}
@@ -205,7 +207,7 @@ export function StashModal() {
                   stashes.map((s) => (
                     <div
                       key={s.index}
-                      onClick={() => void handlePreviewStash(s.index)}
+                      onClick={() => { if (s.index !== selectedIndex) selectStash(s); }}
                       className={`p-2.5 rounded-lg border text-xs cursor-pointer transition-colors space-y-2 ${
                         selectedIndex === s.index
                           ? 'bg-blue-50/70 dark:bg-blue-950/40 border-blue-300 dark:border-blue-800'
@@ -261,12 +263,33 @@ export function StashModal() {
           </div>
 
           {/* Right Side: Stash Diff Preview */}
-          <DiffViewer
-            diffOverride={stashDiff}
-            filePathOverride={selectedIndex !== null ? `stash@{${selectedIndex}}` : null}
-            badgeOverride={t('dialogs.stash.patchBadge')}
-            loadingOverride={loadingDiff}
-          />
+          <div className="flex min-w-0 flex-1 flex-col">
+            {selectedIndex !== undefined && stashDiff?.untracked && hasTrackedChanges && (
+              <div className="flex shrink-0 gap-1 border-b border-gray-200 px-3 py-2 text-xs dark:border-gray-800">
+                {(['tracked', 'untracked'] as const).map((part) => {
+                  const active = showUntracked === (part === 'untracked');
+                  return (
+                    <button
+                      type="button"
+                      key={part}
+                      aria-pressed={active}
+                      onClick={() => setPreviewPart(part)}
+                      className={`rounded px-2.5 py-1 ${active ? 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200' : 'text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800'}`}
+                    >
+                      {t(`dialogs.stash.${part}`)}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            <DiffViewer
+              diffOverride={selectedIndex === undefined ? null : (preview ?? null)}
+              filePathOverride={selectedIndex === undefined ? null : `stash@{${selectedIndex}}`}
+              badgeOverride={t(showUntracked ? 'dialogs.stash.untracked' : 'dialogs.stash.patchBadge')}
+              loadingOverride={selectedIndex !== undefined && loadingDiff}
+              onLoadFull={() => setAllowLarge(true)}
+            />
+          </div>
         </div>
       </div>
     </div>

@@ -100,7 +100,7 @@ SourceTree 擅长单仓库基础图形化操作，但在同时维护数十个微
   - 完整历史操作：`Checkout`、新建分支/Tag、`Merge`（可选 `--no-ff`）、`Rebase`、**可视化 Interactive Rebase 编排器**（拖拽排序 + `Pick / Reword / Squash / Fixup / Drop` + 冲突 Continue/Abort）、`Cherry-pick`、`Revert`、`Reset`（`soft` / `mixed` / `hard`）。
   - **Git Bisect 图形化向导**：顶部引导条展示剩余步数与候选数，提供 `Good / Bad / Skip / Reset` 快捷操作并在提交图谱实时高亮 `BAD` / `GOOD` / `SKIP` / `BISECT` / `CULPRIT` 节点。
 - **分支、标签、贮藏、Worktree、Submodule 与操作时光机**：
-  - 按 `/` 层级树展示本地与远程分支、设置/取消上游追踪、轻量/附注 Tag 管理、Stash 保存/Diff 预览/Apply/Pop/Drop。
+  - 按 `/` 层级树展示本地与远程分支、设置/取消上游追踪、轻量/附注 Tag 管理、Stash 保存/Diff 预览/Apply/Pop/Drop。Stash 预览可查看其中保存的未跟踪文件。
   - **Git Worktree 与 Submodule 管理**：支持创建、查看、移除、清理平行工作树，或在侧栏添加、更新（`--remote`）、同步、移除 Git Submodule 并直接在新 Tab 中打开。
   - **Reflog 操作时光机与快捷撤销（Undo）**：回溯 `HEAD` 历史快照与文件改动、创建救援分支或 Cherry-pick 找回丢失提交；当检测到近期 Reset/Rebase/Amend 时，工具栏显示 **撤销（Undo）** 快捷入口。
 

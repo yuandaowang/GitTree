@@ -1315,7 +1315,8 @@ impl GitCli {
         message: Option<&str>,
         include_untracked: bool,
     ) -> GitExecResult {
-        let mut args = vec!["stash", "push"];
+        // Stash uses pathspec magic internally to clean saved untracked files.
+        let mut args = vec!["--no-literal-pathspecs", "stash", "push"];
         if include_untracked {
             args.push("-u");
         }

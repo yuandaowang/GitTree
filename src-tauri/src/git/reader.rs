@@ -1,7 +1,7 @@
 use crate::models::{
     BranchInfo, CommitFileChange, CommitInfo, ConflictFile, ConflictKind, DiffFile, DiffHunk,
     DiffLine, FileChange, FileStatusKind, GitStatus, Project, ProjectCommitEvent, RemoteInfo,
-    RepoHygieneReport, StashInfo, TagInfo, WorktreeInfo,
+    RepoHygieneReport, StashDiff, StashInfo, TagInfo, WorktreeInfo,
 };
 use chrono::{Datelike, Timelike};
 use git2::{
@@ -714,7 +714,7 @@ impl GitReader {
         repo_path: &Path,
         index: usize,
         allow_large: bool,
-    ) -> Result<DiffFile, String> {
+    ) -> Result<StashDiff, String> {
         Self::get_stash_diff_with_limit(repo_path, index, allow_large, DEFAULT_MAX_DIFF_LINES)
     }
 
@@ -723,7 +723,7 @@ impl GitReader {
         index: usize,
         allow_large: bool,
         max_diff_lines: usize,
-    ) -> Result<DiffFile, String> {
+    ) -> Result<StashDiff, String> {
         let mut repo = Repository::open(repo_path).map_err(|e| e.to_string())?;
         let mut target_oid: Option<Oid> = None;
         repo.stash_foreach(|idx, _msg, oid| {
@@ -745,12 +745,23 @@ impl GitReader {
             .diff_tree_to_tree(parent_tree.as_ref(), Some(&stash_tree), None)
             .map_err(|e| e.to_string())?;
 
-        collect_diff(
-            &diff,
-            &format!("stash@{{{index}}}"),
-            allow_large,
-            max_diff_lines,
-        )
+        let label = format!("stash@{{{index}}}");
+        let tracked = collect_diff(&diff, &label, allow_large, max_diff_lines)?;
+
+        // Git stores files saved with --include-untracked in the third parent.
+        let untracked = if commit.parent_count() > 2 {
+            let tree = commit
+                .parent(2)
+                .and_then(|parent| parent.tree())
+                .map_err(|e| e.to_string())?;
+            let diff = repo
+                .diff_tree_to_tree(None, Some(&tree), None)
+                .map_err(|e| e.to_string())?;
+            Some(collect_diff(&diff, &label, allow_large, max_diff_lines)?)
+        } else {
+            None
+        };
+        Ok(StashDiff { tracked, untracked })
     }
 
     pub fn get_commits(
@@ -1785,6 +1796,63 @@ mod tests {
         config
             .set_str("user.email", "tester@example.com")
             .expect("email");
+    }
+
+    #[test]
+    fn stash_preview_reads_untracked_files_without_staging() {
+        let temp = tempdir().expect("tempdir");
+        let repo = Repository::init(temp.path()).expect("git init");
+        init_identity(&repo);
+        let tracked_path = temp.path().join("tracked.txt");
+        let new_path = temp.path().join("new.txt");
+        let ignored_path = temp.path().join("ignored.txt");
+        std::fs::write(&tracked_path, "original\n").expect("write tracked file");
+        std::fs::write(temp.path().join(".gitignore"), "ignored.txt\n").expect("write ignores");
+        let mut index = repo.index().expect("index");
+        index.add_path(Path::new("tracked.txt")).expect("stage");
+        index
+            .add_path(Path::new(".gitignore"))
+            .expect("stage ignores");
+        index.write().expect("write index");
+        let tree = repo
+            .find_tree(index.write_tree().expect("tree id"))
+            .expect("tree");
+        let signature = repo.signature().expect("signature");
+        repo.commit(Some("HEAD"), &signature, &signature, "init", &tree, &[])
+            .expect("commit");
+
+        std::fs::write(&tracked_path, "modified\n").expect("edit tracked file");
+        std::fs::write(&new_path, "untracked\n").expect("write new file");
+        std::fs::write(&ignored_path, "ignored\n").expect("write ignored file");
+        let result = crate::git::GitCli::stash(temp.path(), None, true);
+        assert!(result.success, "{}", result.stderr);
+        assert!(!new_path.exists(), "{}", result.stdout);
+        assert!(ignored_path.exists());
+
+        let preview = GitReader::get_stash_diff(temp.path(), 0, false).expect("read mixed stash");
+        assert_eq!(preview.tracked.added_lines, 1);
+        assert_eq!(preview.tracked.deleted_lines, 1);
+        let untracked = preview.untracked.expect("untracked preview");
+        assert_eq!(untracked.new_path.as_deref(), Some("new.txt"));
+        assert_eq!(untracked.added_lines, 1);
+
+        std::fs::write(&new_path, "only untracked\n").expect("write new file again");
+        let result = crate::git::GitCli::stash(temp.path(), None, true);
+        assert!(result.success, "{}", result.stderr);
+        assert!(!new_path.exists());
+        let preview =
+            GitReader::get_stash_diff(temp.path(), 0, false).expect("read untracked stash");
+        assert_eq!(preview.tracked.total_lines, 0);
+        assert_eq!(preview.untracked.expect("untracked preview").added_lines, 1);
+
+        let result = crate::git::GitCli::stash_pop(temp.path(), 0);
+        assert!(result.success, "{}", result.stderr);
+        assert_eq!(
+            std::fs::read_to_string(new_path)
+                .expect("restored file")
+                .trim_end(),
+            "only untracked"
+        );
     }
 
     fn head_branch(path: &Path) -> String {

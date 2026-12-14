@@ -5,7 +5,7 @@ use crate::models::{
     normalize_labels, AppSettings, BisectStateInfo, BranchInfo, CommitFileChange, CommitInfo,
     DiagnosticsInfo, DiffFile, DiffHunk, FileBlameResult, FileChange, GitExecResult,
     GlobalGitIdentity, Project, ProjectStatus, RebaseStateInfo, RebaseTodoItem, ReflogEntry,
-    RemoteHost, RemoteInfo, RepoCompareSummary, RepoInsightsSummary, StashInfo, TagInfo,
+    RemoteHost, RemoteInfo, RepoCompareSummary, RepoInsightsSummary, StashDiff, StashInfo, TagInfo,
     UpdateCheckResult, WorkspaceActivitySummary, WorkspaceHygieneSummary, WorkspaceImportResult,
     WorktreeInfo,
 };
@@ -766,7 +766,7 @@ pub async fn get_stash_diff(
     repo_path: String,
     index: usize,
     allow_large: Option<bool>,
-) -> Result<DiffFile, String> {
+) -> Result<StashDiff, String> {
     ensure_registered_repo(&state, &repo_path)?;
     let max_lines = state.store.load_settings().max_diff_lines;
     let path = PathBuf::from(repo_path);

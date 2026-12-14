@@ -210,6 +210,12 @@ pub struct StashInfo {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StashDiff {
+    pub tracked: DiffFile,
+    pub untracked: Option<DiffFile>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CommitInfo {
     pub id: String,

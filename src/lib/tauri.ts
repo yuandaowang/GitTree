@@ -5,6 +5,7 @@ import type {
   RemoteInfo,
   TagInfo,
   StashInfo,
+  StashDiff,
   CommitInfo,
   CommitFileChange,
   GraphNode,
@@ -141,7 +142,7 @@ export const tauriApi = {
       allowLarge: allowLarge ?? false,
     }),
   getStashDiff: (repoPath: string, index: number, allowLarge?: boolean) =>
-    invoke<DiffFile>('get_stash_diff', { repoPath, index, allowLarge: allowLarge ?? false }),
+    invoke<StashDiff>('get_stash_diff', { repoPath, index, allowLarge: allowLarge ?? false }),
   getCommits: (repoPath: string, limit?: number, skip?: number) =>
     invoke<CommitInfo[]>('get_commits', { repoPath, limit: limit ?? 150, skip: skip ?? 0 }),
   getCommitFiles: (repoPath: string, commitId: string) =>

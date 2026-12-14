@@ -100,7 +100,7 @@ While SourceTree pioneered visual single-repo Git workflows, juggling dozens of 
   - History & rewrite operations: **Checkout**, **Create Branch/Tag**, **Merge (`--no-ff` optional)**, **Rebase**, **Visual Interactive Rebase Builder** (drag-reorder + `Pick / Reword / Squash / Fixup / Drop` + conflict Continue/Abort), **Cherry-pick**, **Revert**, and **Reset** (`soft` / `mixed` / `hard`).
   - **Visual Git Bisect Wizard**: Persistent binary-search bar showing estimated remaining steps and candidate count, `Good / Bad / Skip / Reset` controls, and live Commit Graph highlights (`BAD`, `GOOD`, `SKIP`, `BISECT`, `CULPRIT`).
 - **Branches, Tags, Stashes, Worktrees, Submodules & Reflog Time Machine**:
-  - Hierarchical `/` branch trees, upstream tracking management, lightweight/annotated tags, and stash save/diff/apply/pop/drop.
+  - Hierarchical `/` branch trees, upstream tracking management, lightweight/annotated tags, and stash save/diff/apply/pop/drop. Stash previews include any saved untracked files.
   - **Git Worktree & Submodule Management**: Create, inspect, remove, prune, and launch parallel worktrees, or add, update (`--remote`), sync, remove, and open Git submodules in dedicated tabs from the sidebar.
   - **Reflog Time Machine & Toolbar Quick Undo**: Inspect `HEAD` history snapshots with file diffs, create rescue branches, cherry-pick lost commits, or trigger the toolbar **Undo** button whenever a recent reset/rebase/amend is detected.
 

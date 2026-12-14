@@ -80,6 +80,11 @@ export interface StashInfo {
   timestamp: number;
 }
 
+export interface StashDiff {
+  tracked: DiffFile;
+  untracked: DiffFile | null;
+}
+
 export interface SubmoduleInfo {
   name: string;
   path: string;
