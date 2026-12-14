@@ -1,3 +1,4 @@
+use super::image_diff;
 use crate::models::{
     BranchInfo, CommitFileChange, CommitInfo, ConflictFile, ConflictKind, DiffFile, DiffHunk,
     DiffLine, FileChange, FileStatusKind, GitStatus, Project, ProjectCommitEvent, RemoteInfo,
@@ -26,21 +27,22 @@ pub(crate) fn map_delta_status(delta: Delta) -> FileStatusKind {
     }
 }
 
-pub(crate) fn collect_diff(
+fn collect_diff(
     diff: &Diff<'_>,
     file_path: &str,
     allow_large: bool,
     max_diff_lines: usize,
 ) -> Result<DiffFile, String> {
-    collect_diff_with_filter(diff, file_path, false, allow_large, max_diff_lines)
+    collect_diff_with_source(diff, file_path, false, allow_large, max_diff_lines, None)
 }
 
-fn collect_diff_with_filter(
+fn collect_diff_with_source(
     diff: &Diff<'_>,
     file_path: &str,
     filter_to_file: bool,
     allow_large: bool,
     max_diff_lines: usize,
+    image_source: Option<(&Repository, bool)>,
 ) -> Result<DiffFile, String> {
     let mut hunks_list: Vec<DiffHunk> = Vec::new();
     let mut added_lines = 0;
@@ -55,6 +57,13 @@ fn collect_diff_with_filter(
     // stop a binary or oversized patch early; it is not a failed diff.
     let mut intentional_stop = false;
     let target_path = Path::new(file_path);
+    let image_diff = image_source.and_then(|(repo, worktree)| {
+        let delta = diff.deltas().find(|delta| {
+            delta.new_file().path() == Some(target_path)
+                || delta.old_file().path() == Some(target_path)
+        })?;
+        image_diff::from_delta(repo, delta, worktree)
+    });
     let max_lines = if allow_large {
         usize::MAX
     } else {
@@ -146,6 +155,7 @@ fn collect_diff_with_filter(
         hunks: hunks_list,
         added_lines,
         deleted_lines,
+        image_diff,
     })
 }
 
@@ -160,7 +170,7 @@ pub(crate) fn collect_tree_file_diff(
     max_diff_lines: usize,
 ) -> Result<DiffFile, String> {
     let mut diff_opts = DiffOptions::new();
-    diff_opts.pathspec(file_path);
+    diff_opts.pathspec(file_path).disable_pathspec_match(true);
 
     let fast_diff = repo
         .diff_tree_to_tree(base_tree, head_tree, Some(&mut diff_opts))
@@ -185,17 +195,25 @@ pub(crate) fn collect_tree_file_diff(
             .deltas()
             .any(|d| d.new_file().path() == Some(target) || d.old_file().path() == Some(target));
         if has_match {
-            return collect_diff_with_filter(
+            return collect_diff_with_source(
                 &full_diff,
                 file_path,
                 true,
                 allow_large,
                 max_diff_lines,
+                Some((repo, false)),
             );
         }
     }
 
-    collect_diff(&fast_diff, file_path, allow_large, max_diff_lines)
+    collect_diff_with_source(
+        &fast_diff,
+        file_path,
+        false,
+        allow_large,
+        max_diff_lines,
+        Some((repo, false)),
+    )
 }
 
 fn resolve_latest_tag(repo: &Repository) -> Option<String> {
@@ -960,7 +978,7 @@ impl GitReader {
     ) -> Result<DiffFile, String> {
         let repo = Repository::open(repo_path).map_err(|e| e.to_string())?;
         let mut diff_opts = DiffOptions::new();
-        diff_opts.pathspec(file_path);
+        diff_opts.pathspec(file_path).disable_pathspec_match(true);
 
         let diff = if staged {
             let head_tree = repo.head().ok().and_then(|h| h.peel_to_tree().ok());
@@ -975,7 +993,14 @@ impl GitReader {
                 .map_err(|e| e.to_string())?
         };
 
-        collect_diff(&diff, file_path, allow_large, max_diff_lines)
+        collect_diff_with_source(
+            &diff,
+            file_path,
+            false,
+            allow_large,
+            max_diff_lines,
+            Some((&repo, !staged)),
+        )
     }
 
     pub fn collect_project_activity(
@@ -1757,6 +1782,94 @@ mod tests {
             .expect("binary diff should not surface GIT_EUSER");
         assert!(diff.is_binary);
         assert!(diff.hunks.is_empty());
+        assert!(diff.image_diff.is_none());
+    }
+
+    #[test]
+    fn image_diff_uses_commit_index_and_worktree_versions() {
+        use crate::models::ImageDiffSide;
+        use base64::{engine::general_purpose::STANDARD, Engine};
+
+        let temp = tempdir().expect("tempdir");
+        let repo = Repository::init(temp.path()).expect("git init");
+        let path = "icon [1].PNG";
+        let file = temp.path().join(path);
+        let original = include_bytes!("../../icons/32x32.png");
+        let staged = include_bytes!("../../icons/64x64.png");
+        let working = include_bytes!("../../icons/128x128.png");
+        let preview = |bytes: &[u8]| ImageDiffSide::Ready {
+            src: format!("data:image/png;base64,{}", STANDARD.encode(bytes)),
+        };
+
+        std::fs::write(&file, original).expect("write original");
+        let mut index = repo.index().expect("index");
+        index.add_path(Path::new(path)).expect("stage original");
+        index.write().expect("write index");
+        let tree = repo
+            .find_tree(index.write_tree().expect("tree id"))
+            .expect("tree");
+        let sig = git2::Signature::now("Tester", "tester@example.com").expect("signature");
+        let root = repo
+            .commit(Some("HEAD"), &sig, &sig, "Add image", &tree, &[])
+            .expect("commit");
+
+        std::fs::write(&file, staged).expect("write staged");
+        index.add_path(Path::new(path)).expect("stage update");
+        index.write().expect("write index");
+        std::fs::write(&file, working).expect("write working");
+
+        let committed =
+            GitReader::get_commit_file_diff(temp.path(), &root.to_string(), path, false)
+                .expect("commit diff")
+                .image_diff
+                .expect("commit preview");
+        assert_eq!(committed.before, None);
+        assert_eq!(committed.after, Some(preview(original)));
+
+        let index_diff = GitReader::get_file_diff(temp.path(), path, true, false)
+            .expect("staged diff")
+            .image_diff
+            .expect("staged preview");
+        assert_eq!(index_diff.before, Some(preview(original)));
+        assert_eq!(index_diff.after, Some(preview(staged)));
+
+        let working_diff = GitReader::get_file_diff(temp.path(), path, false, false)
+            .expect("worktree diff")
+            .image_diff
+            .expect("worktree preview");
+        assert_eq!(working_diff.before, Some(preview(staged)));
+        assert_eq!(working_diff.after, Some(preview(working)));
+
+        std::fs::remove_file(&file).expect("delete image");
+        let deleted = GitReader::get_file_diff(temp.path(), path, false, false)
+            .expect("deleted diff")
+            .image_diff
+            .expect("deleted preview");
+        assert_eq!(deleted.before, Some(preview(staged)));
+        assert_eq!(deleted.after, None);
+    }
+
+    #[test]
+    fn untracked_svg_has_both_preview_and_text_diff() {
+        use crate::models::ImageDiffSide;
+
+        let temp = tempdir().expect("tempdir");
+        Repository::init(temp.path()).expect("git init");
+        std::fs::write(
+            temp.path().join("drawing.svg"),
+            "<svg xmlns=\"http://www.w3.org/2000/svg\"/>\n",
+        )
+        .expect("write SVG");
+
+        let diff =
+            GitReader::get_file_diff(temp.path(), "drawing.svg", false, false).expect("diff");
+        assert!(!diff.is_binary);
+        assert_eq!(diff.added_lines, 1);
+        let image = diff.image_diff.expect("SVG preview");
+        assert_eq!(image.before, None);
+        assert!(
+            matches!(image.after, Some(ImageDiffSide::Ready { src }) if src.starts_with("data:image/svg+xml;base64,"))
+        );
     }
 
     #[test]

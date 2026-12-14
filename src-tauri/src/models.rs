@@ -288,6 +288,23 @@ pub struct DiffFile {
     pub hunks: Vec<DiffHunk>,
     pub added_lines: usize,
     pub deleted_lines: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_diff: Option<ImageDiff>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImageDiff {
+    pub before: Option<ImageDiffSide>,
+    pub after: Option<ImageDiffSide>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "status", rename_all = "camelCase")]
+pub enum ImageDiffSide {
+    Ready { src: String },
+    TooLarge,
+    Unavailable,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -93,6 +93,7 @@ SourceTree 擅长单仓库基础图形化操作，但在同时维护数十个微
   - 分离展示 **Staged** 与 **Unstaged（含 Untracked）** 文件，支持单选/批量 Stage、Unstage、Discard、添加 `.gitignore` 及删除文件。
   - **交互式冲突编辑器（Conflict Editor）**：支持逐块选择 `保留当前 / 采用传入 / 保留双方 / 手动编辑`、重新生成 `diff3` 冲突标记、上下跳转冲突块、处理删除冲突以及整文件 `ours / theirs` 兜底解决。
   - **Unified / Split 双栏 Diff**，支持 **Hunk 级与多行选区精准暂存 / 丢弃**、子模块指针变更摘要、自定义代码字号与大文件截断保护；支持 **单文件历史弹窗（File History）** 与 **交互式 Git Blame 视图**（代码年龄冷暖热力色条与点击跳转提交）。
+  - **图片对比**可并排预览工作区、暂存区、提交历史和分支对比中的 PNG、JPEG、GIF、WebP、AVIF、BMP、ICO 和 SVG。SVG 支持切换到源码 Diff，预览上限为每个版本 10 MiB。
   - 提交区支持 Summary + Description、`Amend` 修正提交以及 `Commit & Push`（`⌘Enter` 快捷提交），并配备 **推送安全护栏**（`--force-with-lease` 及受保护分支强推二次分支名确认）与 **Remote 远程仓库管理**（添加 / 重命名 / 修改地址 / 移除）。
 - **提交历史、交互式变基与 Bisect 向导**：
   - 基于 `@tanstack/react-virtual` 虚拟滚动 + **SVG 分支轨道拓扑连线**，支持按提交信息、SHA、作者搜索，内置 **未提交改动快捷面板**，点击提交联动查看变更文件与 Diff。

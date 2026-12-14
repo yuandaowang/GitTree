@@ -158,6 +158,15 @@ export interface DiffHunk {
   lines: DiffLine[];
 }
 
+export type ImageDiffSide =
+  | { status: 'ready'; src: string }
+  | { status: 'tooLarge' | 'unavailable' };
+
+export interface ImageDiff {
+  before: ImageDiffSide | null;
+  after: ImageDiffSide | null;
+}
+
 export interface DiffFile {
   oldPath: string | null;
   newPath: string | null;
@@ -167,6 +176,7 @@ export interface DiffFile {
   hunks: DiffHunk[];
   addedLines: number;
   deletedLines: number;
+  imageDiff?: ImageDiff;
 }
 
 export interface ConflictFile {

@@ -265,6 +265,15 @@
     "largeNotice": "差异内容较大，仅显示前 {{lines}} 行以保持流畅。",
     "loadFull": "加载完整 Diff",
     "binaryNotice": "二进制文件变更不支持文本预览。",
+    "image": {
+      "before": "变更前",
+      "after": "变更后",
+      "missing": "此版本无文件",
+      "tooLarge": "图片超过 10 MiB",
+      "unavailable": "无法预览图片",
+      "viewSource": "查看源码",
+      "viewImage": "查看图片"
+    },
     "noChanges": "无内容变更。",
     "stageHunk": "暂存块",
     "unstageHunk": "取消暂存块",

@@ -6,6 +6,7 @@ import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { confirmDialog } from '../../stores/useConfirmStore';
 import { FileBlameModal } from './dialogs/FileBlameModal';
 import { ConflictEditor } from './ConflictEditor';
+import { ImageDiffPreview } from './ImageDiffPreview';
 import { SubmoduleDiffSummary } from './SubmoduleDiffSummary';
 import type { DiffFile, DiffHunk, DiffLine } from '../../types';
 import {
@@ -114,6 +115,7 @@ export function DiffViewer({
     }))
   );
   const [diffMode, setDiffMode] = useState<'unified' | 'split'>(defaultDiffMode);
+  const [sourceImageKey, setSourceImageKey] = useState<string | null>(null);
   const [busyHunkIdx, setBusyHunkIdx] = useState<number | null>(null);
   const [blameOpen, setBlameOpen] = useState(false);
 
@@ -206,7 +208,14 @@ export function DiffViewer({
     );
   }
 
-  const { addedLines, deletedLines, hunks, isBinary, isTruncated, totalLines } = effectiveDiff;
+  const { addedLines, deletedLines, hunks, isBinary, isTruncated, totalLines, imageDiff } = effectiveDiff;
+  const imageKey = JSON.stringify([
+    currentRepoPath, revisionOverride ?? badgeOverride, effectivePath, diffOverride === undefined && selectedFileStaged,
+  ]);
+  const canShowSource = imageDiff && !isBinary &&
+    [effectiveDiff.oldPath, effectiveDiff.newPath].some((path) => path?.toLowerCase().endsWith('.svg'));
+  const imagePreview = canShowSource && sourceImageKey === imageKey ? undefined : imageDiff;
+  const showText = !imagePreview && !isBinary;
 
   return (
     <div className="flex-1 flex flex-col bg-white dark:bg-gray-900 overflow-hidden font-mono text-xs min-w-0">
@@ -228,15 +237,26 @@ export function DiffViewer({
             {badgeOverride ||
               (selectedFileStaged ? t('diff.stagedBadge') : t('diff.workingTreeBadge'))}
           </span>
-          <div className="flex items-center gap-1 text-[11px] font-mono shrink-0">
-            <span className="text-emerald-600 dark:text-emerald-400">+{addedLines}</span>
-            <span className="text-rose-600 dark:text-rose-400">-{deletedLines}</span>
-          </div>
+          {showText && (
+            <div className="flex items-center gap-1 text-[11px] font-mono shrink-0">
+              <span className="text-emerald-600 dark:text-emerald-400">+{addedLines}</span>
+              <span className="text-rose-600 dark:text-rose-400">-{deletedLines}</span>
+            </div>
+          )}
         </div>
 
         {/* View mode toggle + Blame */}
         <div className="flex items-center gap-2 font-sans shrink-0">
-          {!isBinary && currentRepoPath && activeFileStatus !== 'untracked' && (
+          {canShowSource && (
+            <button
+              type="button"
+              onClick={() => setSourceImageKey(imagePreview ? imageKey : null)}
+              className="rounded border border-gray-200 bg-white px-2 py-1 text-[11px] font-medium text-gray-700 hover:border-teal-500 hover:text-teal-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:text-teal-400"
+            >
+              {imagePreview ? t('diff.image.viewSource') : t('diff.image.viewImage')}
+            </button>
+          )}
+          {showText && currentRepoPath && activeFileStatus !== 'untracked' && (
             <button
               type="button"
               onClick={() => setBlameOpen(true)}
@@ -247,33 +267,35 @@ export function DiffViewer({
               <span>{t('diff.blameButton')}</span>
             </button>
           )}
-          <div className="flex items-center gap-1 bg-gray-200 dark:bg-gray-700 p-0.5 rounded text-xs">
-          <button
-            type="button"
-            onClick={() => setDiffMode('unified')}
-            className={`p-1 rounded ${
-              diffMode === 'unified' ? 'bg-white dark:bg-gray-900 shadow-xs' : 'text-gray-500'
-            }`}
-            title={t('diff.unifiedTooltip')}
-          >
-            <AlignLeft className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setDiffMode('split')}
-            className={`p-1 rounded ${
-              diffMode === 'split' ? 'bg-white dark:bg-gray-900 shadow-xs' : 'text-gray-500'
-            }`}
-            title={t('diff.splitTooltip')}
-          >
-            <Split className="w-3.5 h-3.5" />
-          </button>
-          </div>
+          {showText && (
+            <div className="flex items-center gap-1 bg-gray-200 dark:bg-gray-700 p-0.5 rounded text-xs">
+              <button
+                type="button"
+                onClick={() => setDiffMode('unified')}
+                className={`p-1 rounded ${
+                  diffMode === 'unified' ? 'bg-white dark:bg-gray-900 shadow-xs' : 'text-gray-500'
+                }`}
+                title={t('diff.unifiedTooltip')}
+              >
+                <AlignLeft className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setDiffMode('split')}
+                className={`p-1 rounded ${
+                  diffMode === 'split' ? 'bg-white dark:bg-gray-900 shadow-xs' : 'text-gray-500'
+                }`}
+                title={t('diff.splitTooltip')}
+              >
+                <Split className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
       {/* Large File Truncation Notice */}
-      {isTruncated && (
+      {showText && isTruncated && (
         <div className="px-4 py-1.5 bg-amber-50 dark:bg-amber-950/50 border-b border-amber-200 dark:border-amber-800 flex items-center justify-between text-[11px] font-sans text-amber-800 dark:text-amber-200 shrink-0">
           <span className="flex items-center gap-1.5">
             <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
@@ -292,31 +314,35 @@ export function DiffViewer({
       )}
 
       {/* Diff Content Body */}
-      <div className="flex-1 overflow-auto p-2">
-        {isBinary ? (
-          <div className="py-12 text-center text-xs text-gray-400">{t('diff.binaryNotice')}</div>
-        ) : hunks.length === 0 ? (
-          <div className="py-12 text-center text-xs text-gray-400">{t('diff.noChanges')}</div>
-        ) : (
-          <div className="space-y-4">
-            {hunks.map((hunk, hIdx) => (
-              <HunkBlock
-                key={`${effectivePath}-${selectedFileStaged}-${hIdx}-${hunk.header}`}
-                hunk={hunk}
-                diffMode={diffMode}
-                diffFontSize={diffFontSize}
-                interactive={canPatchHunks}
-                isStaged={selectedFileStaged}
-                isBusy={busyHunkIdx === hIdx}
-                disabled={busyHunkIdx !== null}
-                onPatch={(action, selectedLineIndices) =>
-                  void handleHunkPatch(hIdx, hunk, action, selectedLineIndices)
-                }
-              />
-            ))}
-          </div>
-        )}
-      </div>
+      {imagePreview ? (
+        <ImageDiffPreview {...imagePreview} />
+      ) : (
+        <div className="flex-1 overflow-auto p-2">
+          {isBinary ? (
+            <div className="py-12 text-center text-xs text-gray-400">{t('diff.binaryNotice')}</div>
+          ) : hunks.length === 0 ? (
+            <div className="py-12 text-center text-xs text-gray-400">{t('diff.noChanges')}</div>
+          ) : (
+            <div className="space-y-4">
+              {hunks.map((hunk, hIdx) => (
+                <HunkBlock
+                  key={`${effectivePath}-${selectedFileStaged}-${hIdx}-${hunk.header}`}
+                  hunk={hunk}
+                  diffMode={diffMode}
+                  diffFontSize={diffFontSize}
+                  interactive={canPatchHunks}
+                  isStaged={selectedFileStaged}
+                  isBusy={busyHunkIdx === hIdx}
+                  disabled={busyHunkIdx !== null}
+                  onPatch={(action, selectedLineIndices) =>
+                    void handleHunkPatch(hIdx, hunk, action, selectedLineIndices)
+                  }
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {blameOpen && (
         <FileBlameModal

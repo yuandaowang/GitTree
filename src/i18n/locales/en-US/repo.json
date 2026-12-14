@@ -265,6 +265,15 @@
     "largeNotice": "Large diff truncated to the first {{lines}} lines to keep the UI responsive.",
     "loadFull": "Load Full Diff",
     "binaryNotice": "Binary file changes cannot be displayed as text.",
+    "image": {
+      "before": "Before",
+      "after": "After",
+      "missing": "No file in this version",
+      "tooLarge": "Image exceeds 10 MiB",
+      "unavailable": "Image preview unavailable",
+      "viewSource": "View source",
+      "viewImage": "View image"
+    },
     "noChanges": "No content changes.",
     "stageHunk": "Stage Hunk",
     "unstageHunk": "Unstage Hunk",

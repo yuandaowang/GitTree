@@ -1,5 +1,6 @@
 pub mod cli;
 pub mod graph;
+mod image_diff;
 pub mod insights;
 pub mod pool;
 pub mod reader;
