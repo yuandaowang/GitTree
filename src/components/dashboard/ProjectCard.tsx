@@ -10,6 +10,7 @@ import { resolveProjectStatusStyle } from '../../lib/projectStatus';
 import { formatRelativeTime } from '../../lib/format';
 import { resolveProjectRemote } from '../../lib/gitRemote';
 import { tauriApi } from '../../lib/tauri';
+import { copyText } from '../../lib/clipboard';
 import {
   snapshotCardRects,
   updateFloatingDragPosition,
@@ -660,8 +661,10 @@ export const ProjectCard = React.memo(function ProjectCard({
                 type="button"
                 onClick={() => {
                   setMenuOpen(false);
-                  void navigator.clipboard?.writeText(project.localPath);
-                  toast.success(t('dashboard:toast.pathCopied'));
+                  void copyText(project.localPath).then(
+                    () => toast.success(t('dashboard:toast.pathCopied')),
+                    () => toast.error(t('common:actions.copyFailed')),
+                  );
                 }}
                 className="w-full px-3 py-1.5 text-left hover:bg-gray-100 dark:hover:bg-gray-700 flex items-center gap-2"
               >

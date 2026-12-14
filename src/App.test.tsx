@@ -1,6 +1,8 @@
-import { act, cleanup, render, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
+import { writeText } from '@tauri-apps/plugin-clipboard-manager';
+import toast from 'react-hot-toast';
 import { DEFAULT_APP_SETTINGS } from './lib/settings';
 import { tauriApi } from './lib/tauri';
 import { useWorkspaceStore } from './stores/useWorkspaceStore';
@@ -9,6 +11,13 @@ import App from './App';
 vi.mock('@tauri-apps/api/event', () => ({
   listen: vi.fn(() => Promise.resolve(() => {})),
 }));
+
+vi.mock('@tauri-apps/api/core', () => ({
+  invoke: vi.fn(),
+  isTauri: () => true,
+}));
+
+vi.mock('@tauri-apps/plugin-clipboard-manager', () => ({ writeText: vi.fn() }));
 
 vi.mock('./components/dashboard/Dashboard', () => ({
   Dashboard: () => <div data-testid="dashboard-mock" />,
@@ -28,7 +37,7 @@ function setNavigatorUserAgent(value: string) {
   });
 }
 
-describe('App window close shortcut (Cmd+W / Ctrl+W)', () => {
+describe('App', () => {
   beforeEach(() => {
     localStorage.clear();
     mockedInvoke.mockReset();
@@ -75,6 +84,7 @@ describe('App window close shortcut (Cmd+W / Ctrl+W)', () => {
 
   afterEach(() => {
     cleanup();
+    toast.remove();
     vi.restoreAllMocks();
     setNavigatorUserAgent(originalUserAgent);
   });
@@ -167,5 +177,23 @@ describe('App window close shortcut (Cmd+W / Ctrl+W)', () => {
 
     expect(event.defaultPrevented).toBe(false);
     expect(hideSpy).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { succeeds: true, feedback: 'Copied' },
+    { succeeds: false, feedback: 'Copy failed' },
+  ])('shows $feedback after the native clipboard returns', async ({ succeeds, feedback }) => {
+    const message = 'Could not open editor: program not found';
+    const nativeWriteText = vi.mocked(writeText).mockReset();
+    if (succeeds) nativeWriteText.mockResolvedValue(undefined);
+    else nativeWriteText.mockRejectedValue(new Error('clipboard unavailable'));
+
+    render(<App />);
+    await waitFor(() => expect(useWorkspaceStore.getState().settingsLoaded).toBe(true));
+    act(() => { toast.error(message); });
+    fireEvent.click(await screen.findByRole('button', { name: 'Copy error log' }));
+
+    expect(await screen.findByText(feedback)).toBeInTheDocument();
+    expect(nativeWriteText).toHaveBeenCalledWith(message);
   });
 });

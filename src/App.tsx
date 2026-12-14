@@ -7,6 +7,7 @@ import { useWorkspaceStore } from './stores/useWorkspaceStore';
 import { useRepoStore } from './stores/useRepoStore';
 import { filterProjects } from './lib/dashboardView';
 import { tauriApi } from './lib/tauri';
+import { copyText } from './lib/clipboard';
 import { TabBar } from './components/layout/TabBar';
 import { Dashboard } from './components/dashboard/Dashboard';
 import { ConfirmDialog } from './components/common/ConfirmDialog';
@@ -508,7 +509,7 @@ export default function App() {
 
 function ToastCard({ toastItem, icon }: { toastItem: Toast; icon: Renderable }) {
   const { t } = useTranslation('common');
-  const [copied, setCopied] = useState(false);
+  const [copyStatus, setCopyStatus] = useState<'copied' | 'copyFailed' | null>(null);
   const msgRef = useRef<HTMLDivElement>(null);
   const timerRef = useRef<number | null>(null);
 
@@ -530,23 +531,15 @@ function ToastCard({ toastItem, icon }: { toastItem: Toast; icon: Renderable }) 
     if (!rawText) return;
 
     try {
-      await navigator.clipboard.writeText(rawText);
+      await copyText(rawText);
+      setCopyStatus('copied');
     } catch {
-      const textarea = document.createElement('textarea');
-      textarea.value = rawText;
-      textarea.style.position = 'fixed';
-      textarea.style.opacity = '0';
-      document.body.appendChild(textarea);
-      textarea.select();
-      document.execCommand('copy');
-      document.body.removeChild(textarea);
+      setCopyStatus('copyFailed');
     }
-
-    setCopied(true);
     if (timerRef.current !== null) {
       window.clearTimeout(timerRef.current);
     }
-    timerRef.current = window.setTimeout(() => setCopied(false), 1800);
+    timerRef.current = window.setTimeout(() => setCopyStatus(null), 1800);
   };
 
   return (
@@ -566,22 +559,13 @@ function ToastCard({ toastItem, icon }: { toastItem: Toast; icon: Renderable }) 
             aria-label={t('actions.copyError')}
             title={t('actions.copyError')}
             className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium transition-colors ${
-              copied
+              copyStatus === 'copied'
                 ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
                 : 'text-gray-500 hover:text-gray-700 hover:bg-gray-100 dark:text-gray-400 dark:hover:text-gray-200 dark:hover:bg-gray-800'
             }`}
           >
-            {copied ? (
-              <>
-                <Check className="w-3 h-3 shrink-0" />
-                <span>{t('actions.copied')}</span>
-              </>
-            ) : (
-              <>
-                <Copy className="w-3 h-3 shrink-0" />
-                <span>{t('actions.copy')}</span>
-              </>
-            )}
+            {copyStatus === 'copied' ? <Check className="w-3 h-3 shrink-0" /> : <Copy className="w-3 h-3 shrink-0" />}
+            <span aria-live="polite">{t(`actions.${copyStatus ?? 'copy'}`)}</span>
           </button>
         )}
         {toastItem.type !== 'loading' && (

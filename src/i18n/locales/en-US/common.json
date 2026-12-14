@@ -10,6 +10,7 @@
     "refresh": "Refresh",
     "copy": "Copy",
     "copied": "Copied",
+    "copyFailed": "Copy failed",
     "copyError": "Copy error log",
     "clear": "Clear",
     "confirm": "Confirm",

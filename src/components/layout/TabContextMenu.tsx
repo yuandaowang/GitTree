@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { tauriApi } from '../../lib/tauri';
+import { copyText } from '../../lib/clipboard';
 
 export interface TabContextTarget {
   tabId: string;
@@ -112,10 +113,10 @@ export function TabContextMenu({ target, onClose }: TabContextMenuProps) {
 
   const copyRepoPath = async (path: string) => {
     try {
-      await navigator.clipboard?.writeText(path);
+      await copyText(path);
       toast.success(t('dashboard:toast.pathCopied'));
-    } catch (err: unknown) {
-      toast.error(String(err));
+    } catch {
+      toast.error(t('common:actions.copyFailed'));
     }
   };
 

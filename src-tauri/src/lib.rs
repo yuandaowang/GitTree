@@ -170,6 +170,7 @@ pub fn run() {
 
     let app = builder
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
         .setup(move |app| {
             let watcher = Arc::new(RepoWatcher::new(app.handle().clone()));
             let initial_paths = store
