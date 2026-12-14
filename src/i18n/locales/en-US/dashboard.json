@@ -21,7 +21,7 @@
       "closeUnpinned": "Close Unpinned Tabs",
       "refresh": "Refresh Repository Status",
       "copyPath": "Copy Local Path",
-      "openFinder": "Open in Finder",
+      "openFinder": "Open Folder",
       "openEditor": "Open in Editor",
       "openTerminal": "Open in Terminal"
     }
@@ -105,7 +105,7 @@
     "menu": {
       "openWorkspace": "Open Workspace Tab",
       "openEditor": "Open in Editor",
-      "openFinder": "Open in Finder",
+      "openFinder": "Open Folder",
       "copyPath": "Copy Local Path",
       "archive": "Archive Project",
       "unarchive": "Unarchive Project"

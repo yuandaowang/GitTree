@@ -209,7 +209,7 @@
       "copyPathSubmenu": "Copy Path",
       "copyRelativePath": "Copy Relative Path",
       "copyFullPath": "Copy Full Path",
-      "revealInFinder": "Show in Finder",
+      "revealInFinder": "Show in Folder",
       "openFile": "Open",
       "refreshStatus": "Refresh Status"
     }
@@ -501,7 +501,7 @@
       "prunableBadge": "Missing on disk",
       "openEditor": "Editor",
       "openTerminal": "Terminal",
-      "openFinder": "Finder",
+      "openFinder": "Open Folder",
       "remove": "Remove",
       "forceRemove": "Force Remove",
       "confirmRemove": "Remove worktree at \"{{path}}\"? This deletes the worktree folder.",

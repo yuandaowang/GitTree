@@ -1922,23 +1922,7 @@ fn launch_with_editor(editor_pref: &str, target: &Path) -> Result<(), String> {
         cmd.arg(target).spawn().map_err(|e| e.to_string())?;
     }
     #[cfg(target_os = "windows")]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        let bin = match editor_pref {
-            "vscode" => "code",
-            "cursor" => "cursor",
-            "zed" => "zed",
-            "idea" => "idea64",
-            _ => "explorer",
-        };
-        let mut cmd = std::process::Command::new(bin);
-        cmd.arg(target);
-        if bin != "explorer" {
-            cmd.creation_flags(CREATE_NO_WINDOW);
-        }
-        cmd.spawn().map_err(|e| e.to_string())?;
-    }
+    crate::windows_editor::launch(editor_pref, target)?;
     #[cfg(target_os = "linux")]
     {
         let bin = match editor_pref {

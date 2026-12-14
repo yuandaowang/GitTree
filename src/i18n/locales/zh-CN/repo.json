@@ -209,7 +209,7 @@
       "copyPathSubmenu": "复制路径",
       "copyRelativePath": "复制相对路径",
       "copyFullPath": "复制完整路径",
-      "revealInFinder": "在访达中显示",
+      "revealInFinder": "在文件夹中显示",
       "openFile": "用默认程序打开",
       "refreshStatus": "刷新状态"
     }
@@ -501,7 +501,7 @@
       "prunableBadge": "目录缺失",
       "openEditor": "编辑器",
       "openTerminal": "终端",
-      "openFinder": "访达",
+      "openFinder": "打开文件夹",
       "remove": "移除",
       "forceRemove": "强制移除",
       "confirmRemove": "确定移除位于“{{path}}”的 Worktree 吗？这会删除该工作树目录。",

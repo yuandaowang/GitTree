@@ -6,6 +6,8 @@ pub mod scanner;
 pub mod store;
 pub mod updater;
 pub mod watcher;
+#[cfg(windows)]
+mod windows_editor;
 
 use commands::AppState;
 use git::GitPool;

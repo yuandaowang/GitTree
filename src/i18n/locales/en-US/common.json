@@ -75,7 +75,7 @@
       "repoUnstageAll": "Unstage All Changes",
       "repoOpenEditor": "Open Current Repo in Editor",
       "repoOpenTerminal": "Open Current Repo in Terminal",
-      "repoOpenFinder": "Show Current Repo in Finder",
+      "repoOpenFinder": "Open Repository Folder",
       "openRepoSubtitle": "Open repository tab · {{branch}}",
       "goProjects": "Go to Projects Board",
       "goActivity": "Go to Workspace Activity",
