@@ -171,6 +171,7 @@ export function CommitGraphView() {
   );
 
   const isUncommittedSelected = Boolean(selectedNode && isUncommittedNodeId(selectedNode.commit.id));
+  const changedFiles = selectedCommitFiles ?? [];
 
   const selectedPointingBranches = useMemo(
     () =>
@@ -341,11 +342,11 @@ export function CommitGraphView() {
                   </div>
 
                   <div className="px-3 py-1.5 bg-gray-100/70 dark:bg-gray-900 text-[10px] font-bold text-gray-500 uppercase tracking-wider border-b border-gray-200 dark:border-gray-800">
-                    {t('graph.changedFiles', { count: selectedCommitFiles.length })}
+                    {t('graph.changedFiles', { count: changedFiles.length })}
                   </div>
 
                   <CommitFilesList
-                    files={selectedCommitFiles}
+                    files={changedFiles}
                     selectedPath={selectedCommitFilePath}
                     onSelect={(path) => void selectCommitFile(path)}
                   />
@@ -385,7 +386,7 @@ export function CommitGraphView() {
         commit={isUncommittedSelected ? null : (selectedNode?.commit ?? null)}
         pointingBranches={selectedPointingBranches}
         pointingTags={selectedPointingTags}
-        changedFiles={selectedCommitFiles}
+        changedFiles={changedFiles}
         onSelectParentCommit={(parentId) => {
           const existsInGraph = graphNodes.some((n) => n.commit.id === parentId);
           if (!existsInGraph && hasMoreGraph) {

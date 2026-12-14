@@ -60,7 +60,7 @@ export interface RepoSessionSnapshot {
   graphNodes: GraphNode[];
   graphLimit: number;
   hasMoreGraph: boolean;
-  selectedCommitFiles: CommitFileChange[];
+  selectedCommitFiles: CommitFileChange[] | null;
   selectedCommitFilePath: string | null;
   selectedCommitDiff: DiffFile | null;
   loaded: boolean;
@@ -88,7 +88,7 @@ const DEFAULT_SESSION: RepoSessionSnapshot = {
   graphNodes: [],
   graphLimit: INITIAL_GRAPH_LIMIT,
   hasMoreGraph: false,
-  selectedCommitFiles: [],
+  selectedCommitFiles: null,
   selectedCommitFilePath: null,
   selectedCommitDiff: null,
   loaded: false,
@@ -125,7 +125,7 @@ interface RepoState {
   graphLimit: number;
   hasMoreGraph: boolean;
   selectedCommitId: string | null;
-  selectedCommitFiles: CommitFileChange[];
+  selectedCommitFiles: CommitFileChange[] | null;
   selectedCommitFilePath: string | null;
   selectedCommitDiff: DiffFile | null;
   loaded: boolean;
@@ -194,7 +194,7 @@ interface RepoState {
   // Actions
   loadRepoData: (opts?: { silent?: boolean }) => Promise<void>;
   silentFetchRepo: (repoPath: string) => Promise<void>;
-  selectFile: (path: string, staged: boolean, allowLarge?: boolean) => Promise<void>;
+  selectFile: (path: string, staged: boolean, allowLarge?: boolean, silent?: boolean) => Promise<void>;
   stageFile: (filePath: string) => Promise<void>;
   stageFiles: (filePaths: string[]) => Promise<void>;
   unstageFile: (filePath: string) => Promise<void>;
@@ -360,6 +360,10 @@ function createDefaultSession(): RepoSessionSnapshot {
   };
 }
 
+let pendingCommitFiles: { repoPath: string; id: string } | null = null;
+let pendingCommitDiff: symbol | null = null;
+let workingDiffRequest = 0;
+
 export const useRepoStore = create<RepoState>((set, get) => ({
   currentRepoPath: null,
   sessions: {},
@@ -368,6 +372,9 @@ export const useRepoStore = create<RepoState>((set, get) => ({
     const state = get();
     if (state.currentRepoPath === nextRepoPath) return;
 
+    pendingCommitFiles = null;
+    pendingCommitDiff = null;
+    workingDiffRequest += 1;
     const updatedSessions = saveCurrentSession(state);
     const restored = updatedSessions[nextRepoPath] ?? createDefaultSession();
 
@@ -421,12 +428,16 @@ export const useRepoStore = create<RepoState>((set, get) => ({
         }
       } else if (
         targetId &&
-        (targetId !== restored.selectedCommitId || restored.selectedCommitFiles.length === 0)
+        (targetId !== restored.selectedCommitId || restored.selectedCommitFiles === null)
       ) {
         void get().setSelectedCommitId(targetId);
+      } else if (targetId && restored.selectedCommitFilePath && !restored.selectedCommitDiff) {
+        void get().selectCommitFile(restored.selectedCommitFilePath);
       } else if (!targetId && restored.selectedCommitId !== null) {
         void get().setSelectedCommitId(null);
       }
+    } else if (restored.viewMode === 'status' && restored.selectedFilePath && !restored.activeDiff) {
+      void get().selectFile(restored.selectedFilePath, restored.selectedFileStaged);
     }
   },
 
@@ -454,7 +465,7 @@ export const useRepoStore = create<RepoState>((set, get) => ({
       ...base,
       viewMode: 'history',
       selectedCommitId: commitId,
-      selectedCommitFiles: [],
+      selectedCommitFiles: null,
       selectedCommitFilePath: null,
       selectedCommitDiff: null,
     };
@@ -502,7 +513,7 @@ export const useRepoStore = create<RepoState>((set, get) => ({
         }
       } else if (
         targetCommit &&
-        (targetCommit !== state.selectedCommitId || state.selectedCommitFiles.length === 0)
+        (targetCommit !== state.selectedCommitId || state.selectedCommitFiles === null)
       ) {
         void get().setSelectedCommitId(targetCommit);
       } else if (!targetCommit && state.selectedCommitId !== null) {
@@ -529,17 +540,30 @@ export const useRepoStore = create<RepoState>((set, get) => ({
   graphLimit: INITIAL_GRAPH_LIMIT,
   hasMoreGraph: false,
   selectedCommitId: null,
-  selectedCommitFiles: [],
+  selectedCommitFiles: null,
   selectedCommitFilePath: null,
   selectedCommitDiff: null,
   loaded: false,
   lastFetchedAt: 0,
 
   setSelectedCommitId: async (id) => {
-    const { currentRepoPath, files, selectedFilePath, selectedFileStaged } = get();
+    const {
+      currentRepoPath, files, selectedFilePath, selectedFileStaged,
+      selectedCommitId, selectedCommitFiles,
+    } = get();
+    const alreadyLoading = pendingCommitFiles?.repoPath === currentRepoPath && pendingCommitFiles?.id === id;
+    if (
+      id && id !== UNCOMMITTED_COMMIT_ID && id === selectedCommitId &&
+      (selectedCommitFiles !== null || alreadyLoading)
+    ) {
+      return;
+    }
+
+    pendingCommitFiles = null;
+    pendingCommitDiff = null;
     set({
       selectedCommitId: id,
-      selectedCommitFiles: [],
+      selectedCommitFiles: null,
       selectedCommitFilePath: null,
       selectedCommitDiff: null,
     });
@@ -562,40 +586,33 @@ export const useRepoStore = create<RepoState>((set, get) => ({
       return;
     }
 
+    const request = { repoPath: currentRepoPath, id };
+    pendingCommitFiles = request;
     try {
       const files = await tauriApi.getCommitFiles(currentRepoPath, id);
-      if (get().currentRepoPath !== currentRepoPath || get().selectedCommitId !== id) return;
+      if (pendingCommitFiles !== request) return;
       const firstPath = files[0]?.path ?? null;
-      set({
-        selectedCommitFiles: files,
-        selectedCommitFilePath: firstPath,
-      });
+      set({ selectedCommitFiles: files });
       if (firstPath) {
-        try {
-          const diff = await tauriApi.getCommitFileDiff(currentRepoPath, id, firstPath, false);
-          if (
-            get().currentRepoPath === currentRepoPath &&
-            get().selectedCommitId === id &&
-            get().selectedCommitFilePath === firstPath
-          ) {
-            set({ selectedCommitDiff: diff });
-            set((s) => ({ sessions: saveCurrentSession(s) }));
-          }
-        } catch (e: unknown) {
-          toast.error(i18n.t('repo:toast.loadCommitDiffFailed', { error: String(e) }));
-        }
+        await get().selectCommitFile(firstPath);
       } else {
         set((s) => ({ sessions: saveCurrentSession(s) }));
       }
     } catch {
       // ignore read errors on stale commits
+    } finally {
+      if (pendingCommitFiles === request) pendingCommitFiles = null;
     }
   },
 
   selectCommitFile: async (filePath, allowLarge = false) => {
     const { currentRepoPath, selectedCommitId } = get();
-    if (!currentRepoPath || !selectedCommitId) return;
-    set({ selectedCommitFilePath: filePath });
+    if (!currentRepoPath || !selectedCommitId || selectedCommitId === UNCOMMITTED_COMMIT_ID) return;
+    const request = Symbol();
+    pendingCommitDiff = request;
+    if (get().selectedCommitFilePath !== filePath) {
+      set({ selectedCommitFilePath: filePath, selectedCommitDiff: null });
+    }
     try {
       const diff = await tauriApi.getCommitFileDiff(
         currentRepoPath,
@@ -603,11 +620,16 @@ export const useRepoStore = create<RepoState>((set, get) => ({
         filePath,
         allowLarge
       );
-      if (get().selectedCommitId === selectedCommitId && get().selectedCommitFilePath === filePath) {
+      if (pendingCommitDiff === request) {
         set({ selectedCommitDiff: diff });
+        set((s) => ({ sessions: saveCurrentSession(s) }));
       }
     } catch (e: unknown) {
-      toast.error(i18n.t('repo:toast.loadCommitDiffFailed', { error: String(e) }));
+      if (pendingCommitDiff === request) {
+        toast.error(i18n.t('repo:toast.loadCommitDiffFailed', { error: String(e) }));
+      }
+    } finally {
+      if (pendingCommitDiff === request) pendingCommitDiff = null;
     }
   },
 
@@ -1391,9 +1413,10 @@ export const useRepoStore = create<RepoState>((set, get) => ({
           selectedFileStaged
         );
         if (matchingCurrent) {
-          void get().selectFile(matchingCurrent.path, matchingCurrent.isStaged);
+          void get().selectFile(matchingCurrent.path, matchingCurrent.isStaged, false, opts?.silent);
         } else {
-          set({ selectedFilePath: null, activeDiff: null });
+          workingDiffRequest += 1;
+          set({ selectedFilePath: null, activeDiff: null, loadingDiff: false });
         }
       }
 
@@ -1416,16 +1439,20 @@ export const useRepoStore = create<RepoState>((set, get) => ({
       });
       set((s) => ({ sessions: saveCurrentSession(s) }));
 
-      const { viewMode, selectedCommitId } = get();
+      const {
+        viewMode, selectedCommitId, selectedCommitFiles, selectedCommitFilePath, selectedCommitDiff,
+      } = get();
       if (viewMode === 'history') {
         const nextCommitId = resolveDefaultHistoryCommitId(files, graphNodes, selectedCommitId);
         if (nextCommitId === UNCOMMITTED_COMMIT_ID) {
           if (selectedCommitId !== UNCOMMITTED_COMMIT_ID) {
             void get().setSelectedCommitId(UNCOMMITTED_COMMIT_ID);
           }
-        } else if (nextCommitId) {
+        } else if (nextCommitId && (nextCommitId !== selectedCommitId || selectedCommitFiles === null)) {
           void get().setSelectedCommitId(nextCommitId);
-        } else if (selectedCommitId !== null) {
+        } else if (nextCommitId && selectedCommitFilePath && !selectedCommitDiff && !pendingCommitDiff) {
+          void get().selectCommitFile(selectedCommitFilePath);
+        } else if (!nextCommitId && selectedCommitId !== null) {
           void get().setSelectedCommitId(null);
         }
       }
@@ -1435,21 +1462,31 @@ export const useRepoStore = create<RepoState>((set, get) => ({
     }
   },
 
-  selectFile: async (filePath: string, staged: boolean, allowLarge = false) => {
-    const { currentRepoPath } = get();
+  selectFile: async (filePath, staged, allowLarge = false, silent = false) => {
+    const { currentRepoPath, selectedFilePath, selectedFileStaged, activeDiff, loadingDiff } = get();
     if (!currentRepoPath) return;
 
-    set({ selectedFilePath: filePath, selectedFileStaged: staged, loadingDiff: true });
+    const sameSelection = selectedFilePath === filePath && selectedFileStaged === staged;
+    if (silent && sameSelection && loadingDiff) return;
+    const request = ++workingDiffRequest;
+    set({
+      selectedFilePath: filePath,
+      selectedFileStaged: staged,
+      activeDiff: sameSelection ? activeDiff : null,
+      loadingDiff: !silent || !sameSelection || !activeDiff,
+    });
     set((s) => ({ sessions: saveCurrentSession(s) }));
 
     try {
       const diff = await tauriApi.getFileDiff(currentRepoPath, filePath, staged, allowLarge);
-      if (get().currentRepoPath === currentRepoPath && get().selectedFilePath === filePath) {
+      if (workingDiffRequest === request) {
         set({ activeDiff: diff, loadingDiff: false });
       }
     } catch (e: unknown) {
-      toast.error(i18n.t('repo:toast.loadDiffFailed', { error: String(e) }));
-      set({ loadingDiff: false });
+      if (workingDiffRequest === request) {
+        if (!silent) toast.error(i18n.t('repo:toast.loadDiffFailed', { error: String(e) }));
+        set({ loadingDiff: false });
+      }
     }
   },
 

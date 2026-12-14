@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
 import toast from 'react-hot-toast';
-import type { Project, RemoteInfo } from '../types';
+import type { DiffFile, Project, RemoteInfo } from '../types';
 import { useWorkspaceStore } from './useWorkspaceStore';
 import { useRepoStore } from './useRepoStore';
 
@@ -202,5 +202,87 @@ describe('useRepoStore auto-fetch on opening a project tab', () => {
 
     expect(errorToastSpy).not.toHaveBeenCalled();
     expect(useRepoStore.getState().executingCmd).toBe(false);
+  });
+});
+
+describe('useRepoStore background refresh', () => {
+  const repoPath = '/repos/images';
+  const pngPath = 'docs/promo.png';
+  const imageDiff: DiffFile = {
+    oldPath: pngPath,
+    newPath: pngPath,
+    isBinary: true,
+    hunks: [],
+    addedLines: 0,
+    deletedLines: 0,
+    imageDiff: { before: null, after: { status: 'ready', src: 'data:image/png;base64,AA==' } },
+  };
+
+  beforeEach(() => {
+    useRepoStore.setState({
+      currentRepoPath: repoPath,
+      viewMode: 'history',
+      sessions: {},
+      loaded: true,
+      graphNodes: [],
+      files: [],
+      selectedCommitId: null,
+      selectedCommitFiles: null,
+      selectedCommitFilePath: null,
+      selectedCommitDiff: null,
+      selectedFilePath: null,
+      selectedFileStaged: false,
+      activeDiff: null,
+      loadingDiff: false,
+    });
+  });
+
+  it('keeps the selected image diff without rereading the commit on refresh', async () => {
+    mockRepoInvoke();
+    const defaultInvoke = mockedInvoke.getMockImplementation()!;
+    const commitFiles = [
+      { path: 'README.md', oldPath: null, status: 'modified' },
+      { path: pngPath, oldPath: null, status: 'added' },
+    ];
+    mockedInvoke.mockImplementation((cmd, args) => {
+      if (cmd === 'get_commit_files') return Promise.resolve(commitFiles);
+      if (cmd === 'get_commit_file_diff') return Promise.resolve(imageDiff);
+      return defaultInvoke(cmd, args);
+    });
+
+    const { setSelectedCommitId, selectCommitFile, loadRepoData } = useRepoStore.getState();
+    await setSelectedCommitId('commit-1');
+    await selectCommitFile(pngPath);
+    mockedInvoke.mockClear();
+
+    await loadRepoData({ silent: true });
+
+    expect(useRepoStore.getState().selectedCommitFilePath).toBe(pngPath);
+    expect(useRepoStore.getState().selectedCommitDiff).toBe(imageDiff);
+    expect(mockedInvoke.mock.calls.map(([cmd]) => cmd)).not.toContain('get_commit_files');
+    expect(mockedInvoke.mock.calls.map(([cmd]) => cmd)).not.toContain('get_commit_file_diff');
+  });
+
+  it('keeps a working-tree preview visible while loading an updated diff', async () => {
+    mockRepoInvoke();
+    const defaultInvoke = mockedInvoke.getMockImplementation()!;
+    let resolveDiff!: (value: DiffFile) => void;
+    const nextDiff = new Promise<DiffFile>((resolve) => { resolveDiff = resolve; });
+    mockedInvoke.mockImplementation((cmd, args) => {
+      if (cmd === 'get_status_files') {
+        return Promise.resolve([{ path: pngPath, status: 'modified', isStaged: false }]);
+      }
+      if (cmd === 'get_file_diff') return nextDiff;
+      return defaultInvoke(cmd, args);
+    });
+    useRepoStore.setState({ viewMode: 'status', selectedFilePath: pngPath, activeDiff: imageDiff });
+
+    await useRepoStore.getState().loadRepoData({ silent: true });
+
+    expect(useRepoStore.getState().loadingDiff).toBe(false);
+    expect(useRepoStore.getState().activeDiff).toBe(imageDiff);
+    const updated = { ...imageDiff };
+    resolveDiff(updated);
+    await vi.waitFor(() => expect(useRepoStore.getState().activeDiff).toBe(updated));
   });
 });
