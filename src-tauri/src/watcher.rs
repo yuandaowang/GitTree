@@ -1,3 +1,4 @@
+use crate::store::ProjectStore;
 use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -153,6 +154,7 @@ impl RepoWatcher {
 
         // Debounce worker: flush changed repo paths after 350ms quiet window
         let pending_worker = pending;
+        let active_roots = watched_roots.clone();
         tauri::async_runtime::spawn(async move {
             loop {
                 tokio::time::sleep(Duration::from_millis(180)).await;
@@ -173,6 +175,9 @@ impl RepoWatcher {
                 };
 
                 for path in ready {
+                    if !active_roots.lock().is_ok_and(|roots| roots.contains(&path)) {
+                        continue;
+                    }
                     let path_str = path.to_string_lossy().to_string();
                     let _ = app.emit("repo-changed", path_str);
                 }
@@ -187,8 +192,21 @@ impl RepoWatcher {
         }
     }
 
-    pub fn sync_paths(&self, paths: Vec<PathBuf>) {
-        let desired: HashSet<PathBuf> = paths.into_iter().filter(|p| p.exists()).collect();
+    pub fn sync_projects(&self, store: &ProjectStore) {
+        // Serialize the snapshot with watcher changes so a concurrent sync cannot
+        // reinstall a watch from an older project list.
+        let Ok(mut guard) = self.watcher.lock() else {
+            return;
+        };
+        let Some(ref mut watcher) = *guard else {
+            return;
+        };
+        let desired: HashSet<PathBuf> = store
+            .active_projects()
+            .into_iter()
+            .map(|project| PathBuf::from(project.local_path))
+            .filter(|path| path.exists())
+            .collect();
 
         // Resolve linked worktree gitdirs and determine which ones live outside already-watched roots.
         let mut desired_gitdir_map: HashMap<PathBuf, PathBuf> = HashMap::new();
@@ -212,29 +230,25 @@ impl RepoWatcher {
         let Ok(mut gitdir_map_guard) = self.gitdir_to_root.lock() else {
             return;
         };
-        let Ok(mut guard) = self.watcher.lock() else {
-            return;
-        };
-        let Some(ref mut watcher) = *guard else {
-            return;
-        };
-
-        for old in current.difference(&desired) {
+        // notify may wait for its callback during unwatch. Release callback locks first.
+        let previous = std::mem::replace(&mut *current, desired.clone());
+        *gitdir_map_guard = desired_gitdir_map;
+        drop(gitdir_map_guard);
+        drop(current);
+        for old in previous.difference(&desired) {
             let _ = watcher.unwatch(old);
         }
         for old_gitdir in current_gitdirs.difference(&desired_extra_gitdirs) {
             let _ = watcher.unwatch(old_gitdir);
         }
-        for new_path in desired.difference(&current) {
+        for new_path in desired.difference(&previous) {
             let _ = watcher.watch(new_path, RecursiveMode::Recursive);
         }
         for new_gitdir in desired_extra_gitdirs.difference(&current_gitdirs) {
             let _ = watcher.watch(new_gitdir, RecursiveMode::Recursive);
         }
 
-        *current = desired;
         *current_gitdirs = desired_extra_gitdirs;
-        *gitdir_map_guard = desired_gitdir_map;
     }
 }
 

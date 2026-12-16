@@ -2,6 +2,7 @@ pub mod commands;
 pub mod git;
 pub mod importer;
 pub mod models;
+mod removal;
 pub mod scanner;
 pub mod store;
 pub mod updater;
@@ -172,12 +173,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .setup(move |app| {
             let watcher = Arc::new(RepoWatcher::new(app.handle().clone()));
-            let initial_paths = store
-                .load_projects()
-                .into_iter()
-                .map(|p| std::path::PathBuf::from(&p.local_path))
-                .collect();
-            watcher.sync_paths(initial_paths);
+            watcher.sync_projects(&store);
 
             app.manage(TrayState::default());
 

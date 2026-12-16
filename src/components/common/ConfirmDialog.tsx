@@ -105,7 +105,7 @@ export function ConfirmDialog() {
           )}
         </div>
 
-        <div className="flex items-center justify-end gap-2 px-5 py-3.5 bg-gray-50/70 dark:bg-gray-950/40 border-t border-gray-100 dark:border-gray-800 text-xs">
+        <div className="flex flex-wrap items-center justify-end gap-2 px-5 py-3.5 bg-gray-50/70 dark:bg-gray-950/40 border-t border-gray-100 dark:border-gray-800 text-xs">
           <button
             type="button"
             onClick={() => closeConfirm(false)}
@@ -113,6 +113,15 @@ export function ConfirmDialog() {
           >
             {pending.cancelText || t('actions.cancel')}
           </button>
+          {pending.alternativeText && (
+            <button
+              type="button"
+              onClick={() => closeConfirm('alternative')}
+              className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-300 hover:border-teal-500 font-medium"
+            >
+              {pending.alternativeText}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => closeConfirm(true, checked)}

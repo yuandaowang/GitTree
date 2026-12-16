@@ -97,6 +97,7 @@ export const ProjectCard = React.memo(function ProjectCard({
   );
 
   const isSelected = useWorkspaceStore((s) => s.selectedProjectIds.has(project.id));
+  const isRemoving = useWorkspaceStore((s) => s.removingProjectIds.has(project.id));
   const sparkline = useWorkspaceStore((s) => s.sparklines[project.id]);
   const linkedWorktrees = useWorkspaceStore((s) => s.worktreesMap[project.id]);
   const isDragging = useWorkspaceStore(
@@ -486,6 +487,21 @@ export const ProjectCard = React.memo(function ProjectCard({
     window.addEventListener('pointercancel', handleCancel);
     window.addEventListener('keydown', handleKeyDown, true);
   };
+
+  if (isRemoving) {
+    return (
+      <div
+        role="status"
+        className="flex flex-col justify-center gap-2 rounded-xl border border-gray-200 bg-white p-3.5 dark:border-gray-800 dark:bg-gray-900"
+      >
+        <h3 className="truncate text-sm font-bold text-gray-900 dark:text-gray-100">{project.name}</h3>
+        <span className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+          <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+          {t('dashboard:card.removing')}
+        </span>
+      </div>
+    );
+  }
 
   const statusStyle = resolveProjectStatusStyle(project);
   const statusTooltip = t(`dashboard:card.statusTooltip.${statusStyle.tone}`);
