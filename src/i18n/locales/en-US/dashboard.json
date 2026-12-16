@@ -92,6 +92,7 @@
     "dragSourceBadge": "Dragging card...",
     "dragDropHereBadge": "Drop here to move",
     "repoErrorTooltip": "Error checking repository",
+    "notARepo": "Not a Git repository",
     "untrusted": "Untrusted",
     "openRemoteTooltip": "Open repository in browser",
     "favoriteTooltip": "Favorite",
@@ -99,9 +100,20 @@
     "refreshTooltip": "Refresh repo status",
     "moreActionsTooltip": "More actions",
     "removeTooltip": "Remove from project list",
-    "confirmRemove": "Remove repository \"{{name}}\" from the GitTree list?",
+    "removing": "Removing project…",
+    "folderInUse": "Folder in use",
+    "folderInUseHint": "Close any editors or terminals using this folder, then retry. No files were deleted.\n\n{{path}}",
+    "emptyFolderLeft": "Empty folder left behind",
+    "emptyFolderHint": "The folder is empty but could not be removed. Close any apps using it and retry, or keep the folder and remove the project from the list.\n\n{{path}}\n{{error}}",
+    "retryDelete": "Retry deletion",
+    "retryEmpty": "Delete empty folder",
+    "removeOnly": "Remove from list only",
+    "confirmRemove": "Remove “{{name}}” from the project list?\n\n{{path}}",
+    "removeAndDelete": "Remove and delete",
     "deleteLocalFiles": "Also delete the local Git repository",
-    "deleteLocalFilesHint": "Permanently deletes {{path}}. Leave this unchecked to keep the files.",
+    "deleteLocalFolder": "Also delete the local folder",
+    "deleteLocalFilesHint": "Permanently deletes this folder and all its contents.",
+    "deleteUnavailable": "Local deletion unavailable. {{error}}",
     "menu": {
       "openWorkspace": "Open Workspace Tab",
       "openEditor": "Open in Editor",
@@ -375,7 +387,7 @@
       "not_configured": {
         "title": "Not Configured / Not a Git Repo",
         "color": "Gray",
-        "description": "Path is not initialized as a valid Git repository or lacks Git status"
+        "description": "The folder exists but is not the root of a Git repository"
       }
     }
   },
@@ -459,8 +471,10 @@
     "unarchived": "Project unarchived",
     "archiveFailed": "Toggle archive failed: {{error}}",
     "removed": "Project removed",
-    "removedWithFiles": "Project removed and local repository deleted",
+    "removedWithFiles": "Project removed and local folder deleted",
+    "removalTargetChanged": "The folder changed after the dialog opened. Review the path and try again.\n{{path}}",
     "removeFailed": "Failed to remove project: {{error}}",
+    "removeIncomplete": "Deletion incomplete. Some files may have been deleted. The project is still listed. Check {{path}}.\n{{error}}",
     "reorderFailed": "Failed to save order: {{error}}",
     "pathCopied": "Path copied",
     "terminalFailed": "Could not open terminal: {{error}}",

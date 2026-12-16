@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, HelpCircle, X } from 'lucide-react';
 import { useConfirmStore } from '../../stores/useConfirmStore';
@@ -9,7 +9,7 @@ export function ConfirmDialog() {
   const [checked, setChecked] = useState(false);
   const [typed, setTyped] = useState('');
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     setChecked(false);
     setTyped('');
   }, [pending]);
@@ -30,7 +30,8 @@ export function ConfirmDialog() {
 
   if (!pending) return null;
 
-  const isDanger = Boolean(pending.danger);
+  const isChecked = checked && Boolean(pending.checkboxLabel) && !pending.checkboxDisabled;
+  const isDanger = Boolean(pending.danger || (isChecked && pending.checkedConfirmText));
 
   return (
     <div
@@ -84,10 +85,11 @@ export function ConfirmDialog() {
             </label>
           )}
           {pending.checkboxLabel && (
-            <label className="mt-3 flex items-start gap-2 cursor-pointer select-none">
+            <label className={`mt-3 flex items-start gap-2 select-none ${pending.checkboxDisabled ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
               <input
                 type="checkbox"
-                checked={checked}
+                disabled={pending.checkboxDisabled}
+                checked={isChecked}
                 onChange={(e) => setChecked(e.target.checked)}
                 className="mt-0.5 w-3.5 h-3.5 rounded border-gray-300 text-rose-600 focus:ring-rose-500"
               />
@@ -105,7 +107,7 @@ export function ConfirmDialog() {
           )}
         </div>
 
-        <div className="flex items-center justify-end gap-2 px-5 py-3.5 bg-gray-50/70 dark:bg-gray-950/40 border-t border-gray-100 dark:border-gray-800 text-xs">
+        <div className="flex flex-wrap items-center justify-end gap-2 px-5 py-3.5 bg-gray-50/70 dark:bg-gray-950/40 border-t border-gray-100 dark:border-gray-800 text-xs">
           <button
             type="button"
             onClick={() => closeConfirm(false)}
@@ -113,9 +115,18 @@ export function ConfirmDialog() {
           >
             {pending.cancelText || t('actions.cancel')}
           </button>
+          {pending.alternativeText && (
+            <button
+              type="button"
+              onClick={() => closeConfirm('alternative')}
+              className="px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-300 hover:border-teal-500 font-medium"
+            >
+              {pending.alternativeText}
+            </button>
+          )}
           <button
             type="button"
-            onClick={() => closeConfirm(true, checked)}
+            onClick={() => closeConfirm(true, isChecked)}
             disabled={Boolean(pending.requireText) && typed !== pending.requireText}
             className={`px-4 py-1.5 rounded-lg text-white font-semibold transition-colors disabled:opacity-40 ${
               isDanger
@@ -123,7 +134,7 @@ export function ConfirmDialog() {
                 : 'bg-teal-600 hover:bg-teal-700'
             }`}
           >
-            {pending.confirmText || t('actions.confirm')}
+            {isChecked && pending.checkedConfirmText ? pending.checkedConfirmText : pending.confirmText || t('actions.confirm')}
           </button>
         </div>
       </div>

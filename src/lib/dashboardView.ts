@@ -1,4 +1,5 @@
 import type { Project, ProjectStatus } from '../types';
+import { canUseGit, isNonRepo } from './projectStatus';
 
 export type BoardDensity = 'detail' | 'simple';
 export type BoardLayout = 'list' | 'grid';
@@ -34,7 +35,7 @@ export function filterProjects(
       const matchesName = p.name.toLowerCase().includes(q);
       const matchesPath = p.localPath.toLowerCase().includes(q);
       const matchesRemote = (p.remoteUrl || '').toLowerCase().includes(q);
-      const matchesBranch = (p.gitStatus?.currentBranch || '').toLowerCase().includes(q);
+      const matchesBranch = canUseGit(p) && (p.gitStatus?.currentBranch || '').toLowerCase().includes(q);
       const matchesLabel = (p.labels || []).some((l) => l.toLowerCase().includes(q));
       if (!matchesName && !matchesPath && !matchesRemote && !matchesBranch && !matchesLabel) {
         return false;
@@ -42,14 +43,17 @@ export function filterProjects(
     }
 
     if (statusFilter !== 'all') {
-      if (statusFilter === 'dirty') {
+      if (!canUseGit(p)) {
+        const status = isNonRepo(p) ? 'not_configured' : 'error';
+        if (statusFilter !== status) return false;
+      } else if (statusFilter === 'dirty') {
         const hasDirty =
           p.projectStatus === 'dirty' ||
           p.projectStatus === 'needs_sync' ||
           (p.gitStatus?.uncommittedFiles ?? 0) > 0;
         if (!hasDirty) return false;
       } else if (statusFilter === 'local_only') {
-        const isLocal = p.projectStatus === 'local_only' || !p.gitStatus?.hasRemote;
+        const isLocal = p.projectStatus === 'local_only' || p.gitStatus?.hasRemote === false;
         if (!isLocal) return false;
       } else if (p.projectStatus !== statusFilter) {
         return false;
@@ -78,7 +82,7 @@ export function pruneSelectedProjectIds(
   projects: Project[],
   criteria: DashboardFilterCriteria
 ): string[] {
-  const visible = new Set(filterProjects(projects, criteria).map((project) => project.id));
+  const visible = new Set(filterProjects(projects, criteria).filter(canUseGit).map((project) => project.id));
   const kept: string[] = [];
   for (const id of selectedIds) {
     if (visible.has(id)) kept.push(id);

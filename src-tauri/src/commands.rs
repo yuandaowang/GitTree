@@ -29,7 +29,12 @@ pub struct AppState {
 const UNTRUSTED_REPOSITORY: &str = "UNTRUSTED_REPOSITORY";
 
 fn normalized_git_common_dir(path: &Path) -> Option<PathBuf> {
-    let repo = git2::Repository::discover(path).ok()?;
+    // Discovery would let a former nested checkout inherit its parent's identity.
+    let repo = git2::Repository::open(path).ok()?;
+    let root = repo.workdir().unwrap_or_else(|| repo.path());
+    if root.canonicalize().ok()? != path.canonicalize().ok()? {
+        return None;
+    }
     let common = repo.commondir();
     Some(
         common
@@ -46,15 +51,15 @@ pub(crate) fn path_is_trusted(repo_path: &Path, trusted_paths: &[PathBuf]) -> bo
     let candidate = repo_path
         .canonicalize()
         .unwrap_or_else(|_| repo_path.to_path_buf());
+    let Some(candidate_common) = normalized_git_common_dir(&candidate) else {
+        return false;
+    };
     if trusted_paths
         .iter()
         .any(|path| path.canonicalize().unwrap_or_else(|_| path.clone()) == candidate)
     {
         return true;
     }
-    let Some(candidate_common) = normalized_git_common_dir(&candidate) else {
-        return false;
-    };
     trusted_paths
         .iter()
         .any(|path| normalized_git_common_dir(path).as_ref() == Some(&candidate_common))
@@ -142,13 +147,8 @@ fn fnv1a_hash(bytes: &[u8]) -> u64 {
 
 #[tauri::command]
 pub async fn list_projects(state: State<'_, AppState>) -> Result<Vec<Project>, String> {
-    let projects = state.store.load_projects();
-    let paths: Vec<PathBuf> = projects
-        .iter()
-        .map(|p| PathBuf::from(&p.local_path))
-        .collect();
-    state.watcher.sync_paths(paths);
-    Ok(projects)
+    state.watcher.sync_projects(&state.store);
+    Ok(state.store.load_projects())
 }
 
 #[tauri::command]
@@ -157,87 +157,84 @@ pub async fn upsert_project(state: State<'_, AppState>, project: Project) -> Res
         .store
         .upsert_project(project)
         .map_err(|e| e.to_string())?;
-    let paths: Vec<PathBuf> = state
-        .store
-        .load_projects()
-        .into_iter()
-        .map(|p| PathBuf::from(&p.local_path))
-        .collect();
-    state.watcher.sync_paths(paths);
+    state.watcher.sync_projects(&state.store);
     Ok(())
 }
 
 #[tauri::command]
+pub async fn prepare_project_removal(
+    webview: tauri::Webview,
+    state: State<'_, AppState>,
+    project_id: String,
+) -> Result<serde_json::Value, String> {
+    use serde_json::json;
+    use tauri::Manager;
+
+    let store = state.store.clone();
+    let target =
+        tokio::task::spawn_blocking(move || crate::removal::prepare_target(&store, &project_id))
+            .await
+            .map_err(|e| e.to_string())?;
+    Ok(match target {
+        Ok(Some(target)) => {
+            let path = target.path_for_display();
+            let kind = target.kind;
+            let rid = webview.resources_table().add(target);
+            json!({ "kind": kind, "path": path, "rid": rid })
+        }
+        Ok(None) => json!({ "kind": "missing" }),
+        Err(message) => json!({ "kind": "unavailable", "message": message }),
+    })
+}
+
+#[tauri::command]
 pub async fn delete_project(
+    webview: tauri::Webview,
     state: State<'_, AppState>,
     project_id: String,
     delete_local_files: Option<bool>,
-) -> Result<(), String> {
-    let delete_files = delete_local_files.unwrap_or(false);
-    if delete_files {
-        let projects = state.store.load_projects();
-        let project = projects
-            .iter()
-            .find(|p| p.id == project_id)
-            .ok_or_else(|| format!("Project not found: {project_id}"))?;
-        let local_path = PathBuf::from(&project.local_path);
-        let others: Vec<PathBuf> = projects
-            .iter()
-            .filter(|p| p.id != project_id)
-            .map(|p| PathBuf::from(&p.local_path))
-            .collect();
-        if local_path.exists() {
-            tokio::task::spawn_blocking(move || delete_local_repository(&local_path, &others))
-                .await
-                .map_err(|e| e.to_string())??;
-        }
-    }
-    state
-        .store
-        .delete_project(&project_id)
+    removal_target: Option<tauri::ResourceId>,
+) -> Result<(), serde_json::Value> {
+    use crate::removal::{remove_project, RemovalError, RemovalTarget};
+    use serde_json::json;
+    use tauri::Manager;
+
+    let store = state.store.clone();
+    let watcher = state.watcher.clone();
+    let target = removal_target
+        .map(|id| webview.resources_table().get::<RemovalTarget>(id))
+        .transpose()
         .map_err(|e| e.to_string())?;
-    let paths: Vec<PathBuf> = state
-        .store
-        .load_projects()
-        .into_iter()
-        .map(|p| PathBuf::from(&p.local_path))
-        .collect();
-    state.watcher.sync_paths(paths);
-    Ok(())
-}
-
-/// Delete a checkout only when it is a Git worktree or repository, and not a
-/// protected or shared directory.
-fn delete_local_repository(path: &Path, other_paths: &[PathBuf]) -> Result<(), String> {
-    let canonical = path
-        .canonicalize()
-        .map_err(|e| format!("Cannot resolve repository path: {e}"))?;
-    if !canonical.is_dir() {
-        return Err("Local path is not a directory".to_string());
-    }
-    if !canonical.join(".git").exists() {
-        return Err("Refusing to delete a folder that is not a Git repository".to_string());
-    }
-    if canonical.parent().is_none() || canonical.components().count() < 3 {
-        return Err("Refusing to delete a top-level directory".to_string());
-    }
-    if let Some(home) = dirs::home_dir().and_then(|dir| dir.canonicalize().ok()) {
-        if canonical == home {
-            return Err("Refusing to delete the home directory".to_string());
+    tokio::task::spawn_blocking(move || {
+        let removal = store
+            .begin_removal(&project_id)
+            .map_err(|e| e.to_string())?;
+        // Stop watching before touching the checkout. Other repositories remain live.
+        watcher.sync_projects(&store);
+        let result = remove_project(
+            &store,
+            &project_id,
+            delete_local_files.unwrap_or(false),
+            target.as_deref(),
+        );
+        drop(removal);
+        if result.is_err() {
+            watcher.sync_projects(&store);
         }
-    }
-
-    for other in other_paths {
-        let other_path = other.canonicalize().unwrap_or_else(|_| other.clone());
-        if other_path == canonical {
-            return Err("Another project uses this same folder".to_string());
+        result
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|err| match err {
+        RemovalError::Failed(message) => json!(message),
+        RemovalError::InUse => json!({ "kind": "inUse" }),
+        RemovalError::Changed => json!({ "kind": "changed" }),
+        RemovalError::Incomplete(message) => json!({ "kind": "incomplete", "message": message }),
+        RemovalError::EmptyFolder(folder, message) => {
+            let rid = webview.resources_table().add(*folder);
+            json!({ "kind": "emptyFolder", "rid": rid, "message": message })
         }
-        if other_path.starts_with(&canonical) {
-            return Err("Another tracked project is inside this folder".to_string());
-        }
-    }
-
-    std::fs::remove_dir_all(&canonical).map_err(|e| format!("Failed to delete repository: {e}"))
+    })
 }
 
 #[tauri::command]
@@ -372,13 +369,7 @@ pub async fn import_sourcetree_projects(
         .merge_imported_projects(refreshed.clone())
         .map_err(|e| e.to_string())?;
 
-    let paths: Vec<PathBuf> = state
-        .store
-        .load_projects()
-        .into_iter()
-        .map(|p| PathBuf::from(&p.local_path))
-        .collect();
-    state.watcher.sync_paths(paths);
+    state.watcher.sync_projects(&state.store);
     Ok(refreshed)
 }
 
@@ -446,13 +437,7 @@ pub async fn git_clone(
         .store
         .upsert_project(updated.clone())
         .map_err(|e| e.to_string())?;
-    let paths: Vec<PathBuf> = state
-        .store
-        .load_projects()
-        .into_iter()
-        .map(|p| PathBuf::from(&p.local_path))
-        .collect();
-    state.watcher.sync_paths(paths);
+    state.watcher.sync_projects(&state.store);
     Ok(updated)
 }
 
@@ -461,7 +446,7 @@ pub async fn refresh_project_status(
     state: State<'_, AppState>,
     project_id: String,
 ) -> Result<Project, String> {
-    let projects = state.store.load_projects();
+    let projects = state.store.active_projects();
     let p = projects
         .into_iter()
         .find(|x| x.id == project_id)
@@ -470,51 +455,37 @@ pub async fn refresh_project_status(
     let updated = state.git_pool.refresh_project(p).await;
     state
         .store
-        .upsert_project(updated.clone())
-        .map_err(|e| e.to_string())?;
-    Ok(updated)
+        .merge_statuses(vec![updated])
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .find(|p| p.id == project_id)
+        .ok_or_else(|| format!("Project not found: {project_id}"))
 }
 
 #[tauri::command]
 pub async fn refresh_all_projects(state: State<'_, AppState>) -> Result<Vec<Project>, String> {
-    let projects = state.store.load_projects();
+    let projects = state.store.active_projects();
     let updated = state.git_pool.refresh_batch(projects).await;
     state
         .store
-        .save_projects(&updated)
-        .map_err(|e| e.to_string())?;
-    Ok(updated)
+        .merge_statuses(updated)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub async fn auto_fetch_projects(state: State<'_, AppState>) -> Result<Vec<Project>, String> {
     let settings = state.store.load_settings();
     let timeout = Duration::from_secs(settings.git_command_timeout_secs);
-    let projects = state.store.load_projects();
+    let projects = state.store.active_projects();
     let fetched = state
         .git_pool
         .auto_fetch_batch(projects, settings.fetch_prune, timeout)
         .await;
 
-    // Merge fetched git fields back into the latest stored list to preserve concurrent UI edits
-    // (such as favorites, archives, or labels modified while background fetch was running).
-    let by_id: std::collections::HashMap<String, Project> =
-        fetched.into_iter().map(|p| (p.id.clone(), p)).collect();
-    let mut latest = state.store.load_projects();
-    for p in &mut latest {
-        if let Some(updated) = by_id.get(&p.id) {
-            p.remote_url = updated.remote_url.clone();
-            p.remote_host = updated.remote_host.clone();
-            p.last_activity = updated.last_activity.clone();
-            p.project_status = updated.project_status.clone();
-            p.git_status = updated.git_status.clone();
-        }
-    }
     state
         .store
-        .save_projects(&latest)
-        .map_err(|e| e.to_string())?;
-    Ok(latest)
+        .merge_statuses(fetched)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -543,7 +514,7 @@ pub async fn get_project_sparklines(
     state: State<'_, AppState>,
     days: Option<usize>,
 ) -> Result<HashMap<String, Vec<usize>>, String> {
-    let projects = state.store.load_projects();
+    let projects = state.store.active_projects();
     Ok(state
         .git_pool
         .collect_workspace_sparklines(projects, days.unwrap_or(14))
@@ -554,7 +525,7 @@ pub async fn get_project_sparklines(
 pub async fn get_project_worktrees(
     state: State<'_, AppState>,
 ) -> Result<HashMap<String, Vec<WorktreeInfo>>, String> {
-    let projects = state.store.load_projects();
+    let projects = state.store.active_projects();
     Ok(state.git_pool.collect_workspace_worktrees(projects).await)
 }
 
@@ -1838,13 +1809,7 @@ pub async fn import_workspace_bundle(
         .import_backup_bytes(&bytes)
         .map_err(|e| e.to_string())?;
 
-    let paths: Vec<PathBuf> = state
-        .store
-        .load_projects()
-        .into_iter()
-        .map(|p| PathBuf::from(&p.local_path))
-        .collect();
-    state.watcher.sync_paths(paths);
+    state.watcher.sync_projects(&state.store);
 
     Ok(Some(result))
 }
@@ -2060,7 +2025,12 @@ pub async fn open_in_terminal(state: State<'_, AppState>, path: String) -> Resul
 
 #[tauri::command]
 pub async fn open_in_finder(state: State<'_, AppState>, path: String) -> Result<(), String> {
-    ensure_registered_repo(&state, &path)?;
+    // A saved folder remains openable even after its .git entry is removed.
+    let registered = registered_repo_paths(&state);
+    let folder = Path::new(&path);
+    if !registered.iter().any(|root| root == folder) && !path_is_trusted(folder, &registered) {
+        return Err("Folder is not registered in GitTree".to_string());
+    }
     if !Path::new(&path).exists() {
         return Err(format!("Path does not exist: {path}"));
     }
@@ -2515,29 +2485,69 @@ mod tests {
     }
 
     #[test]
-    fn test_delete_local_repository_removes_git_checkout_only() {
+    fn refresh_during_and_after_removal_cannot_restore_a_checkout() {
+        use crate::removal::remove_project;
+
         let root = tempdir().expect("tempdir");
-        let repo = root.path().join("demo");
-        std::fs::create_dir_all(repo.join(".git")).expect("mkdir git");
-        std::fs::write(repo.join("README.md"), "hi\n").expect("write");
+        let store = ProjectStore::new(root.path().join("data"));
+        let checkout = root.path().join("checkout");
+        git2::Repository::init(&checkout).expect("git init");
+        let project = Project {
+            id: "repo".into(),
+            name: "checkout".into(),
+            local_path: checkout.to_string_lossy().into_owned(),
+            remote_url: None,
+            remote_host: RemoteHost::Local,
+            project_status: ProjectStatus::Ready,
+            git_status: None,
+            created_at: "2026-01-01".into(),
+            last_synced: None,
+            last_activity: None,
+            favorite: false,
+            archived: false,
+            labels: vec![],
+            trusted: false,
+            description: None,
+        };
+        let mut other = project.clone();
+        other.id = "other".into();
+        other.local_path = root.path().join("other").to_string_lossy().into_owned();
+        store
+            .save_projects(&[project.clone(), other.clone()])
+            .unwrap();
+        let mut stale = project.clone();
+        stale.project_status = ProjectStatus::Error;
+        other.project_status = ProjectStatus::Dirty;
+        store.toggle_favorite("other").unwrap();
 
-        delete_local_repository(&repo, &[]).expect("delete repo");
-        assert!(!repo.exists());
+        let removal = store.begin_removal("repo").unwrap();
+        assert!(store.begin_removal("repo").is_err());
+        assert_eq!(store.active_projects().len(), 1);
+        let merged = store.merge_statuses(vec![stale.clone(), other]).unwrap();
+        assert_eq!(merged[0].project_status, ProjectStatus::Ready);
+        assert_eq!(merged[1].project_status, ProjectStatus::Dirty);
+        assert!(merged[1].favorite);
 
-        let plain = root.path().join("notes");
-        std::fs::create_dir_all(&plain).expect("mkdir plain");
-        let rejected = delete_local_repository(&plain, &[]).expect_err("not a repo");
-        assert!(rejected.contains("not a Git repository"));
-        assert!(plain.exists());
+        remove_project(&store, "repo", false, None).expect("remove from list");
+        drop(removal);
+        assert!(checkout.join(".git").is_dir());
+        store.merge_statuses(vec![stale.clone()]).unwrap();
+        let remaining = store.load_projects();
+        assert_eq!(remaining.len(), 1);
+        assert_eq!(remaining[0].id, "other");
 
-        let parent = root.path().join("parent");
-        let nested = parent.join("nested");
-        std::fs::create_dir_all(parent.join(".git")).expect("parent git");
-        std::fs::create_dir_all(nested.join(".git")).expect("nested git");
-        let rejected =
-            delete_local_repository(&parent, std::slice::from_ref(&nested)).expect_err("nested");
-        assert!(rejected.contains("inside this folder"));
-        assert!(parent.exists());
+        let mut added_again = project;
+        added_again.created_at = "2026-01-02".into();
+        store.upsert_project(added_again.clone()).unwrap();
+        store.merge_statuses(vec![stale]).unwrap();
+        assert_eq!(store.load_projects()[1], added_again);
+        let target = crate::removal::prepare_target(&store, "repo")
+            .unwrap()
+            .unwrap();
+        remove_project(&store, "repo", true, Some(&target)).expect("delete checkout");
+        drop(target);
+        assert!(!checkout.exists());
+        assert_eq!(store.load_projects(), remaining);
     }
 
     #[test]
@@ -2617,6 +2627,81 @@ mod tests {
         let sig = git2::Signature::now("Tester", "tester@example.com").expect("sig");
         repo.commit(Some("HEAD"), &sig, &sig, "init", &tree, &[])
             .expect("commit");
+    }
+
+    #[test]
+    fn nested_folder_cannot_run_git_in_parent_after_losing_its_metadata() {
+        let root = tempdir().unwrap();
+        let parent = root.path().join("parent");
+        let child = parent.join("child");
+        init_committed_repo(&parent);
+        init_committed_repo(&child);
+        let registered = vec![child.clone()];
+        let trusted = vec![parent.clone()];
+        assert!(path_is_trusted(&child, &registered));
+        assert!(!path_is_trusted(&child, &trusted));
+
+        std::fs::rename(child.join(".git"), root.path().join("saved-git")).unwrap();
+        assert!(!path_is_trusted(&child, &registered));
+        assert!(!path_is_trusted(&child, &trusted));
+        assert!(!path_is_trusted(&parent, &registered));
+        let result = GitCli::run_git(
+            &child,
+            &["rev-parse", "--show-toplevel"],
+            Duration::from_secs(5),
+        );
+        assert!(!result.success, "resolved parent: {}", result.stdout);
+        assert!(
+            GitCli::run_git(
+                &parent,
+                &["rev-parse", "--show-toplevel"],
+                Duration::from_secs(5)
+            )
+            .success
+        );
+    }
+
+    #[tokio::test]
+    async fn refresh_distinguishes_a_former_checkout_from_an_unreadable_repository() {
+        let root = tempdir().unwrap();
+        let parent = root.path().join("parent");
+        let child = parent.join("child");
+        init_committed_repo(&parent);
+        init_committed_repo(&child);
+        std::fs::write(child.join("draft.txt"), "draft").unwrap();
+        let project = RepositoryScanner::new(1).scan_path(&child).pop().unwrap();
+        let pool = GitPool::new(1);
+        let mut dirty = pool.refresh_project(project).await;
+        assert_eq!(dirty.project_status, ProjectStatus::Dirty);
+        dirty.labels.push("keep".into());
+        dirty.remote_url = Some("https://example.com/old.git".into());
+
+        let saved = root.path().join("saved-git");
+        std::fs::rename(child.join(".git"), &saved).unwrap();
+        let folder = pool.refresh_batch(vec![dirty]).await.pop().unwrap();
+        assert_eq!(folder.project_status, ProjectStatus::NotConfigured);
+        let status = folder.git_status.as_ref().unwrap();
+        assert!(!status.is_repo);
+        assert_eq!(status.uncommitted_files, 0);
+        assert!(status.current_branch.is_none());
+        assert!(folder.remote_url.is_none());
+        assert!(folder.last_activity.is_none());
+        assert_eq!(folder.labels, ["keep"]);
+
+        std::fs::write(child.join(".git"), "gitdir: missing").unwrap();
+        let broken = pool.refresh_project(folder).await;
+        assert_eq!(broken.project_status, ProjectStatus::Error);
+        assert!(broken.git_status.is_none());
+        std::fs::remove_file(child.join(".git")).unwrap();
+        std::fs::rename(saved, child.join(".git")).unwrap();
+        let restored = pool.refresh_project(broken).await;
+        assert_eq!(restored.project_status, ProjectStatus::Dirty);
+        assert_eq!(restored.git_status.as_ref().unwrap().uncommitted_files, 1);
+
+        std::fs::rename(&child, root.path().join("moved")).unwrap();
+        let missing = pool.refresh_project(restored).await;
+        assert_eq!(missing.project_status, ProjectStatus::Error);
+        assert!(missing.git_status.is_none());
     }
 
     #[test]

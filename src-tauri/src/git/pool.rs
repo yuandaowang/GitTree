@@ -23,139 +23,90 @@ impl GitPool {
         }
     }
 
-    pub async fn refresh_project(&self, mut project: Project) -> Project {
+    async fn check_project(mut project: Project, fetch: Option<(bool, Duration)>) -> Project {
         let path = PathBuf::from(&project.local_path);
-        let _permit = self.semaphore.acquire().await.ok();
-
-        let status_res = tokio::task::spawn_blocking(move || {
-            let status = GitReader::get_repo_status(&path);
-            let activity = GitReader::get_last_activity_iso(&path);
-            (status, activity)
+        let result = tokio::task::spawn_blocking(move || {
+            if let Some((prune, timeout)) = fetch {
+                let remotes = GitReader::get_remotes(&path).unwrap_or_default();
+                if let Some(remote) = remotes.first() {
+                    let _ = GitCli::fetch_with_options(&path, &remote.name, prune, timeout);
+                }
+            }
+            let status = GitReader::get_repo_status(&path)?;
+            let activity = if status.is_repo {
+                GitReader::get_last_activity_iso(&path)
+            } else {
+                None
+            };
+            Ok::<_, String>((status, activity))
         })
         .await;
 
-        match status_res {
-            Ok((Ok(status), activity)) => {
-                if status.remote_url.is_some() {
-                    project.remote_url = status.remote_url.clone();
-                    project.remote_host = RemoteHost::from_url(project.remote_url.as_deref());
-                }
-                if activity.is_some() {
-                    project.last_activity = activity;
-                }
+        match result {
+            Ok(Ok((status, activity))) => {
+                project.remote_url = status.remote_url.clone();
+                project.remote_host = RemoteHost::from_url(project.remote_url.as_deref());
+                project.last_activity = activity;
                 project.project_status = compute_project_status(&status);
                 project.git_status = Some(status);
             }
-            Ok((Err(_), _)) | Err(_) => {
+            Ok(Err(_)) | Err(_) => {
                 project.project_status = ProjectStatus::Error;
+                project.git_status = None;
             }
         }
-
         project
     }
 
+    pub async fn refresh_project(&self, project: Project) -> Project {
+        let _permit = self.semaphore.acquire().await.ok();
+        Self::check_project(project, None).await
+    }
+
     pub async fn refresh_batch(&self, projects: Vec<Project>) -> Vec<Project> {
-        let mut handles = Vec::new();
-        for p in projects {
-            let sem = self.semaphore.clone();
-            let handle = tokio::spawn(async move {
-                let path = PathBuf::from(&p.local_path);
-                let _permit = sem.acquire().await.ok();
-                let status_res = tokio::task::spawn_blocking(move || {
-                    let status = GitReader::get_repo_status(&path);
-                    let activity = GitReader::get_last_activity_iso(&path);
-                    (status, activity)
-                })
-                .await;
-
-                let mut updated = p;
-                match status_res {
-                    Ok((Ok(status), activity)) => {
-                        if status.remote_url.is_some() {
-                            updated.remote_url = status.remote_url.clone();
-                            updated.remote_host =
-                                RemoteHost::from_url(updated.remote_url.as_deref());
-                        }
-                        if activity.is_some() {
-                            updated.last_activity = activity;
-                        }
-                        updated.project_status = compute_project_status(&status);
-                        updated.git_status = Some(status);
-                    }
-                    Ok((Err(_), _)) | Err(_) => {
-                        updated.project_status = ProjectStatus::Error;
-                    }
-                }
-                updated
-            });
-            handles.push(handle);
-        }
-
-        let mut results = Vec::new();
-        for h in handles {
-            if let Ok(p) = h.await {
-                results.push(p);
-            }
-        }
-        results
+        Self::check_batch(projects, &self.semaphore, None).await
     }
 
     pub async fn auto_fetch_batch(
         &self,
-        projects: Vec<Project>,
+        mut projects: Vec<Project>,
         prune: bool,
         timeout: Duration,
     ) -> Vec<Project> {
-        let mut handles = Vec::new();
-        for p in projects {
-            let should_skip = p.archived
-                || !p.trusted
-                || matches!(
+        // The caller merges results by id. Returning skipped snapshots could
+        // overwrite a newer status check that finished while fetching.
+        projects.retain(|p| {
+            !p.archived
+                && p.trusted
+                && !matches!(
                     p.project_status,
-                    ProjectStatus::NotConfigured | ProjectStatus::LocalOnly
+                    ProjectStatus::NotConfigured | ProjectStatus::LocalOnly | ProjectStatus::Error
                 )
-                || p.git_status.as_ref().is_some_and(|s| !s.has_remote);
+                && p.git_status
+                    .as_ref()
+                    .is_none_or(|s| s.is_repo && s.has_remote)
+        });
+        Self::check_batch(projects, &self.fetch_semaphore, Some((prune, timeout))).await
+    }
 
-            if should_skip {
-                handles.push(tokio::spawn(async move { p }));
-                continue;
-            }
-
-            let sem = self.fetch_semaphore.clone();
-            let handle = tokio::spawn(async move {
-                let path = PathBuf::from(&p.local_path);
+    async fn check_batch(
+        projects: Vec<Project>,
+        semaphore: &Arc<Semaphore>,
+        fetch: Option<(bool, Duration)>,
+    ) -> Vec<Project> {
+        let mut handles = Vec::with_capacity(projects.len());
+        for project in projects {
+            let sem = semaphore.clone();
+            handles.push(tokio::spawn(async move {
                 let _permit = sem.acquire().await.ok();
-                let res = tokio::task::spawn_blocking(move || {
-                    let remotes = GitReader::get_remotes(&path).unwrap_or_default();
-                    let first_remote = remotes.first()?;
-                    let _ = GitCli::fetch_with_options(&path, &first_remote.name, prune, timeout);
-                    let status = GitReader::get_repo_status(&path);
-                    let activity = GitReader::get_last_activity_iso(&path);
-                    Some((status, activity))
-                })
-                .await;
-
-                let mut updated = p;
-                if let Ok(Some((Ok(status), activity))) = res {
-                    if status.remote_url.is_some() {
-                        updated.remote_url = status.remote_url.clone();
-                        updated.remote_host = RemoteHost::from_url(updated.remote_url.as_deref());
-                    }
-                    if activity.is_some() {
-                        updated.last_activity = activity;
-                    }
-                    updated.project_status = compute_project_status(&status);
-                    updated.git_status = Some(status);
-                }
-                updated
-            });
-            handles.push(handle);
+                Self::check_project(project, fetch).await
+            }));
         }
 
-        let mut results = Vec::new();
-        for h in handles {
-            if let Ok(p) = h.await {
-                results.push(p);
+        let mut results = Vec::with_capacity(handles.len());
+        for handle in handles {
+            if let Ok(project) = handle.await {
+                results.push(project);
             }
         }
         results

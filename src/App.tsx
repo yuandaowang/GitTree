@@ -42,6 +42,13 @@ import toast, {
   type Renderable,
 } from 'react-hot-toast';
 
+function canRefreshRepo(path: string) {
+  const { tabs, removingProjectIds } = useWorkspaceStore.getState();
+  return tabs.some((tab) =>
+    tab.repoPath === path && tab.projectId && !removingProjectIds.has(tab.projectId)
+  );
+}
+
 export default function App() {
   const {
     tabs,
@@ -142,6 +149,7 @@ export default function App() {
     void listen<string>('repo-changed', (event) => {
       const changedPath = event.payload;
       void refreshSingleProjectByPath(changedPath);
+      if (!canRefreshRepo(changedPath)) return;
       const repoState = useRepoStore.getState();
       if (repoState.currentRepoPath === changedPath) {
         void repoState.loadRepoData({ silent: true });
@@ -186,7 +194,7 @@ export default function App() {
             return { sessions: nextSessions };
           });
         }
-        if (repoState.currentRepoPath && !repoState.executingCmd) {
+        if (repoState.currentRepoPath && !repoState.executingCmd && canRefreshRepo(repoState.currentRepoPath)) {
           void repoState.loadRepoData({ silent: true });
         }
       });

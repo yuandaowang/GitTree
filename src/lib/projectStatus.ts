@@ -23,6 +23,17 @@ export interface ProjectStatusStyle extends ToneVisualStyle {
 
 export type StatusLegendGroup = 'attention' | 'normal';
 
+export function isNonRepo(project: Project): boolean {
+  return (
+    project.projectStatus === 'not_configured' ||
+    (project.projectStatus !== 'error' && project.gitStatus?.isRepo === false)
+  );
+}
+
+export function canUseGit(project: Project): boolean {
+  return project.projectStatus !== 'error' && !isNonRepo(project);
+}
+
 export const STATUS_LEGEND_GROUPS: ReadonlyArray<{
   group: StatusLegendGroup;
   tones: readonly ProjectCardTone[];
@@ -88,7 +99,7 @@ export function resolveProjectStatusStyle(project: Project): ProjectStatusStyle 
 
   if (project.projectStatus === 'error') {
     tone = 'error';
-  } else if (project.projectStatus === 'not_configured' || (git && !git.isRepo)) {
+  } else if (isNonRepo(project)) {
     tone = 'not_configured';
   } else if (project.projectStatus === 'diverged') {
     tone = 'diverged';

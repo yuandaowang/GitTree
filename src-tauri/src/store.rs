@@ -2,6 +2,7 @@ use crate::models::{
     normalize_labels, AppSettings, Project, WorkspaceBackupBundle, WorkspaceImportResult,
 };
 use anyhow::{bail, Context, Result};
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -14,11 +15,26 @@ fn lock_store() -> MutexGuard<'static, ()> {
 
 pub struct ProjectStore {
     data_dir: PathBuf,
+    removing: Mutex<HashSet<String>>,
+}
+
+pub(crate) struct PendingRemoval<'a> {
+    store: &'a ProjectStore,
+    id: &'a str,
+}
+
+impl Drop for PendingRemoval<'_> {
+    fn drop(&mut self) {
+        self.store.removing_ids().remove(self.id);
+    }
 }
 
 impl ProjectStore {
     pub fn new(data_dir: PathBuf) -> Self {
-        Self { data_dir }
+        Self {
+            data_dir,
+            removing: Mutex::new(HashSet::new()),
+        }
     }
 
     pub fn default_store() -> Result<Self> {
@@ -81,6 +97,57 @@ impl ProjectStore {
     pub fn load_projects(&self) -> Vec<Project> {
         let _guard = lock_store();
         self.read_projects_unlocked()
+    }
+
+    fn removing_ids(&self) -> MutexGuard<'_, HashSet<String>> {
+        self.removing.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn begin_removal<'a>(&'a self, id: &'a str) -> Result<PendingRemoval<'a>> {
+        if !self.removing_ids().insert(id.to_owned()) {
+            bail!("Project removal is already in progress");
+        }
+        Ok(PendingRemoval { store: self, id })
+    }
+
+    pub(crate) fn active_projects(&self) -> Vec<Project> {
+        let _guard = lock_store();
+        let mut projects = self.read_projects_unlocked();
+        let removing = self.removing_ids();
+        projects.retain(|p| !removing.contains(&p.id));
+        projects
+    }
+
+    // A refresh may finish after a project was removed, re-added or edited.
+    // Only merge Git fields into registrations that still match the original snapshot.
+    pub(crate) fn merge_statuses(&self, updates: Vec<Project>) -> Result<Vec<Project>> {
+        let mut by_id: HashMap<_, _> = updates.into_iter().map(|p| (p.id.clone(), p)).collect();
+        let _guard = lock_store();
+        let mut projects = self.read_projects_unlocked();
+        let removing = self.removing_ids();
+        let mut changed = false;
+        for project in &mut projects {
+            let Some(update) = by_id.remove(&project.id) else {
+                continue;
+            };
+            if removing.contains(&project.id)
+                || project.local_path != update.local_path
+                || project.created_at != update.created_at
+            {
+                continue;
+            }
+            project.remote_url = update.remote_url;
+            project.remote_host = update.remote_host;
+            project.last_activity = update.last_activity;
+            project.project_status = update.project_status;
+            project.git_status = update.git_status;
+            changed = true;
+        }
+        drop(removing);
+        if changed {
+            self.write_projects_unlocked(&projects)?;
+        }
+        Ok(projects)
     }
 
     fn write_projects_unlocked(&self, projects: &[Project]) -> Result<()> {

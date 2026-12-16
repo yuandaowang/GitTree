@@ -4,17 +4,21 @@ export interface ConfirmOptions {
   title?: string;
   message: string;
   confirmText?: string;
+  alternativeText?: string;
   cancelText?: string;
   danger?: boolean;
   /** When set, confirm stays disabled until the user types this exact text. */
   requireText?: string;
   checkboxLabel?: string;
   checkboxHint?: string;
+  checkboxDisabled?: boolean;
+  checkedConfirmText?: string;
 }
 
 export interface ConfirmResult {
   confirmed: boolean;
   checked: boolean;
+  alternative?: boolean;
 }
 
 interface PendingConfirm extends ConfirmOptions {
@@ -24,7 +28,7 @@ interface PendingConfirm extends ConfirmOptions {
 interface ConfirmStore {
   pending: PendingConfirm | null;
   openConfirm: (options: ConfirmOptions) => Promise<ConfirmResult>;
-  closeConfirm: (confirmed: boolean, checked?: boolean) => void;
+  closeConfirm: (confirmed: boolean | 'alternative', checked?: boolean) => void;
 }
 
 export const useConfirmStore = create<ConfirmStore>((set, get) => ({
@@ -50,7 +54,11 @@ export const useConfirmStore = create<ConfirmStore>((set, get) => ({
     const current = get().pending;
     if (!current) return;
     set({ pending: null });
-    current.resolve({ confirmed, checked: confirmed && checked });
+    if (confirmed === 'alternative') {
+      current.resolve({ confirmed: false, checked: false, alternative: true });
+    } else {
+      current.resolve({ confirmed, checked: confirmed && checked });
+    }
   },
 }));
 

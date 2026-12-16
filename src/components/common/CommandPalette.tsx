@@ -37,6 +37,7 @@ import {
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { useRepoStore } from '../../stores/useRepoStore';
 import { tauriApi } from '../../lib/tauri';
+import { canUseGit } from '../../lib/projectStatus';
 import toast from 'react-hot-toast';
 
 interface CommandPaletteProps {
@@ -274,7 +275,7 @@ export function CommandPalette({
       );
     }
 
-    const sortedProjects = [...projects].sort((a, b) => {
+    const sortedProjects = projects.filter(canUseGit).sort((a, b) => {
       if (a.favorite !== b.favorite) return a.favorite ? -1 : 1;
       return a.name.localeCompare(b.name);
     });

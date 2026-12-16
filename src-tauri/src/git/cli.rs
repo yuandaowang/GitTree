@@ -416,6 +416,11 @@ impl GitCli {
             cmd.creation_flags(CREATE_NO_WINDOW);
         }
         cmd.current_dir(repo_path);
+        // The checkout can disappear between validation and spawning Git.
+        // Never let Git walk up to an enclosing repository in that window.
+        if let Some(parent) = repo_path.parent().filter(|p| p.is_absolute()) {
+            cmd.env("GIT_CEILING_DIRECTORIES", parent);
+        }
         cmd.args(["--literal-pathspecs", "-c", "core.quotepath=false"]);
         let honor_repo_config = HONOR_REPO_CONFIG.with(Cell::get);
         if !honor_repo_config {

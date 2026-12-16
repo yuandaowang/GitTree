@@ -103,9 +103,31 @@ describe('filterProjects', () => {
     expect(ids).toEqual(['a', 'd']);
   });
 
-  it('keeps repositories without a remote in the local-only filter', () => {
-    const ids = filterProjects(projects, { ...openCriteria, statusFilter: 'local_only' }).map((p) => p.id);
-    expect(ids).toEqual(['b', 'c']);
+  it('requires an explicit local status or a valid repository with no remote', () => {
+    const local = project({
+      id: 'local',
+      name: 'Local',
+      projectStatus: 'dirty',
+      gitStatus: { ...projects[0].gitStatus!, hasRemote: false },
+    });
+    const list = [...projects, local];
+    const ids = filterProjects(list, { ...openCriteria, statusFilter: 'local_only' }).map((p) => p.id);
+    expect(ids).toEqual(['c', 'local']);
+    expect(filterProjects(list, { ...openCriteria, statusFilter: 'dirty' })).toContain(local);
+  });
+
+  it('ignores old Git counters for ordinary folders and failed checks', () => {
+    const stale = { ...projects[0].gitStatus!, uncommittedFiles: 43, hasRemote: false };
+    const folder = project({ id: 'folder', name: 'Folder', projectStatus: 'not_configured', gitStatus: stale });
+    const failed = project({ id: 'failed', name: 'Failed', projectStatus: 'error', gitStatus: stale });
+    const unknown = project({ id: 'unknown', name: 'Unknown' });
+    const list = [folder, failed, unknown];
+    const byStatus = (statusFilter: ProjectStatus) => filterProjects(list, { ...openCriteria, statusFilter });
+    expect(byStatus('dirty')).toEqual([]);
+    expect(byStatus('local_only')).toEqual([]);
+    expect(byStatus('not_configured')).toEqual([folder]);
+    expect(byStatus('error')).toEqual([failed]);
+    expect(pruneSelectedProjectIds(['folder', 'failed'], list, openCriteria)).toEqual([]);
   });
 
   it('applies favorites, archive, and label filters together', () => {

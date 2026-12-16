@@ -320,7 +320,26 @@ fn detect_tech_stack(repo_path: &Path) -> Vec<String> {
 
 impl GitReader {
     pub fn get_repo_status(repo_path: &Path) -> Result<GitStatus, String> {
-        let mut repo = Repository::open(repo_path).map_err(|e| e.to_string())?;
+        let mut repo = match Repository::open(repo_path) {
+            Ok(repo) => repo,
+            // A missing checkout and a broken .git pointer need attention. Only
+            // classify an existing folder with no Git metadata as a non-repo.
+            Err(err)
+                if err.code() == git2::ErrorCode::NotFound
+                    && repo_path.is_dir()
+                    && repo_path
+                        .join(".git")
+                        .symlink_metadata()
+                        .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) =>
+            {
+                return Ok(GitStatus {
+                    is_repo: false,
+                    last_checked: chrono::Utc::now().to_rfc3339(),
+                    ..GitStatus::default()
+                });
+            }
+            Err(err) => return Err(err.to_string()),
+        };
 
         let head = repo.head().ok();
         let current_branch = head.as_ref().and_then(|h| {
@@ -337,12 +356,10 @@ impl GitReader {
         let mut unpushed_commits = 0;
         let mut behind_commits = 0;
         let mut upstream_name = None;
-        let mut has_remote = false;
 
         if let Some(ref branch_name) = current_branch {
             if let Ok(branch) = repo.find_branch(branch_name, BranchType::Local) {
                 if let Ok(upstream) = branch.upstream() {
-                    has_remote = true;
                     if let Ok(Some(name)) = upstream.name() {
                         upstream_name = Some(name.to_string());
                     }
@@ -420,14 +437,14 @@ impl GitReader {
             }
         };
 
-        let remote_url = repo
-            .find_remote("origin")
-            .ok()
+        let remotes = repo.remotes().map_err(|e| e.to_string())?;
+        let has_remote = !remotes.is_empty();
+        let remote_url = remotes
+            .iter()
+            .flatten()
+            .min_by_key(|name| (*name != "origin", *name))
+            .and_then(|name| repo.find_remote(name).ok())
             .and_then(|r| r.url().map(|u| u.to_string()));
-
-        if remote_url.is_some() {
-            has_remote = true;
-        }
 
         let latest_commit = head.as_ref().and_then(|h| h.peel_to_commit().ok());
         let last_commit_short_id = latest_commit.as_ref().map(|c| {
@@ -1627,6 +1644,12 @@ mod tests {
         let repo = git2::Repository::init(temp.path()).expect("init");
         repo.remote("upstream", "https://example.com/upstream.git")
             .expect("upstream remote");
+        let status = GitReader::get_repo_status(temp.path()).expect("non-origin status");
+        assert!(status.has_remote);
+        assert_eq!(
+            status.remote_url.as_deref(),
+            Some("https://example.com/upstream.git")
+        );
         repo.remote("origin", "https://example.com/origin.git")
             .expect("origin remote");
         repo.remote("backup", "https://example.com/backup.git")

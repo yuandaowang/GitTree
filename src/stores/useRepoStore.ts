@@ -17,6 +17,7 @@ import type {
 import { tauriApi } from '../lib/tauri';
 import { UNCOMMITTED_COMMIT_ID } from '../lib/commitGraph';
 import { historyWasRewritten } from '../lib/forcePush';
+import { isNonRepo } from '../lib/projectStatus';
 import { useWorkspaceStore } from './useWorkspaceStore';
 import i18n from '../i18n';
 import toast from 'react-hot-toast';
@@ -432,6 +433,14 @@ export const useRepoStore = create<RepoState>((set, get) => ({
 
   pruneSessions: (openRepoPaths) => {
     const keep = new Set(openRepoPaths);
+    const { currentRepoPath } = get();
+    if (
+      currentRepoPath &&
+      !keep.has(currentRepoPath) &&
+      useWorkspaceStore.getState().projects.some((p) => p.localPath === currentRepoPath && isNonRepo(p))
+    ) {
+      set({ ...createDefaultSession(), currentRepoPath: null, activeModal: null });
+    }
     set((state) => {
       let changed = false;
       const next: Record<string, RepoSessionSnapshot> = {};

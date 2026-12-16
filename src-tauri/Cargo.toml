@@ -25,6 +25,7 @@ anyhow = "1.0"
 git2 = { version = "0.20", default-features = false, features = ["vendored-libgit2"] }
 notify = "9"
 walkdir = "2.5"
+same-file = "1"
 dirs = "5.0"
 chrono = "0.4"
 regex = "1.10"

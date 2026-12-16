@@ -92,6 +92,7 @@
     "dragSourceBadge": "正在拖拽此卡片...",
     "dragDropHereBadge": "松手移至此处",
     "repoErrorTooltip": "检查仓库状态失败",
+    "notARepo": "非 Git 仓库",
     "untrusted": "未信任",
     "openRemoteTooltip": "在浏览器中打开远程仓库",
     "favoriteTooltip": "收藏",
@@ -99,9 +100,20 @@
     "refreshTooltip": "刷新当前仓库状态",
     "moreActionsTooltip": "更多操作",
     "removeTooltip": "从列表移除",
-    "confirmRemove": "确定从 GitTree 列表中移除仓库“{{name}}”吗？",
+    "removing": "正在移除项目…",
+    "folderInUse": "文件夹正被占用",
+    "folderInUseHint": "请关闭正在使用此文件夹的编辑器或终端后重试。本次操作尚未删除任何文件。\n\n{{path}}",
+    "emptyFolderLeft": "仍有一个空文件夹",
+    "emptyFolderHint": "文件夹已清空，但未能删除。可以关闭占用它的程序后重试，或保留空文件夹并仅从列表移除项目。\n\n{{path}}\n{{error}}",
+    "retryDelete": "重试删除",
+    "retryEmpty": "删除空文件夹",
+    "removeOnly": "仅从列表移除",
+    "confirmRemove": "确定从项目列表移除“{{name}}”吗？\n\n{{path}}",
+    "removeAndDelete": "移除并删除",
     "deleteLocalFiles": "同时删除本地 Git 仓库",
-    "deleteLocalFilesHint": "永久删除 {{path}}，此操作无法恢复。",
+    "deleteLocalFolder": "同时删除本地文件夹",
+    "deleteLocalFilesHint": "勾选后将永久删除此文件夹及其全部内容。",
+    "deleteUnavailable": "无法删除本地文件夹。{{error}}",
     "menu": {
       "openWorkspace": "打开工作区标签页",
       "openEditor": "在编辑器中打开",
@@ -375,7 +387,7 @@
       "not_configured": {
         "title": "未配置 / 非 Git 仓库",
         "color": "灰色",
-        "description": "路径尚未初始化为有效 Git 仓库或缺少 Git 状态信息"
+        "description": "文件夹存在，但该目录下没有独立的 Git 仓库"
       }
     }
   },
@@ -459,8 +471,10 @@
     "unarchived": "已取消归档",
     "archiveFailed": "切换归档状态失败: {{error}}",
     "removed": "已移除项目",
-    "removedWithFiles": "已移除项目，并删除本地仓库",
+    "removedWithFiles": "已移除项目，并删除本地文件夹",
+    "removalTargetChanged": "确认期间文件夹已变化，已停止删除。请核对路径后重试。\n{{path}}",
     "removeFailed": "移除项目失败: {{error}}",
+    "removeIncomplete": "删除未完成，部分文件可能已删除。项目记录已保留，请检查 {{path}}。\n{{error}}",
     "reorderFailed": "保存排序失败: {{error}}",
     "pathCopied": "路径已复制",
     "terminalFailed": "无法打开终端: {{error}}",
