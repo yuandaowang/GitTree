@@ -7,6 +7,7 @@ import { useWorkspaceStore } from './stores/useWorkspaceStore';
 import { useRepoStore } from './stores/useRepoStore';
 import { hasActiveTransfer } from './stores/useTransferStore';
 import { filterProjects } from './lib/dashboardView';
+import { cancelForegroundRepaint, scheduleForegroundRepaint } from './lib/foregroundRepaint';
 import { tauriApi } from './lib/tauri';
 import { copyText } from './lib/clipboard';
 import { TabBar } from './components/layout/TabBar';
@@ -107,6 +108,10 @@ export default function App() {
   const [isStatusLegendOpen, setIsStatusLegendOpen] = useState(false);
   const startupScanDoneRef = useRef(false);
   const startupUpdateCheckDoneRef = useRef(false);
+  const pendingRefreshOnForegroundRef = useRef(false);
+  const pendingRepoReloadOnForegroundRef = useRef(false);
+  const wasBackgroundRef = useRef(false);
+  const wasHomeActiveRef = useRef(activeTabId === 'home');
 
   // Initial load + settings
   useEffect(() => {
@@ -150,6 +155,22 @@ export default function App() {
     let unlisten: (() => void) | undefined;
     void listen<string>('repo-changed', (event) => {
       const changedPath = event.payload;
+      if (document.hidden) {
+        pendingRefreshOnForegroundRef.current = true;
+        if (canRefreshRepo(changedPath)) {
+          pendingRepoReloadOnForegroundRef.current = true;
+          const repoState = useRepoStore.getState();
+          if (repoState.sessions[changedPath]) {
+            useRepoStore.setState((s) => ({
+              sessions: {
+                ...s.sessions,
+                [changedPath]: { ...s.sessions[changedPath], lastFetchedAt: 0 },
+              },
+            }));
+          }
+        }
+        return;
+      }
       void refreshSingleProjectByPath(changedPath);
       if (!canRefreshRepo(changedPath)) return;
       const repoState = useRepoStore.getState();
@@ -176,6 +197,10 @@ export default function App() {
   useEffect(() => {
     if (!settings.refreshInterval || settings.refreshInterval <= 0) return;
     const timer = window.setInterval(() => {
+      if (document.hidden) {
+        pendingRefreshOnForegroundRef.current = true;
+        return;
+      }
       void refreshAllProjects(true);
     }, settings.refreshInterval * 1000);
     return () => window.clearInterval(timer);
@@ -202,12 +227,93 @@ export default function App() {
           !hasActiveTransfer(repoState.currentRepoPath) &&
           canRefreshRepo(repoState.currentRepoPath)
         ) {
-          void repoState.loadRepoData({ silent: true });
+          if (document.hidden) {
+            pendingRepoReloadOnForegroundRef.current = true;
+          } else {
+            void repoState.loadRepoData({ silent: true });
+          }
         }
       });
     }, settings.autoFetchInterval * 1000);
     return () => window.clearInterval(timer);
   }, [settings.autoFetchInterval, autoFetchProjects]);
+
+  // Repaint WKWebView layers and flush deferred refreshes when returning to foreground
+  useEffect(() => {
+    let disposed = false;
+    let unlistenForeground: (() => void) | undefined;
+
+    const handleForegroundRestore = () => {
+      if (document.hidden) return;
+      wasBackgroundRef.current = false;
+      scheduleForegroundRepaint();
+
+      if (pendingRefreshOnForegroundRef.current) {
+        pendingRefreshOnForegroundRef.current = false;
+        void refreshAllProjects(true);
+      }
+      if (pendingRepoReloadOnForegroundRef.current) {
+        pendingRepoReloadOnForegroundRef.current = false;
+        const repoState = useRepoStore.getState();
+        if (
+          repoState.currentRepoPath &&
+          !repoState.executingCmd &&
+          !hasActiveTransfer(repoState.currentRepoPath) &&
+          canRefreshRepo(repoState.currentRepoPath)
+        ) {
+          void repoState.loadRepoData({ silent: true });
+        }
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        wasBackgroundRef.current = true;
+      } else {
+        handleForegroundRestore();
+      }
+    };
+
+    const handleWindowBlur = () => {
+      wasBackgroundRef.current = true;
+    };
+
+    const handleWindowFocus = () => {
+      if (wasBackgroundRef.current) {
+        handleForegroundRestore();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('blur', handleWindowBlur);
+    window.addEventListener('focus', handleWindowFocus);
+    void listen('gittree://window-foreground', () => {
+      handleForegroundRestore();
+    }).then((fn) => {
+      if (disposed) {
+        fn();
+      } else {
+        unlistenForeground = fn;
+      }
+    });
+
+    return () => {
+      disposed = true;
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('blur', handleWindowBlur);
+      window.removeEventListener('focus', handleWindowFocus);
+      if (unlistenForeground) unlistenForeground();
+      cancelForegroundRepaint();
+    };
+  }, [refreshAllProjects]);
+
+  useEffect(() => {
+    const homeActive = activeTabId === 'home';
+    if (homeActive && !wasHomeActiveRef.current) {
+      scheduleForegroundRepaint();
+    }
+    wasHomeActiveRef.current = homeActive;
+  }, [activeTabId]);
 
   // Global Keyboard Shortcuts
   useEffect(() => {

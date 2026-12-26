@@ -17,11 +17,17 @@ use std::sync::{Arc, Mutex};
 use store::ProjectStore;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 use watcher::RepoWatcher;
 
 const TRAY_MENU_SHOW_ID: &str = "tray_show_main_window";
 const TRAY_MENU_QUIT_ID: &str = "tray_quit_app";
+const WINDOW_FOREGROUND_EVENT: &str = "gittree://window-foreground";
+
+#[derive(Default)]
+struct WindowVisibilityState {
+    needs_foreground_repaint: AtomicBool,
+}
 
 pub(crate) struct TrayState {
     #[cfg_attr(target_os = "macos", allow(dead_code))]
@@ -91,6 +97,13 @@ pub(crate) fn show_main_window(app: &tauri::AppHandle) {
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
+        let should_emit = app
+            .try_state::<WindowVisibilityState>()
+            .map(|state| state.needs_foreground_repaint.swap(false, Ordering::AcqRel))
+            .unwrap_or(false);
+        if should_emit {
+            let _ = window.emit(WINDOW_FOREGROUND_EVENT, ());
+        }
     }
 }
 
@@ -98,6 +111,11 @@ pub(crate) fn hide_main_window(app: &tauri::AppHandle) {
     let Some(window) = app.get_webview_window("main") else {
         return;
     };
+    if let Some(state) = app.try_state::<WindowVisibilityState>() {
+        state
+            .needs_foreground_repaint
+            .store(true, Ordering::Release);
+    }
     if !can_hide_to_background(app) {
         let _ = window.minimize();
         return;
@@ -183,6 +201,7 @@ pub fn run() {
             watcher.sync_projects(&store);
 
             app.manage(TrayState::default());
+            app.manage(WindowVisibilityState::default());
 
             #[cfg(not(target_os = "macos"))]
             {
@@ -200,11 +219,34 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                if window.label() == "main" && can_hide_to_background(window.app_handle()) {
-                    api.prevent_close();
-                    hide_main_window(window.app_handle());
+            if window.label() != "main" {
+                return;
+            }
+            match event {
+                tauri::WindowEvent::CloseRequested { api, .. } => {
+                    if can_hide_to_background(window.app_handle()) {
+                        api.prevent_close();
+                        hide_main_window(window.app_handle());
+                    }
                 }
+                tauri::WindowEvent::Focused(false) => {
+                    if let Some(state) = window.app_handle().try_state::<WindowVisibilityState>() {
+                        state
+                            .needs_foreground_repaint
+                            .store(true, Ordering::Release);
+                    }
+                }
+                tauri::WindowEvent::Focused(true) => {
+                    let should_emit = window
+                        .app_handle()
+                        .try_state::<WindowVisibilityState>()
+                        .map(|state| state.needs_foreground_repaint.swap(false, Ordering::AcqRel))
+                        .unwrap_or(false);
+                    if should_emit {
+                        let _ = window.emit(WINDOW_FOREGROUND_EVENT, ());
+                    }
+                }
+                _ => {}
             }
         })
         .invoke_handler(tauri::generate_handler![

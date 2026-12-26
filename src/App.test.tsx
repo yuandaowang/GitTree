@@ -1,8 +1,10 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { writeText } from '@tauri-apps/plugin-clipboard-manager';
 import toast from 'react-hot-toast';
+import * as foregroundRepaint from './lib/foregroundRepaint';
 import { DEFAULT_APP_SETTINGS } from './lib/settings';
 import { tauriApi } from './lib/tauri';
 import { useWorkspaceStore } from './stores/useWorkspaceStore';
@@ -83,6 +85,8 @@ describe('App', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
+    Object.defineProperty(document, 'hidden', { value: false, configurable: true });
     cleanup();
     toast.remove();
     vi.restoreAllMocks();
@@ -195,5 +199,67 @@ describe('App', () => {
 
     expect(await screen.findByText(feedback)).toBeInTheDocument();
     expect(nativeWriteText).toHaveBeenCalledWith(message);
+  });
+
+  it('defers periodic refresh while hidden and triggers repaint + refresh on foreground', async () => {
+    vi.useFakeTimers();
+    const listeners = new Map<string, () => void>();
+    vi.mocked(listen).mockImplementation(async (event, cb) => {
+      listeners.set(event, () => (cb as (arg: unknown) => void)({ payload: undefined }));
+      return () => {
+        listeners.delete(event);
+      };
+    });
+    const repaintSpy = vi.spyOn(foregroundRepaint, 'scheduleForegroundRepaint');
+    const refreshSpy = vi
+      .spyOn(useWorkspaceStore.getState(), 'refreshAllProjects')
+      .mockResolvedValue(undefined);
+    useWorkspaceStore.setState((s) => ({
+      settings: { ...s.settings, refreshInterval: 10 },
+    }));
+
+    render(<App />);
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(useWorkspaceStore.getState().settingsLoaded).toBe(true);
+    refreshSpy.mockClear();
+
+    Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+    act(() => {
+      vi.advanceTimersByTime(useWorkspaceStore.getState().settings.refreshInterval * 1000);
+    });
+    expect(refreshSpy).not.toHaveBeenCalled();
+
+    Object.defineProperty(document, 'hidden', { value: false, configurable: true });
+    act(() => {
+      listeners.get('gittree://window-foreground')?.();
+    });
+    expect(repaintSpy).toHaveBeenCalledTimes(1);
+    expect(refreshSpy).toHaveBeenCalledWith(true);
+
+    Object.defineProperty(document, 'hidden', { value: false, configurable: true });
+    vi.useRealTimers();
+  });
+
+  it('syncs document colorScheme when toggling theme', async () => {
+    document.documentElement.classList.remove('dark');
+    document.documentElement.style.colorScheme = 'light';
+
+    render(<App />);
+    await waitFor(() => expect(useWorkspaceStore.getState().settingsLoaded).toBe(true));
+
+    act(() => {
+      useWorkspaceStore.getState().toggleTheme();
+    });
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+    expect(document.documentElement.style.colorScheme).toBe('dark');
+
+    act(() => {
+      useWorkspaceStore.getState().toggleTheme();
+    });
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
+    expect(document.documentElement.style.colorScheme).toBe('light');
   });
 });

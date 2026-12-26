@@ -10,6 +10,7 @@ import { UncommittedGraphPanel } from './UncommittedGraphPanel';
 import { SplitResizer, usePersistentSplit } from './SplitResizer';
 import { Tooltip } from '../common/Tooltip';
 import { formatDateTime, formatShortDate } from '../../lib/format';
+import { onForegroundRestore } from '../../lib/foregroundRepaint';
 import {
   buildDisplayGraphNodes,
   hasIncomingEdgeFromAbove,
@@ -535,6 +536,15 @@ function CommitGraphRows({
     enabled: useVirtual,
   });
 
+  useEffect(() => {
+    return onForegroundRestore(() => {
+      const el = scrollRef.current;
+      if (useVirtual && el && el.clientWidth > 0 && el.clientHeight > 0) {
+        rowVirtualizer.measure();
+      }
+    });
+  }, [useVirtual, rowVirtualizer]);
+
   if (filteredNodes.length === 0) {
     return (
       <div className="flex-1 flex items-center justify-center text-xs text-gray-400 border-b border-gray-200 dark:border-gray-800">
@@ -770,14 +780,22 @@ function CommitGraphRows({
 
   if (!useVirtual) {
     return (
-      <div ref={scrollRef} className="flex-1 overflow-auto border-b border-gray-200 dark:border-gray-800">
+      <div
+        ref={scrollRef}
+        data-repaint-surface="true"
+        className="flex-1 overflow-auto border-b border-gray-200 dark:border-gray-800"
+      >
         {filteredNodes.map((node, idx) => renderRow(node, idx))}
       </div>
     );
   }
 
   return (
-    <div ref={scrollRef} className="flex-1 overflow-auto border-b border-gray-200 dark:border-gray-800">
+    <div
+      ref={scrollRef}
+      data-repaint-surface="true"
+      className="flex-1 overflow-auto border-b border-gray-200 dark:border-gray-800"
+    >
       <div
         style={{
           height: `${rowVirtualizer.getTotalSize()}px`,

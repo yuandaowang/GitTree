@@ -212,6 +212,7 @@ function applyThemeMode(mode: 'light' | 'dark' | 'system') {
     typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches;
   const shouldDark = mode === 'dark' || (mode === 'system' && prefersDark);
   document.documentElement.classList.toggle('dark', shouldDark);
+  document.documentElement.style.colorScheme = shouldDark ? 'dark' : 'light';
   return shouldDark;
 }
 
@@ -1048,6 +1049,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     const current = document.documentElement.classList.contains('dark');
     const nextDark = !current;
     document.documentElement.classList.toggle('dark', nextDark);
+    document.documentElement.style.colorScheme = nextDark ? 'dark' : 'light';
     const nextTheme = nextDark ? 'dark' : 'light';
     const nextSettings = { ...get().settings, theme: nextTheme as 'light' | 'dark' };
     set({ isDark: nextDark, settings: nextSettings });

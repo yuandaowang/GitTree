@@ -100,7 +100,7 @@ export function BulkDock() {
 
       {/* Action Bar */}
       {count > 0 && (
-        <div className="pointer-events-auto bg-gray-900/95 dark:bg-gray-800/95 text-white backdrop-blur px-4 py-2.5 rounded-2xl shadow-2xl border border-gray-700/60 flex flex-wrap items-center gap-4 text-xs">
+        <div className="pointer-events-auto bg-gray-900 dark:bg-gray-800 text-white px-4 py-2.5 rounded-2xl shadow-2xl border border-gray-700/60 flex flex-wrap items-center gap-4 text-xs">
           <div className="flex items-center gap-2 pr-2 border-r border-gray-700">
             <span className="font-bold text-teal-400 font-mono">{count}</span>
             <span className="text-gray-300">{t('bulk.selected')}</span>

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { filterProjects, groupProjects, sortProjects } from '../../lib/dashboardView';
+import { onForegroundRestore } from '../../lib/foregroundRepaint';
 import { playCardFlipAnimation, registerFloatingDragEl } from '../../lib/cardDragFlip';
 import { FilterToolbar } from './FilterToolbar';
 import { ProjectCard } from './ProjectCard';
@@ -188,6 +189,15 @@ export function Dashboard({
     }
   }, [useVirtual, cols, density, layout, rowVirtualizer]);
 
+  useEffect(() => {
+    return onForegroundRestore(() => {
+      const el = scrollContainerRef.current;
+      if (useVirtual && el && el.clientWidth > 0 && el.clientHeight > 0) {
+        rowVirtualizer.measure();
+      }
+    });
+  }, [useVirtual, rowVirtualizer]);
+
   const containerClass =
     layout === 'grid'
       ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5'
@@ -206,7 +216,7 @@ export function Dashboard({
         onOpenStatusLegend={onOpenStatusLegend}
       />
 
-      <main className="flex-1 p-4 pb-24">
+      <main data-repaint-surface="true" className="flex-1 p-4 pb-24">
         {loading && projects.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-20 text-gray-400 gap-3">
             <RefreshCw className="w-6 h-6 animate-spin text-teal-600" />
