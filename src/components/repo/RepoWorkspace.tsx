@@ -42,6 +42,9 @@ const ReflogModal = lazy(() =>
 const CompareModal = lazy(() =>
   import('./dialogs/CompareModal').then((m) => ({ default: m.CompareModal }))
 );
+const RemoteResetModal = lazy(() =>
+  import('./dialogs/RemoteResetModal').then((m) => ({ default: m.RemoteResetModal }))
+);
 const InteractiveRebaseModal = lazy(() =>
   import('./dialogs/InteractiveRebaseModal').then((m) => ({ default: m.InteractiveRebaseModal }))
 );
@@ -50,6 +53,7 @@ const BisectModal = lazy(() =>
 );
 
 const REPO_MODALS = {
+  remoteReset: RemoteResetModal,
   pull: PullModal,
   push: PushModal,
   remote: RemoteModal,
@@ -124,7 +128,7 @@ export function RepoWorkspace({ project, repoPath }: RepoWorkspaceProps) {
 
       {/* Main Body: Sidebar + Active View */}
       <div className="flex-1 flex overflow-hidden min-h-0">
-        <RepoSidebar width={sidebarWidth} />
+        <RepoSidebar width={sidebarWidth} trusted={project.trusted} />
 
         <SplitResizer
           orientation="vertical"

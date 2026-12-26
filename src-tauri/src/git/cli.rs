@@ -786,6 +786,28 @@ impl GitCli {
         Self::run_git(repo_path, &args, timeout)
     }
 
+    pub fn fetch_all<'a>(
+        repo_path: &Path,
+        prune: bool,
+        timeout: impl Into<Execution<'a>>,
+    ) -> GitExecResult {
+        let remotes = match super::GitReader::get_remotes(repo_path) {
+            Ok(remotes) => remotes,
+            Err(err) => return invalid_input(err),
+        };
+        match remotes.as_slice() {
+            [] => invalid_input("No remotes configured".into()),
+            [remote] => Self::fetch_with_options(repo_path, &remote.name, prune, timeout),
+            _ => {
+                let mut args = vec!["fetch", "--all"];
+                if prune {
+                    args.push("--prune");
+                }
+                Self::run_git(repo_path, &args, timeout)
+            }
+        }
+    }
+
     pub fn pull(
         repo_path: &Path,
         remote: &str,
@@ -825,6 +847,8 @@ impl GitCli {
             args.push("--rebase");
         } else if ff_only {
             args.push("--ff-only");
+        } else {
+            args.extend(["--no-rebase", "--ff"]);
         }
         args.push("--");
         args.push(remote);
@@ -1691,6 +1715,7 @@ impl GitCli {
         let flag = match mode {
             "soft" => "--soft",
             "mixed" => "--mixed",
+            "keep" => "--keep",
             "hard" => "--hard",
             other => {
                 return GitExecResult {
@@ -1704,9 +1729,17 @@ impl GitCli {
         let Ok(commit_id) = reject_option_token(commit_id) else {
             return invalid_input("Invalid commit id".to_string());
         };
+        let target = if matches!(mode, "keep" | "hard") {
+            match super::reset::checked_target(repo_path, commit_id, mode == "hard") {
+                Ok(oid) => oid.to_string(),
+                Err(err) => return invalid_input(err.to_string()),
+            }
+        } else {
+            commit_id.to_owned()
+        };
         Self::run_git(
             repo_path,
-            &["reset", flag, "--", commit_id],
+            &["reset", flag, &target, "--"],
             Duration::from_secs(15),
         )
     }
@@ -2934,6 +2967,73 @@ mod tests {
             file_path.exists(),
             "stop_tracking should keep working tree file"
         );
+    }
+
+    fn init_reset_repo(path: &std::path::Path) -> (git2::Repository, git2::Oid) {
+        let repo = git2::Repository::init(path).unwrap();
+        let mut config = repo.config().unwrap();
+        config.set_str("user.name", "Tester").unwrap();
+        config.set_str("user.email", "test@example.com").unwrap();
+        config.set_bool("core.autocrlf", false).unwrap();
+        for version in ["first", "second"] {
+            std::fs::write(path.join("example.txt"), version).unwrap();
+            assert!(GitCli::stage_file(path, "example.txt").success);
+            assert!(GitCli::commit(path, version, false).success);
+        }
+        let target = repo
+            .head()
+            .unwrap()
+            .peel_to_commit()
+            .unwrap()
+            .parent_id(0)
+            .unwrap();
+        (repo, target)
+    }
+
+    #[test]
+    fn reset_keep_preserves_head_and_conflicting_local_edits() {
+        let temp = tempdir().unwrap();
+        let path = temp.path();
+        let (repo, target) = init_reset_repo(path);
+        let head = repo.head().unwrap().target().unwrap();
+        let file = path.join("example.txt");
+        std::fs::write(&file, "local edit").unwrap();
+
+        let blocked = GitCli::reset_to_commit(path, &target.to_string(), "keep");
+        assert!(!blocked.success);
+        assert_eq!(repo.head().unwrap().target(), Some(head));
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "local edit");
+    }
+
+    #[test]
+    fn reset_moves_head_and_updates_index_and_worktree_by_mode() {
+        for mode in ["soft", "mixed", "hard", "keep"] {
+            let temp = tempdir().unwrap();
+            let path = temp.path();
+            let (repo, target) = init_reset_repo(path);
+            let file = path.join("example.txt");
+            let result = GitCli::reset_to_commit(path, &target.to_string(), mode);
+            assert!(result.success, "{mode}: {}", result.stderr);
+            assert_eq!(repo.head().unwrap().target(), Some(target));
+            let index = repo
+                .index()
+                .unwrap()
+                .get_path(Path::new("example.txt"), 0)
+                .unwrap();
+            let staged = repo.find_blob(index.id).unwrap();
+            assert_eq!(
+                staged.content(),
+                if mode == "soft" { "second" } else { "first" }.as_bytes()
+            );
+            assert_eq!(
+                std::fs::read_to_string(&file).unwrap(),
+                if matches!(mode, "hard" | "keep") {
+                    "first"
+                } else {
+                    "second"
+                }
+            );
+        }
     }
 
     #[test]

@@ -53,6 +53,7 @@ function mockRepoInvoke(opts: {
       case 'get_bisect_state':
         return { active: false };
       case 'git_fetch':
+      case 'git_fetch_interactive':
         if (fetchReject) {
           throw new Error('offline');
         }
@@ -148,6 +149,25 @@ describe('useRepoStore auto-fetch on opening a project tab', () => {
         prune: undefined,
       });
     });
+  });
+
+  it('fetches the upstream on tab open and all remotes for a manual fetch', async () => {
+    const project = makeProject();
+    const remotes = ['origin', 'fork'].map((name) => ({ name, url: name }));
+    useWorkspaceStore.setState({ projects: [project] });
+    useRepoStore.setState({
+      currentRepoPath: project.localPath,
+      remotes,
+      branches: [{ name: 'work', isCurrent: true, isRemote: false, upstream: 'fork/topic',
+        commitId: 'a', commitSummary: '', commitTime: 1 }],
+    });
+    mockRepoInvoke({ remotes });
+    await useRepoStore.getState().silentFetchRepo(project.localPath);
+    expect(mockedInvoke).toHaveBeenCalledWith('git_fetch', expect.objectContaining({ remote: 'fork' }));
+    await useRepoStore.getState().doFetch();
+    expect(mockedInvoke).toHaveBeenCalledWith('git_fetch_interactive', expect.objectContaining({ remote: undefined }));
+    await useRepoStore.getState().doFetch('fork');
+    expect(mockedInvoke).toHaveBeenCalledWith('git_fetch_interactive', expect.objectContaining({ remote: 'fork' }));
   });
 
   it('skips auto-fetch for untrusted repositories and local-only repositories', async () => {

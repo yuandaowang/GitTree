@@ -15,6 +15,13 @@ pub enum ProjectStatus {
     Error,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpstreamRewrite {
+    pub previous_tip: String,
+    pub local_commits: usize,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GitStatus {
@@ -22,6 +29,8 @@ pub struct GitStatus {
     pub current_branch: Option<String>,
     pub unpushed_commits: usize,
     pub behind_commits: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub upstream_rewrite: Option<UpstreamRewrite>,
     pub uncommitted_files: usize,
     pub has_remote: bool,
     pub upstream: Option<String>,

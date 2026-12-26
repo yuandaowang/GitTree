@@ -1,7 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
-import { pickOperationRemote, remoteNameFromUpstream, resolveProjectRemote } from './gitRemote';
+import { pickOperationRemote, pullSource, remoteNameFromUpstream, resolveProjectRemote } from './gitRemote';
 
 describe('remote selection', () => {
+  it('keeps the entire tracked branch name and chooses the longest configured remote prefix', () => {
+    const remotes = ['team', 'team/fork', 'origin'].map((name) => ({ name, url: name }));
+    const local = { name: 'work', upstream: 'team/fork/topic/one', isCurrent: true,
+      isRemote: false, commitId: 'a', commitTime: 0, commitSummary: '' };
+    expect(pullSource(local, remotes)).toEqual({ remote: 'team/fork', branch: 'topic/one' });
+    expect(pullSource({ ...local, upstream: null }, remotes)).toEqual({ remote: 'origin', branch: 'work' });
+    expect(pullSource(local, [])).toEqual({ remote: '', branch: 'work' });
+  });
   it('reads the remote name from an upstream', () => {
     expect(remoteNameFromUpstream('upstream/feature/one')).toBe('upstream');
     expect(remoteNameFromUpstream('main')).toBeNull();

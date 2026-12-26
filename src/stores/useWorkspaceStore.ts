@@ -847,6 +847,10 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     const useFfOnly = !useRebase;
 
     for (const p of targets) {
+      if (p.gitStatus?.upstreamRewrite) {
+        results.push({ projectId: p.id, name: p.name, success: false, message: i18n.t('repo:remoteReset.skipped') });
+        continue;
+      }
       if (!p.trusted) {
         results.push({
           projectId: p.id,
@@ -908,6 +912,10 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     const results: BulkResultItem[] = [];
 
     for (const p of targets) {
+      if (p.gitStatus?.upstreamRewrite) {
+        results.push({ projectId: p.id, name: p.name, success: false, message: i18n.t('repo:remoteReset.skipped') });
+        continue;
+      }
       if (!p.trusted) {
         results.push({
           projectId: p.id,

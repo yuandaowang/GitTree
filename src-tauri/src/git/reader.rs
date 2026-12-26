@@ -381,6 +381,7 @@ impl GitReader {
         let mut unpushed_commits = 0;
         let mut behind_commits = 0;
         let mut upstream_name = None;
+        let mut upstream_rewrite = None;
 
         if let Some(ref branch_name) = current_branch {
             if let Ok(branch) = repo.find_branch(branch_name, BranchType::Local) {
@@ -396,6 +397,16 @@ impl GitReader {
                         {
                             unpushed_commits = ahead;
                             behind_commits = behind;
+                            if ahead > 0 {
+                                upstream_rewrite = upstream.get().name().and_then(|reference| {
+                                    super::reset::detect_rewrite(
+                                        &repo,
+                                        reference,
+                                        local_oid,
+                                        upstream_oid,
+                                    )
+                                });
+                            }
                         }
                     }
                 }
@@ -509,6 +520,7 @@ impl GitReader {
             current_branch,
             unpushed_commits,
             behind_commits,
+            upstream_rewrite,
             uncommitted_files,
             has_remote,
             upstream: upstream_name,
@@ -613,10 +625,19 @@ impl GitReader {
                 let (branch, _) = item;
                 let name = branch.name().ok().flatten().unwrap_or("").to_string();
                 let is_current = head_branch_name.is_some_and(|h| h == name);
+                // Resolve tracking configuration even before the first fetch.
                 let upstream = branch
-                    .upstream()
-                    .ok()
-                    .and_then(|u| u.name().ok().flatten().map(|s| s.to_string()));
+                    .get()
+                    .name()
+                    .and_then(|name| repo.branch_upstream_name(name).ok())
+                    .and_then(|name| {
+                        name.as_str().map(|full| {
+                            full.strip_prefix("refs/remotes/")
+                                .or_else(|| full.strip_prefix("refs/heads/"))
+                                .unwrap_or(full)
+                                .to_owned()
+                        })
+                    });
 
                 let (commit_id, commit_summary, commit_time) =
                     if let Ok(commit) = branch.get().peel_to_commit() {

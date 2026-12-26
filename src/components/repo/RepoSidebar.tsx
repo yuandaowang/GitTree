@@ -9,9 +9,10 @@ import {
   SidebarItemContextMenu,
   type SidebarItemContextTarget,
 } from './SidebarItemContextMenu';
-import type { BranchInfo } from '../../types';
+import type { BranchInfo, RemoteInfo } from '../../types';
 import { SubmoduleSection } from './SubmoduleSection';
 import { tauriApi } from '../../lib/tauri';
+import { splitRemoteBranch } from '../../lib/gitRemote';
 import toast from 'react-hot-toast';
 import {
   FileText,
@@ -36,10 +37,14 @@ interface BranchTreeNode {
   children: Map<string, BranchTreeNode>;
 }
 
-function buildBranchTree(branches: BranchInfo[]): BranchTreeNode {
+function buildBranchTree(branches: BranchInfo[], remotes: RemoteInfo[] = []): BranchTreeNode {
   const root: BranchTreeNode = { name: '', children: new Map() };
+  for (const { name } of remotes) {
+    root.children.set(name, { name, children: new Map() });
+  }
   for (const branch of branches) {
-    const parts = branch.name.split('/');
+    const source = branch.isRemote ? splitRemoteBranch(branch.name, remotes) : null;
+    const parts = source ? [source.remote, ...source.branch.split('/')] : branch.name.split('/');
     let curr = root;
     for (let i = 0; i < parts.length; i++) {
       const part = parts[i];
@@ -57,13 +62,15 @@ function buildBranchTree(branches: BranchInfo[]): BranchTreeNode {
 
 interface RepoSidebarProps {
   width?: number;
+  trusted: boolean;
 }
 
-export function RepoSidebar({ width = 240 }: RepoSidebarProps) {
+export function RepoSidebar({ width = 240, trusted }: RepoSidebarProps) {
   const { t } = useTranslation('repo');
   const {
     files,
     branches,
+    remotes,
     tags,
     stashes,
     worktrees,
@@ -78,6 +85,7 @@ export function RepoSidebar({ width = 240 }: RepoSidebarProps) {
     useShallow((s) => ({
       files: s.files,
       branches: s.branches,
+      remotes: s.remotes,
       tags: s.tags,
       stashes: s.stashes,
       worktrees: s.worktrees,
@@ -109,7 +117,10 @@ export function RepoSidebar({ width = 240 }: RepoSidebarProps) {
   const localBranches = useMemo(() => branches.filter((b) => !b.isRemote), [branches]);
   const remoteBranches = useMemo(() => branches.filter((b) => b.isRemote), [branches]);
   const localTree = useMemo(() => buildBranchTree(localBranches), [localBranches]);
-  const remoteTree = useMemo(() => buildBranchTree(remoteBranches), [remoteBranches]);
+  const remoteTree = useMemo(
+    () => buildBranchTree(remoteBranches, remotes),
+    [remoteBranches, remotes]
+  );
 
   const unstagedCount = files.filter((f) => !f.isStaged).length;
   const stagedCount = files.filter((f) => f.isStaged).length;
@@ -249,6 +260,11 @@ export function RepoSidebar({ width = 240 }: RepoSidebarProps) {
             node={remoteTree}
             depth={0}
             isRemote={true}
+            onRemoteMenu={(e, name) => {
+              e.preventDefault();
+              setBranchContextTarget(null);
+              setItemContextTarget({ kind: 'remote', name, trusted, x: e.clientX, y: e.clientY });
+            }}
             onDoubleClickBranch={handleBranchAction}
             onContextMenuBranch={openBranchContext}
           />
@@ -482,12 +498,14 @@ function TreeChildren({
   isRemote,
   onDoubleClickBranch,
   onContextMenuBranch,
+  onRemoteMenu,
 }: {
   node: BranchTreeNode;
   depth: number;
   isRemote: boolean;
   onDoubleClickBranch: (b: BranchInfo) => void;
   onContextMenuBranch: (e: React.MouseEvent, b: BranchInfo) => void;
+  onRemoteMenu?: (e: React.MouseEvent, name: string) => void;
 }) {
   const entries = Array.from(node.children.values()).sort((a, b) => {
     const aIsFolder = a.children.size > 0 && !a.branch;
@@ -502,6 +520,7 @@ function TreeChildren({
         <TreeItem
           key={`${depth}-${child.name}`}
           item={child}
+          onRemoteMenu={onRemoteMenu}
           depth={depth}
           isRemote={isRemote}
           onDoubleClickBranch={onDoubleClickBranch}
@@ -518,12 +537,14 @@ function TreeItem({
   isRemote,
   onDoubleClickBranch,
   onContextMenuBranch,
+  onRemoteMenu,
 }: {
   item: BranchTreeNode;
   depth: number;
   isRemote: boolean;
   onDoubleClickBranch: (b: BranchInfo) => void;
   onContextMenuBranch: (e: React.MouseEvent, b: BranchInfo) => void;
+  onRemoteMenu?: (e: React.MouseEvent, name: string) => void;
 }) {
   const { t } = useTranslation('repo');
   const [open, setOpen] = useState(true);
@@ -562,11 +583,13 @@ function TreeItem({
         </div>
       ) : null}
 
-      {hasChildren && (
+      {(hasChildren || (onRemoteMenu && !item.branch)) && (
         <div>
           <button
             type="button"
             onClick={() => setOpen(!open)}
+            onContextMenu={onRemoteMenu ? (e) => onRemoteMenu(e, item.name) : undefined}
+            title={onRemoteMenu ? t('sidebar.fetchRemoteHint', { name: item.name }) : undefined}
             style={{ paddingLeft: padLeft }}
             className="w-full flex items-center gap-1 pr-2 py-1 rounded-md text-[11px] text-gray-600 dark:text-gray-400 hover:bg-gray-200/40 dark:hover:bg-gray-800/40 font-medium"
           >

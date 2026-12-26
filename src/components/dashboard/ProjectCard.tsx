@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import type { Project } from '../../types';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
+import { useRepoStore } from '../../stores/useRepoStore';
 import { confirmProjectRemoval } from '../../lib/projectRemoval';
 import { Tooltip } from '../common/Tooltip';
 import { labelCatalog, labelColorClass } from '../../lib/labels';
@@ -133,6 +134,7 @@ export const ProjectCard = React.memo(function ProjectCard({
 
   const currentBranch = git?.currentBranch || (git?.isRepo ? 'HEAD' : t('common:status.notConnected'));
   const uncommitted = git?.uncommittedFiles ?? 0;
+  const rewritten = git?.upstreamRewrite && git.upstream;
 
   const catalogSuggestions = useMemo(() => {
     if (!isAddingLabel) return [];
@@ -1032,6 +1034,26 @@ export const ProjectCard = React.memo(function ProjectCard({
       )}
 
       {/* Bottom Compact Git Status Row */}
+      {rewritten && (
+        <button
+          type="button"
+          disabled={isFloatingClone || isRemoving}
+          onClick={(event) => {
+            event.stopPropagation();
+            openRepoTab(project);
+            const repo = useRepoStore.getState();
+            repo.setRepoPath(project.localPath);
+            repo.openRemoteReset(rewritten);
+          }}
+          onDoubleClick={(event) => event.stopPropagation()}
+          className="flex items-center gap-1.5 text-left rounded-md px-2 py-1.5 text-[11px] bg-amber-50 text-amber-900 hover:bg-amber-100 dark:bg-amber-950/50 dark:text-amber-200 dark:hover:bg-amber-950 disabled:opacity-50"
+        >
+          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">{t('repo:remoteReset.rewritten')}</span>
+          <span className="ml-auto shrink-0 font-semibold">{t('repo:remoteReset.review')}</span>
+          <ChevronRight className="w-3 h-3 shrink-0" />
+        </button>
+      )}
       {gitAvailable && <div className="flex items-center justify-between pt-2 border-t border-gray-100 dark:border-gray-800/80 text-xs">
         <div className="flex items-center gap-1.5 min-w-0">
           <Tooltip content={statusTooltip}>

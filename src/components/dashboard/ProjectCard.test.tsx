@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { afterEach, expect, it, vi } from 'vitest';
 import i18n from '../../i18n';
 import { tauriApi } from '../../lib/tauri';
+import { useRepoStore } from '../../stores/useRepoStore';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import type { Project } from '../../types';
 import { ConfirmDialog } from '../common/ConfirmDialog';
@@ -39,6 +40,35 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   vi.mocked(invoke).mockReset();
+});
+
+it('opens the affected upstream for review and skips it during bulk sync', async () => {
+  await i18n.changeLanguage('en-US');
+  const project: Project = {
+    ...checkout, trusted: true, projectStatus: 'diverged',
+    gitStatus: {
+      ...checkout.gitStatus!, unpushedCommits: 120, uncommittedFiles: 0,
+      upstreamRewrite: { previousTip: 'a'.repeat(40), localCommits: 0 },
+    },
+  };
+  const store = useWorkspaceStore.getState();
+  vi.spyOn(store, 'refreshAllProjects').mockResolvedValue(undefined);
+  vi.spyOn(useRepoStore.getState(), 'loadRepoData').mockResolvedValue(undefined);
+  useWorkspaceStore.setState({ projects: [project], selectedProjectIds: new Set([project.id]) });
+  for (const run of [store.runBulkPull, store.runBulkPush]) {
+    await run();
+    expect(useWorkspaceStore.getState().bulkResults).toEqual([
+      expect.objectContaining({ projectId: project.id, success: false, message: expect.stringContaining('rewritten') }),
+    ]);
+  }
+  expect(invoke).not.toHaveBeenCalled();
+  render(<ProjectCard project={project} />);
+  fireEvent.click(screen.getByText('Review'));
+  expect(useRepoStore.getState()).toMatchObject({
+    currentRepoPath: project.localPath, activeModal: 'remoteReset', resetTarget: 'origin/main',
+  });
+  useRepoStore.getState().setActiveModal(null);
+  useWorkspaceStore.setState({ selectedProjectIds: new Set() });
 });
 
 it('keeps folder actions, hides stale Git data and defaults to removing only the saved entry', async () => {

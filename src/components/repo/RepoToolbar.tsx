@@ -41,6 +41,7 @@ export function RepoToolbar({ project, repoPath }: RepoToolbarProps) {
   const {
     files,
     branches,
+    remotes,
     quickUndoCandidate,
     doFetch,
     executingCmd: executingLocal,
@@ -54,6 +55,7 @@ export function RepoToolbar({ project, repoPath }: RepoToolbarProps) {
     useShallow((s) => ({
       files: s.files,
       branches: s.branches,
+      remotes: s.remotes,
       quickUndoCandidate: s.quickUndoCandidate,
       doFetch: s.doFetch,
       executingCmd: s.executingCmd,
@@ -248,12 +250,13 @@ export function RepoToolbar({ project, repoPath }: RepoToolbarProps) {
         <button
           type="button"
           onClick={() => void doFetch()}
-          disabled={executingCmd || !repoTrusted}
+          disabled={executingCmd || !repoTrusted || !remotes.length}
           className="flex flex-col items-center justify-center px-3 py-1 rounded-md text-[11px] font-medium text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:bg-gray-200/50 dark:hover:bg-gray-800/50 transition-colors disabled:opacity-40"
-          title={repoTrusted ? t('repo:toolbar.fetchTooltip') : t('repo:trust.blocked')}
+          title={!repoTrusted ? t('repo:trust.blocked') : !remotes.length ? t('dashboard:toast.noRemote')
+            : remotes.length === 1 ? t('repo:sidebar.fetchRemote', { name: remotes[0].name }) : t('repo:toolbar.fetchTooltip')}
         >
           <RefreshCw className={`w-4 h-4 mb-0.5 ${transfer?.operation === 'fetch_interactive' ? 'animate-spin text-teal-600' : ''}`} />
-          <span>{t('repo:toolbar.fetch')}</span>
+          <span>{t(remotes.length > 1 ? 'repo:toolbar.fetchAll' : 'repo:toolbar.fetch')}</span>
         </button>
 
         <div className="h-5 w-px bg-gray-200 dark:bg-gray-800 mx-1" />

@@ -465,7 +465,7 @@ export function CommitContextMenu({ target, onClose }: CommitContextMenuProps) {
 
         <MenuSeparator />
 
-        {/* 4. Reset Submenu (Soft / Mixed / Hard) */}
+        {/* 4. Reset submenu */}
         <div
           className="relative"
           onMouseEnter={() => setOpenSubmenu('reset')}
@@ -509,6 +509,25 @@ export function CommitContextMenu({ target, onClose }: CommitContextMenuProps) {
                     }),
                   }).then((ok) => {
                     if (ok) void resetToCommit(commit.id, 'mixed');
+                  });
+                }}
+              />
+              <MenuItem
+                icon={<RotateCcw className="w-3.5 h-3.5 text-teal-600" />}
+                label={t('repo:graph.contextMenu.resetKeep')}
+                onClick={() => {
+                  onClose();
+                  const protectedBranch = isProtectedBranch(
+                    currentBranchName, useWorkspaceStore.getState().settings.protectedBranches
+                  ) ? currentBranchName : undefined;
+                  void confirmDialog({
+                    title: t('repo:graph.contextMenu.resetSubmenu'),
+                    message: t('repo:graph.contextMenu.confirmResetKeep', {
+                      branch: currentBranchName, sha: commit.shortId,
+                    }),
+                    requireText: protectedBranch,
+                  }).then((ok) => {
+                    if (ok) void resetToCommit(commit.id, 'keep', protectedBranch);
                   });
                 }}
               />

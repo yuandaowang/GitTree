@@ -292,6 +292,8 @@ pub fn run() {
             commands::git_cherry_pick,
             commands::git_revert_commit,
             commands::git_reset_to_commit,
+            commands::preview_remote_reset,
+            commands::git_reset_to_remote,
             commands::git_rebase,
             commands::get_rebase_state,
             commands::get_rebase_commits,

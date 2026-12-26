@@ -68,7 +68,9 @@ export function CompareModal() {
   );
 
   const isOpen = activeModal === 'compare';
-  useEscapeKey(isOpen, () => setActiveModal(null));
+  const comparison = useRepoStore((s) => s.resetComparison);
+  const close = () => setActiveModal(comparison ? 'remoteReset' : null);
+  useEscapeKey(isOpen, close);
 
   const refOptions = useMemo(() => {
     const opts: string[] = ['HEAD'];
@@ -82,16 +84,18 @@ export function CompareModal() {
   }, [branches, tags]);
 
   const defaultBase = useMemo(() => {
+    if (comparison) return comparison.base;
     if (tags.length > 0) return tags[0].name;
     const main = branches.find((b) => !b.isRemote && (b.name === 'main' || b.name === 'master'));
     if (main) return main.name;
     return 'HEAD~1';
-  }, [branches, tags]);
+  }, [branches, tags, comparison]);
 
   const defaultHead = useMemo(() => {
+    if (comparison) return comparison.head;
     const curr = branches.find((b) => !b.isRemote && b.isCurrent);
     return curr?.name ?? 'HEAD';
-  }, [branches]);
+  }, [branches, comparison]);
 
   const [baseRef, setBaseRef] = useState(defaultBase);
   const [headRef, setHeadRef] = useState(defaultHead);
@@ -143,9 +147,9 @@ export function CompareModal() {
     if (!isOpen) return;
     setBaseRef(defaultBase);
     setHeadRef(defaultHead);
-    setSubTab('diff');
+    setSubTab(comparison?.showCommits ? 'changelog' : 'diff');
     void runCompare(defaultBase, defaultHead);
-  }, [isOpen, defaultBase, defaultHead, runCompare]);
+  }, [isOpen, defaultBase, defaultHead, runCompare, comparison]);
 
   const selectFileDiff = async (filePath: string, allowLarge = false) => {
     if (!currentRepoPath || !summary) return;
@@ -240,7 +244,7 @@ export function CompareModal() {
   return (
     <div
       className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px] flex items-center justify-center p-4"
-      onClick={() => setActiveModal(null)}
+      onClick={close}
     >
       <div
         className="w-full max-w-5xl h-[84vh] bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl shadow-2xl flex flex-col overflow-hidden"
@@ -263,7 +267,7 @@ export function CompareModal() {
           </div>
           <button
             type="button"
-            onClick={() => setActiveModal(null)}
+            onClick={close}
             className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800"
           >
             <X className="w-4 h-4" />

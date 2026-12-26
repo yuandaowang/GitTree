@@ -95,6 +95,8 @@ SourceTree 擅长单仓库基础图形化操作，但在同时维护数十个微
 - **Git 任务**：点击顶部任务按钮，可查看推送、拉取、抓取、克隆及子模块传输的阶段、耗时和 Git 输出。手动传输超过等待时间会提示，可继续等待或取消。单分支推送中断后，GitTree 会在目标明确时核实远端提交，也可点击“重新检查”，无需再次推送。
 
 ### 2. 多标签页单仓库工作区
+
+- **多远端同步**：手动抓取和批量抓取会更新各仓库的所有远端。右键侧栏中的远端名称可单独抓取，后台抓取优先使用当前分支的跟踪远端。拉取弹窗默认选择跟踪分支，支持搜索或输入分支名，可选仅快进、合并或变基。
 - **浏览器式多标签页**：首页看板固定在首个 Tab，双击卡片或打开 Worktree / Submodule 后开启独立 Tab（`⌘1~9` 切换、`⌘W` 关闭、右键支持固定标签与批量关闭），各自隔离保存视图模式、选中提交与未提交草稿。
 - **工作区变更、精细暂存与交互式冲突解决**：
   - 分离展示 **Staged** 与 **Unstaged（含 Untracked）** 文件，支持单选/批量 Stage、Unstage、Discard、添加 `.gitignore` 及删除文件。
@@ -105,7 +107,8 @@ SourceTree 擅长单仓库基础图形化操作，但在同时维护数十个微
 - **提交历史、交互式变基与 Bisect 向导**：
   - 基于 `@tanstack/react-virtual` 虚拟滚动 + **SVG 分支轨道拓扑连线**，支持按提交信息、SHA、作者搜索，内置 **未提交改动快捷面板**，点击提交联动查看变更文件与 Diff。
   - **提交详情弹窗**：查看完整 40 位 SHA、可点击跳转的父级提交、作者几何头像与邮箱、含时区的完整提交日期、分支/Tag 引用及一键复制操作。
-  - 完整历史操作：`Checkout`、新建分支/Tag、`Merge`（可选 `--no-ff`）、`Rebase`、**可视化 Interactive Rebase 编排器**（拖拽排序 + `Pick / Reword / Squash / Fixup / Drop` + 冲突 Continue/Abort）、`Cherry-pick`、`Revert`、`Reset`（`soft` / `mixed` / `hard`）。
+  - 完整历史操作：`Checkout`、新建分支/Tag、`Merge`（可选 `--no-ff`）、`Rebase`、**可视化 Interactive Rebase 编排器**（拖拽排序 + `Pick / Reword / Squash / Fixup / Drop` + 冲突 Continue/Abort）、`Cherry-pick`、`Revert`、`Reset`（`soft` / `mixed` / `keep` / `hard`）。
+  - **对齐远程分支**。右键远程分支可预览并比较本地与远程版本，默认先备份当前提交，再用 `reset --keep` 对齐。备份不含未提交的改动。如果目标路径可能覆盖未跟踪的文件（包括被 Git 忽略的文件），Keep 和 Hard 会停止并提示冲突路径。若本地 reflog 能确认远端历史被重写，项目卡片和 Pull 弹窗会提示检查重写前后差异，批量 Pull 和 Push 会跳过该仓库。
   - **Git Bisect 图形化向导**：顶部引导条展示剩余步数与候选数，提供 `Good / Bad / Skip / Reset` 快捷操作并在提交图谱实时高亮 `BAD` / `GOOD` / `SKIP` / `BISECT` / `CULPRIT` 节点。
 - **分支、标签、贮藏、Worktree、Submodule 与操作时光机**：
   - 按 `/` 层级树展示本地与远程分支、设置/取消上游追踪、轻量/附注 Tag 管理、Stash 保存/Diff 预览/Apply/Pop/Drop。Stash 预览可查看其中保存的未跟踪文件。
@@ -123,7 +126,7 @@ SourceTree 擅长单仓库基础图形化操作，但在同时维护数十个微
 
 ### 4. 完善的设置与开发者体验
 - **常规**：界面语言（`跟随系统` / `简体中文` / `English`）、外观主题（`跟随系统` / `浅色` / `深色`）、**8 套主题强调色**实时预览、危险丢弃操作二次确认开关。
-- **Git 与同步**：可视化编辑全局 `user.name` / `user.email`（`~/.gitconfig`）、本地状态轮询间隔、独立后台自动 Fetch 周期、`--prune` 清理开关、默认 Pull 策略（`Merge` 或 `Rebase`）、**受保护分支规则**（支持通配符）及网络命令超时时间。
+- **Git 与同步**：可视化编辑全局 `user.name` / `user.email`（`~/.gitconfig`）、本地状态轮询间隔、独立后台自动 Fetch 周期、`--prune` 清理开关、默认 Pull 策略（仅快进或变基）、**受保护分支规则**（支持通配符）及网络命令超时时间。
 - **工具与目录**：独立配置 **默认终端**（macOS 支持 `Terminal`、`iTerm2`、`Warp`、`Ghostty`；Windows 支持 `Windows Terminal`、`PowerShell`、`Git Bash`、`CMD`；Linux 支持 `GNOME Terminal`、`Konsole`、`Alacritty`、`Kitty`、`Warp`、`Ghostty`）与 **默认编辑器**（`VS Code`、`Cursor`、`Zed`、`IntelliJ IDEA`、`系统默认`）、默认 Clone 目录、扫描深度（`1–5` 级）及启动自动扫描。
 - **工作区与数据**：Diff 默认视图/字号/大文件阈值、提交图谱分页大小、**JSON 备份导出/导入**（完整保留收藏与标签），以及 **环境诊断面板**（检测 `git --version`、`SSH_AUTH_SOCK`、数据目录，支持一键导出自动脱敏的 **诊断 JSON**）。
 

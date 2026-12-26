@@ -343,6 +343,43 @@ mod tests {
     }
 
     #[test]
+    fn manual_fetch_all_updates_each_remote_and_reports_partial_failure() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("local");
+        let repo = git2::Repository::init(&path).unwrap();
+        for name in ["fork", "upstream"] {
+            let source_path = root.path().join(name);
+            let source = git2::Repository::init(&source_path).unwrap();
+            source.set_head("refs/heads/main").unwrap();
+            let sig = git2::Signature::now("Test", "test@example.com").unwrap();
+            let tree = source
+                .find_tree(source.treebuilder(None).unwrap().write().unwrap())
+                .unwrap();
+            source
+                .commit(Some("HEAD"), &sig, &sig, name, &tree, &[])
+                .unwrap();
+            repo.remote(name, source_path.to_str().unwrap()).unwrap();
+        }
+        let fetch = || GitCli::fetch_all(&path, true, Transfer::reserve(&path, channel()).unwrap());
+        let result = fetch();
+        assert!(result.success, "{}", result.stderr);
+        for name in ["fork", "upstream"] {
+            let mut reference = repo
+                .find_reference(&format!("refs/remotes/{name}/main"))
+                .unwrap();
+            assert_eq!(reference.peel_to_commit().unwrap().summary(), Some(name));
+            reference.delete().unwrap();
+        }
+        repo.remote_set_url("fork", root.path().join("missing").to_str().unwrap())
+            .unwrap();
+        let result = fetch();
+        assert!(!result.success);
+        assert!(repo.find_reference("refs/remotes/upstream/main").is_ok());
+        repo.remote_delete("fork").unwrap();
+        assert!(fetch().success);
+    }
+
+    #[test]
     fn checks_exact_pushed_tip_and_skips_ambiguous_targets() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path();

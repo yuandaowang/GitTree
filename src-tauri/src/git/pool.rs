@@ -30,7 +30,13 @@ impl GitPool {
                 fetch.filter(|_| !super::transfer::Transfer::active(&path))
             {
                 let remotes = GitReader::get_remotes(&path).unwrap_or_default();
-                if let Some(remote) = remotes.first() {
+                let upstream = git2::Repository::open(&path).ok().and_then(|repo| {
+                    let head = repo.head().ok()?;
+                    let name = repo.branch_upstream_remote(head.name()?).ok()?;
+                    name.as_str().map(str::to_owned)
+                });
+                let preferred = remotes.iter().find(|r| Some(&r.name) == upstream.as_ref());
+                if let Some(remote) = preferred.or_else(|| remotes.first()) {
                     let _ = GitCli::fetch_with_options(&path, &remote.name, prune, timeout);
                 }
             }

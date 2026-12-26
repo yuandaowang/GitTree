@@ -5,6 +5,7 @@ import { useShallow } from 'zustand/react/shallow';
 import toast from 'react-hot-toast';
 import {
   GitCommit,
+  RefreshCw,
   Upload,
   Trash2,
   Globe,
@@ -20,6 +21,7 @@ import { useRepoTransferring } from '../../stores/useTransferStore';
 import { confirmDialog } from '../../stores/useConfirmStore';
 
 export type SidebarItemContextTarget =
+  | { kind: 'remote'; name: string; trusted: boolean; x: number; y: number }
   | { kind: 'tag'; tag: TagInfo; x: number; y: number }
   | { kind: 'stash'; stash: StashInfo; x: number; y: number };
 
@@ -115,6 +117,29 @@ export function SidebarItemContextMenu({ target, onClose }: SidebarItemContextMe
       toast.error(t('repo:toast.copyPathFailed', { error: String(e) }));
     }
   };
+
+  if (target.kind === 'remote') {
+    return createPortal(
+      <div
+        ref={menuRef}
+        role="menu"
+        onContextMenu={(e) => e.preventDefault()}
+        style={{ left: position.left, top: position.top }}
+        className="fixed z-50 min-w-44 py-1 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 shadow-xl text-xs"
+      >
+        <MenuItem
+          icon={<RefreshCw className="w-3.5 h-3.5 text-teal-600" />}
+          label={t('repo:sidebar.fetchRemote', { name: target.name })}
+          disabled={!target.trusted || executingCmd}
+          onClick={() => {
+            onClose();
+            void useRepoStore.getState().doFetch(target.name);
+          }}
+        />
+      </div>,
+      document.body
+    );
+  }
 
   if (target.kind === 'tag') {
     const { tag } = target;

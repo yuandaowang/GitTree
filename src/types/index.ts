@@ -1,8 +1,31 @@
+export interface UpstreamRewrite {
+  previousTip: string;
+  localCommits: number;
+}
+
+export type ResetMode = 'soft' | 'mixed' | 'keep' | 'hard';
+
+export interface ResetPreview {
+  snapshot: {
+    localBranch: string;
+    localOid: string;
+    remoteBranch: string;
+    remoteOid: string;
+    dirty: number;
+  };
+  ahead: number;
+  behind: number;
+  inProgress: boolean;
+  untrackedConflict: string | null;
+  rewrite: UpstreamRewrite | null;
+}
+
 export interface GitStatus {
   isRepo: boolean;
   currentBranch: string | null;
   unpushedCommits: number; // ahead
   behindCommits: number;   // behind
+  upstreamRewrite?: UpstreamRewrite;
   uncommittedFiles: number;// dirty count
   hasRemote: boolean;
   upstream: string | null;

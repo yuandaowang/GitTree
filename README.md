@@ -95,6 +95,8 @@ While SourceTree pioneered visual single-repo Git workflows, juggling dozens of 
 - **Git tasks**. Open the task menu in the tab bar to monitor pushes, pulls, fetches, clones and submodule transfers. If Git goes quiet, you can keep waiting or cancel. After an interrupted single-branch push, GitTree checks the remote commit when the target is unambiguous. Use **Check again** to verify without pushing again.
 
 ### 2. Multi-Tab Single-Repository Workspace
+
+- **Multiple remotes**. Manual and bulk fetch update all remotes. Right-click a remote in the sidebar to fetch just that remote. Background fetch prefers the tracked remote. Pull defaults to the tracked branch and offers a searchable branch field and fast-forward only, merge, and rebase strategies.
 - **Persistent Browser-Style Tabs**: Fixed Home tab + independent repository, worktree, or submodule tabs (`⌘1~9` to switch, `⌘W` to close, right-click context menu to pin or bulk-close) preserving each workspace's view mode, commit draft, and diff selection.
 - **Workspace, Diff, Hunk / Line Staging & Interactive Conflict Editor**:
   - Split **Unstaged** (including untracked) & **Staged** file lists with batch Stage/Unstage/Discard, `.gitignore` rules, and disk deletion.
@@ -105,7 +107,8 @@ While SourceTree pioneered visual single-repo Git workflows, juggling dozens of 
 - **Commit Graph, Interactive Rebase & Visual Bisect**:
   - Virtualized commit list (`@tanstack/react-virtual`) with **SVG branch topology lanes**, search by message/SHA/author, an integrated **Uncommitted Changes** quick-action panel, and file-level commit diff inspection.
   - **Commit Details Modal**: Inspect full 40-char SHA, clickable parent commits, deterministic author identicon & email, timezone-aware timestamp, pointing refs, and one-click copy actions.
-  - History & rewrite operations: **Checkout**, **Create Branch/Tag**, **Merge (`--no-ff` optional)**, **Rebase**, **Visual Interactive Rebase Builder** (drag-reorder + `Pick / Reword / Squash / Fixup / Drop` + conflict Continue/Abort), **Cherry-pick**, **Revert**, and **Reset** (`soft` / `mixed` / `hard`).
+  - History & rewrite operations: **Checkout**, **Create Branch/Tag**, **Merge (`--no-ff` optional)**, **Rebase**, **Visual Interactive Rebase Builder** (drag-reorder + `Pick / Reword / Squash / Fixup / Drop` + conflict Continue/Abort), **Cherry-pick**, **Revert**, and **Reset** (`soft` / `mixed` / `keep` / `hard`).
+  - **Reset to a remote branch** by right-clicking it and reviewing the comparison. By default, GitTree saves a local backup branch and uses `reset --keep`. The backup includes committed work only. Keep and Hard stop and identify the path if a target entry could overwrite an untracked file, including an ignored file. When the local reflog shows a rewritten upstream, the project card and Pull dialog offer a review of local commits against the old upstream. Bulk Pull and Push skip those repositories.
   - **Visual Git Bisect Wizard**: Persistent binary-search bar showing estimated remaining steps and candidate count, `Good / Bad / Skip / Reset` controls, and live Commit Graph highlights (`BAD`, `GOOD`, `SKIP`, `BISECT`, `CULPRIT`).
 - **Branches, Tags, Stashes, Worktrees, Submodules & Reflog Time Machine**:
   - Hierarchical `/` branch trees, upstream tracking management, lightweight/annotated tags, and stash save/diff/apply/pop/drop. Stash previews include any saved untracked files.
@@ -123,7 +126,7 @@ While SourceTree pioneered visual single-repo Git workflows, juggling dozens of 
 
 ### 4. Rich Settings & Developer Ergonomics
 - **General**: Interface language (`System` / `English` / `简体中文`), Appearance (`System` / `Light` / `Dark`), **8 Theme Accent Colors** with live preview, and discard confirmation toggle.
-- **Git & Sync**: Global `user.name` / `user.email` (`~/.gitconfig`) editor, local status polling interval, independent background auto-fetch schedule, `--prune` toggle, default Pull mode (`Merge` vs `Rebase`), **Protected Branches** rules (glob support), and Git network command timeout.
+- **Git & Sync**: Global `user.name` / `user.email` (`~/.gitconfig`) editor, local status polling interval, independent background auto-fetch schedule, `--prune` toggle, default Pull mode (fast-forward only or rebase), **Protected Branches** rules (glob support), and Git network command timeout.
 - **Tools & Directories**: Separate **Default Terminal** (`Terminal`, `iTerm2`, `Warp`, `Ghostty` on macOS; `Windows Terminal`, `PowerShell`, `Git Bash`, `CMD` on Windows; `GNOME Terminal`, `Konsole`, `Alacritty`, `Kitty`, `Warp`, `Ghostty` on Linux) and **Default Code Editor** (`VS Code`, `Cursor`, `Zed`, `IntelliJ IDEA`, `System Default`), default clone path, scan depth (`1–5`), and startup scan.
 - **Workspace & Data**: Default Diff mode/font size/truncation threshold, Commit Graph page size, **JSON Backup Export/Import** (preserving favorites & labels), and **Environment Diagnostics** (`git --version`, `SSH_AUTH_SOCK`, data directory, and secret-redacted **Diagnostics JSON Export**).
 
