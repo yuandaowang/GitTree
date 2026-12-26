@@ -18,6 +18,7 @@ use tauri::ipc::Channel;
 pub type Progress = Channel<String>;
 pub const CANCELLED: i32 = -2;
 type Registry = HashMap<PathBuf, (u32, Arc<AtomicBool>)>;
+type LineFilter = Arc<dyn Fn(&str) -> bool + Send + Sync>;
 static ACTIVE: LazyLock<Mutex<Registry>> = LazyLock::new(Default::default);
 
 pub struct Transfer {
@@ -25,6 +26,7 @@ pub struct Transfer {
     cancelled: Arc<AtomicBool>,
     progress: Progress,
     deadline: Option<Duration>,
+    line_filter: Option<LineFilter>,
 }
 
 impl Drop for Transfer {
@@ -51,6 +53,7 @@ impl Transfer {
             cancelled,
             progress,
             deadline,
+            line_filter: None,
         })
     }
 
@@ -68,6 +71,16 @@ impl Transfer {
 
     pub fn is_cancelled(&self) -> bool {
         self.cancelled.load(Ordering::Relaxed)
+    }
+
+    /// Inspect sanitized stdout and stderr before the bounded log drops older
+    /// lines. Return true to forward a line to normal logging and progress IPC.
+    pub fn with_line_filter(
+        mut self,
+        filter: impl Fn(&str) -> bool + Send + Sync + 'static,
+    ) -> Self {
+        self.line_filter = Some(Arc::new(filter));
+        self
     }
 
     pub fn active(path: &Path) -> bool {
@@ -95,8 +108,10 @@ impl Transfer {
         let stdout = child.stdout.take().unwrap();
         let stderr = child.stderr.take().unwrap();
         let channel = self.progress.clone();
-        let out = std::thread::spawn(move || drain(stdout, None));
-        let err = std::thread::spawn(move || drain(stderr, Some(channel)));
+        let out_filter = self.line_filter.clone();
+        let err_filter = self.line_filter.clone();
+        let out = std::thread::spawn(move || drain(stdout, None, out_filter));
+        let err = std::thread::spawn(move || drain(stderr, Some(channel), err_filter));
         let started = Instant::now();
         let (success, code) = loop {
             match child.try_wait() {
@@ -166,7 +181,7 @@ fn stop_tree(child: &mut Child) {
 
 // Git overwrites progress with CR and terminates regular output with LF. Only
 // publish complete, redacted lines. Coalesce redraws without losing the last one.
-fn drain(mut pipe: impl Read, channel: Option<Progress>) -> String {
+fn drain(mut pipe: impl Read, channel: Option<Progress>, filter: Option<LineFilter>) -> String {
     let mut output = String::new();
     let mut line = Vec::new();
     let mut buf = [0; 8192];
@@ -205,7 +220,7 @@ fn drain(mut pipe: impl Read, channel: Option<Progress>) -> String {
             };
             line.clear();
             too_long = false;
-            if text.is_empty() {
+            if text.is_empty() || filter.as_ref().is_some_and(|accept| !accept(&text)) {
                 continue;
             }
             if byte == b'\n' {
@@ -286,7 +301,7 @@ mod tests {
         });
         let raw = b"Writing objects: 21%\rWriting objects: 85%\rWriting objects: 100%, done.\r";
         let next = b"\nfatal: https://user:secret@example.org/repo";
-        let output = drain(raw.as_slice().chain(next.as_slice()), Some(progress));
+        let output = drain(raw.as_slice().chain(next.as_slice()), Some(progress), None);
         assert!(output.starts_with("Writing objects: 100%, done.\n"));
         assert!(output.contains("100%") && !output.contains("secret"));
         let report = messages.lock().unwrap().join("");

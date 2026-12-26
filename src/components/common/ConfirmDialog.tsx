@@ -69,7 +69,7 @@ export function ConfirmDialog() {
           </button>
         </div>
 
-        <div className="px-5 py-4 text-xs text-gray-700 dark:text-gray-300 leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] select-text">
+        <div className="max-h-[55vh] overflow-y-auto px-5 py-4 text-xs text-gray-700 dark:text-gray-300 leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] select-text">
           {pending.message}
           {pending.requireText && (
             <label className="mt-3 block">

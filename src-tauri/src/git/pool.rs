@@ -153,16 +153,16 @@ impl GitPool {
     }
 
     /// Inspect workspace hygiene in an isolated bounded task set so dashboard refresh is never starved.
-    pub async fn scan_workspace_hygiene(&self, projects: Vec<Project>) -> WorkspaceHygieneSummary {
-        let identity = tokio::task::spawn_blocking(GitCli::get_global_identity)
+    pub async fn scan_workspace_hygiene(
+        &self,
+        projects: Vec<Project>,
+        protected: Vec<String>,
+    ) -> Result<WorkspaceHygieneSummary, String> {
+        let identity = tokio::task::spawn_blocking(super::hygiene::global_identity)
             .await
-            .ok()
-            .and_then(|r| r.ok())
-            .unwrap_or(crate::models::GlobalGitIdentity {
-                name: String::new(),
-                email: String::new(),
-            });
+            .map_err(|e| e.to_string())?;
 
+        let project_count = projects.len();
         let hygiene_sem = Arc::new(Semaphore::new(4));
         let mut join_set = tokio::task::JoinSet::new();
 
@@ -170,57 +170,37 @@ impl GitPool {
             let sem = hygiene_sem.clone();
             let global_name = identity.name.clone();
             let global_email = identity.email.clone();
+            let protected = protected.clone();
             join_set.spawn(async move {
                 let _permit = sem.acquire().await.ok();
                 tokio::task::spawn_blocking(move || {
-                    GitReader::inspect_repo_hygiene(&project, &global_name, &global_email)
+                    super::hygiene::inspect(&project, &global_name, &global_email, &protected)
                 })
                 .await
-                .ok()
             });
         }
 
         let mut reports: Vec<RepoHygieneReport> = Vec::new();
         while let Some(res) = join_set.join_next().await {
-            if let Ok(Some(report)) = res {
+            if let Some(report) = res.map_err(|e| e.to_string())?.map_err(|e| e.to_string())? {
                 reports.push(report);
             }
         }
-
-        reports.sort_by(|a, b| {
-            let score_a = (a.identity_mismatch as u8)
-                + (a.large_git_dir as u8)
-                + (!a.merged_stale_branches.is_empty() as u8)
-                + (!a.gone_upstream_branches.is_empty() as u8);
-            let score_b = (b.identity_mismatch as u8)
-                + (b.large_git_dir as u8)
-                + (!b.merged_stale_branches.is_empty() as u8)
-                + (!b.gone_upstream_branches.is_empty() as u8);
-            score_b
-                .cmp(&score_a)
-                .then_with(|| b.git_dir_size_bytes.cmp(&a.git_dir_size_bytes))
-                .then_with(|| a.project_name.cmp(&b.project_name))
+        reports.sort_by_cached_key(|r| {
+            (
+                std::cmp::Reverse(r.error.is_some()),
+                std::cmp::Reverse(u8::from(!r.branches.is_empty()) + u8::from(r.identity_mismatch)),
+                std::cmp::Reverse(r.git_dir_size_bytes),
+                r.project_name.clone(),
+            )
         });
 
-        let scanned_repos = reports.len();
-        let total_git_dir_bytes = reports.iter().map(|r| r.git_dir_size_bytes).sum();
-        let identity_mismatch_count = reports.iter().filter(|r| r.identity_mismatch).count();
-        let large_repo_count = reports.iter().filter(|r| r.large_git_dir).count();
-        let stale_branch_repo_count = reports
-            .iter()
-            .filter(|r| !r.merged_stale_branches.is_empty() || !r.gone_upstream_branches.is_empty())
-            .count();
-
-        WorkspaceHygieneSummary {
+        Ok(WorkspaceHygieneSummary {
             global_name: identity.name,
             global_email: identity.email,
-            scanned_repos,
-            total_git_dir_bytes,
-            identity_mismatch_count,
-            large_repo_count,
-            stale_branch_repo_count,
+            skipped_folders: project_count - reports.len(),
             reports,
-        }
+        })
     }
 
     /// Collect recent daily commit sparkline buckets for dashboard cards using an isolated bounded pool.

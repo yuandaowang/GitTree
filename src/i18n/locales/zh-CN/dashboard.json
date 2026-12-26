@@ -430,62 +430,101 @@
   },
   "hygiene": {
     "button": "健康体检",
-    "buttonTooltip": "检测局部邮箱身份覆盖、.git 体积膨胀与可清理分支",
+    "buttonTooltip": "检查本地 Git 身份、仓库大小和分支状态",
     "title": "工作区健康体检",
-    "subtitle": "全局 Git 身份: {{identity}}",
+    "subtitle": "全局 Git 身份 · {{identity}}",
     "identityNotSet": "全局 ~/.gitconfig 尚未配置身份",
     "rescan": "重新扫描",
-    "scanning": "正在体检全工作区仓库...",
-    "filterIssues": "存在建议项 ({{count}})",
+    "scanning": "正在扫描工作区仓库…",
+    "filterIssues": "体检发现 ({{count}})",
     "filterAll": "全部仓库 ({{count}})",
+    "skippedFolders": "已跳过 {{count}} 个普通目录。",
+    "pathIssue": {
+      "missing": "原目录已不存在。",
+      "inaccessible": "无法访问原目录。"
+    },
     "kpi": {
       "scanned": "已扫描仓库",
       "totalSize": ".git 总占用",
-      "identityMismatch": "局部身份覆盖",
-      "largeRepos": "大体积 .git (≥100MB)",
-      "staleBranches": "待清理分支仓库"
+      "identityMismatch": "身份与全局不同",
+      "largeRepos": ".git ≥ 100 MiB",
+      "staleBranches": "有可清理分支的仓库"
     },
-    "emptyAllGood": "太棒了！全部已扫描仓库均处于健康状态。",
-    "badges": {
-      "identity": "局部身份覆盖",
-      "large": ".git 偏大 ({{size}})",
-      "merged": "{{count}} 个已合并分支",
-      "gone": "{{count}} 个上游已失效",
-      "resolved": "已处理"
-    },
-    "changes": {
-      "gcLabel": "git gc 压缩",
-      "gcSaved": "（释放 {{saved}}）",
-      "gcNoChange": "（对象已紧凑，无可回收冗余空间）",
-      "gcRepacked": "（已完成对象重打包）",
-      "identityLabel": "身份回退",
-      "branchesLabel": "已合并分支",
-      "goneBranchesLabel": "上游失效分支",
-      "branchesDeleted": "（已清理: {{branches}}）",
-      "branchesSkipped": "（{{count}} 个未能删除）"
-    },
-    "localIdentityDetail": "局部配置: {{name}} <{{email}}>",
-    "mergedList": "已合入主干可清理: {{branches}}",
-    "goneList": "远程上游已消失: {{branches}}",
+    "emptyAllGood": "本次扫描未发现需要处理的项目",
+    "selectAll": "全选可清理分支",
+    "selectNone": "取消全选",
+    "localIdentityDetail": "本地身份 · {{name}} <{{email}}>",
+    "inUse": "请先在 {{path}} 中切换分支。",
+    "branchChanged": "分支状态已变化，请核对刷新后的列表。",
     "actions": {
       "unsetIdentity": "恢复全局身份",
       "runGc": "执行 git gc",
-      "cleanMerged": "清理已合并 ({{count}})",
-      "cleanGone": "清理失效分支 ({{count}})",
+      "retryGc": "重试 git gc",
+      "clean": "删除所选 ({{count}})",
       "openRepo": "打开"
     },
-    "confirmCleanMerged": "确定删除“{{name}}”中 {{count}} 个已合并的本地分支吗？（{{branches}}）",
-    "confirmCleanGone": "确定强制删除（git branch -D）“{{name}}”中 {{count}} 个远程上游已消失的本地分支吗？若分支含未合入本地提交将变为悬空提交（可通过 Reflog 救援）。（{{branches}}）",
-    "toast": {
-      "scanFailed": "工作区体检失败: {{error}}",
-      "gcDone": "已完成 {{name}} 的 git gc 压缩清理",
-      "gcDoneWithDiff": "{{name}} 执行 git gc 完成：{{before}} → {{after}}（释放 {{saved}}）",
-      "gcDoneNoChange": "{{name}} 已完成 git gc（体积仍为 {{size}}，无可回收冗余对象）",
-      "gcFailed": "执行 git gc 失败: {{error}}",
-      "identityReset": "已移除 {{name}} 的局部身份覆盖，将回退全局配置",
-      "identityFailed": "恢复全局身份失败: {{error}}",
-      "cleanedBranches": "已在 {{name}} 中清理 {{count}} 个已合并分支",
-      "cleanBranchesNoneDeleted": "{{name}} 中的分支未能安全删除"
+    "search": "搜索仓库名称或路径",
+    "noMatch": "没有匹配的仓库",
+    "scanFailed": "体检失败。{{error}}",
+    "branchHeading": "本地分支 · 基准 {{base}}",
+    "gone": "上游失效",
+    "branch": {
+      "merged": "已合并",
+      "unmerged": "尚未合并",
+      "unknown": "无法确认合并状态",
+      "checkedOut": "使用中"
+    },
+    "openWorktree": "打开工作树",
+    "review": "查看提交",
+    "confirmClean": "确认删除“{{name}}”中以下已合入 {{base}} 的本地分支吗？\n\n{{branches}}",
+    "running": {
+      "gc": "正在执行 git gc…",
+      "branches": "正在删除分支…",
+      "identity": "正在更新身份…",
+      "integrity": "正在检查完整性…"
+    },
+    "failed": {
+      "gc": "git gc 失败",
+      "branches": "分支清理失败",
+      "identity": "身份重置失败",
+      "integrity": "完整性检查失败"
+    },
+    "missingCommit": "Git 无法从对象库读取提交 {{sha}}。请先检查仓库完整性，再重试。",
+    "previousMissingCommit": "上次执行 git gc 时无法读取提交 {{sha}}。",
+    "details": "查看 Git 输出",
+    "deleted": "已删除 {{deleted}} 个 · 已跳过 {{skipped}} 个",
+    "identityReset": "已恢复全局身份",
+    "gcDone": "git gc 已完成",
+    "gcSize": "git gc 已完成 · {{before}} → {{after}}",
+    "saved": "（释放 {{saved}}）",
+    "integrity": {
+      "check": "检查完整性",
+      "cancelling": "正在取消…",
+      "phase": {
+        "starting": "正在检查本地仓库…",
+        "directories": "检查对象目录",
+        "objects": "校验 Git 对象",
+        "connectivity": "检查对象引用关系",
+        "graph": "校验提交图",
+        "packs": "校验 pack 索引"
+      },
+      "status": {
+        "clean": "完整性检查通过",
+        "warnings": "完整性检查发现警告",
+        "issues": "发现仓库完整性问题",
+        "failed": "完整性检查未能完成",
+        "cancelled": "已取消完整性检查"
+      },
+      "commits": "缺失提交对象 {{count}} 个",
+      "objects": "其他缺失对象 {{count}} 个",
+      "references": "存在无效引用或引用日志记录",
+      "packs": "缺少索引的 pack 文件 {{count}} 个",
+      "partial": "部分克隆允许部分对象仅保存在远端，检查遵循 Git 的判定。",
+      "packsNote": "无索引的 pack 文件可能包含有用数据，请保留并核实其内容。",
+      "truncated": "仅保留前 256 条不同的诊断信息。",
+      "details": "查看详细报告",
+      "copy": "复制报告",
+      "exit": "退出码 {{code}}"
     }
   },
   "toast": {

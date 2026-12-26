@@ -517,8 +517,12 @@ pub async fn get_workspace_activity(
 pub async fn scan_workspace_hygiene(
     state: State<'_, AppState>,
 ) -> Result<WorkspaceHygieneSummary, String> {
-    let projects = state.store.load_projects();
-    Ok(state.git_pool.scan_workspace_hygiene(projects).await)
+    let projects = state.store.active_projects();
+    let protected = state.store.load_settings().protected_branches;
+    state
+        .git_pool
+        .scan_workspace_hygiene(projects, protected)
+        .await
 }
 
 #[tauri::command]
@@ -541,28 +545,51 @@ pub async fn get_project_worktrees(
     Ok(state.git_pool.collect_workspace_worktrees(projects).await)
 }
 
-#[tauri::command]
-pub async fn git_run_gc(
-    state: State<'_, AppState>,
-    repo_path: String,
-) -> Result<GitExecResult, String> {
-    ensure_registered_repo(&state, &repo_path)?;
-    let path = PathBuf::from(repo_path);
-    tokio::task::spawn_blocking(move || GitCli::run_gc(&path))
-        .await
-        .map_err(|e| e.to_string())
+fn hygiene_project(state: &AppState, project_id: &str, repo_path: &str) -> Result<Project, String> {
+    let project = state
+        .store
+        .active_projects()
+        .into_iter()
+        .find(|p| p.id == project_id && p.local_path == repo_path)
+        .ok_or("Project changed. Re-scan before continuing.")?;
+    if !project.trusted {
+        return Err(UNTRUSTED_REPOSITORY.into());
+    }
+    ensure_registered_repo(state, repo_path)?;
+    Ok(project)
 }
 
 #[tauri::command]
-pub async fn git_unset_local_identity(
+pub async fn check_repository_integrity(
     state: State<'_, AppState>,
+    project_id: String,
     repo_path: String,
-) -> Result<GitExecResult, String> {
-    ensure_registered_repo(&state, &repo_path)?;
+    progress: Progress,
+) -> Result<crate::git::integrity::Report, String> {
+    hygiene_project(&state, &project_id, &repo_path)?;
     let path = PathBuf::from(repo_path);
-    tokio::task::spawn_blocking(move || GitCli::unset_local_identity(&path))
+    let transfer = Transfer::reserve(&path, progress)?;
+    tokio::task::spawn_blocking(move || crate::git::integrity::check(&path, transfer))
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn run_hygiene_action(
+    state: State<'_, AppState>,
+    project_id: String,
+    repo_path: String,
+    action: crate::git::hygiene::Action,
+) -> Result<crate::git::hygiene::Outcome, String> {
+    let project = hygiene_project(&state, &project_id, &repo_path)?;
+    let protected = state.store.load_settings().protected_branches;
+    let reservation = Transfer::reserve(Path::new(&repo_path), Progress::new(|_| Ok(())))?;
+    tokio::task::spawn_blocking(move || {
+        let _reservation = reservation;
+        crate::git::hygiene::run(&project, &protected, action)
+    })
+    .await
+    .map_err(|err| err.to_string())
 }
 
 #[tauri::command]

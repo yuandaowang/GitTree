@@ -434,60 +434,100 @@
     "button": "Health Check",
     "buttonTooltip": "Audit repository identity, .git size & stale branches",
     "title": "Workspace Health Check",
-    "subtitle": "Global Git Identity: {{identity}}",
+    "subtitle": "Global Git identity · {{identity}}",
     "identityNotSet": "Not configured in ~/.gitconfig",
     "rescan": "Re-scan",
     "scanning": "Scanning repositories...",
-    "filterIssues": "Attention Needed ({{count}})",
+    "filterIssues": "Findings ({{count}})",
     "filterAll": "All Repositories ({{count}})",
+    "skippedFolders_one": "Skipped {{count}} folder without a Git repository.",
+    "skippedFolders_other": "Skipped {{count}} folders without Git repositories.",
+    "pathIssue": {
+      "missing": "The saved folder no longer exists.",
+      "inaccessible": "The saved folder could not be accessed."
+    },
     "kpi": {
       "scanned": "Scanned Repos",
       "totalSize": "Total .git Size",
       "identityMismatch": "Identity Overrides",
-      "largeRepos": "Large .git (>=100MB)",
-      "staleBranches": "Branch Cleanup"
+      "largeRepos": ".git ≥ 100 MiB",
+      "staleBranches": "Branch cleanup"
     },
-    "emptyAllGood": "All scanned repositories look healthy!",
-    "badges": {
-      "identity": "Local Identity Override",
-      "large": "Large .git ({{size}})",
-      "merged": "{{count}} merged branch(es)",
-      "gone": "{{count}} gone upstream",
-      "resolved": "Updated"
-    },
-    "changes": {
-      "gcLabel": "git gc",
-      "gcSaved": "(saved {{saved}})",
-      "gcNoChange": "(already packed — no reclaimable objects)",
-      "gcRepacked": "(repacked objects)",
-      "identityLabel": "Identity",
-      "branchesLabel": "Merged Branches",
-      "goneBranchesLabel": "Gone Branches",
-      "branchesDeleted": "(deleted: {{branches}})",
-      "branchesSkipped": "({{count}} failed to delete)"
-    },
-    "localIdentityDetail": "Local config: {{name}} <{{email}}>",
-    "mergedList": "Merged into base: {{branches}}",
-    "goneList": "Remote upstream gone: {{branches}}",
+    "emptyAllGood": "No issues found in this scan.",
+    "selectAll": "Select eligible",
+    "selectNone": "Deselect all",
+    "localIdentityDetail": "Local identity · {{name}} <{{email}}>",
+    "inUse": "Switch branches in {{path}} before cleanup.",
+    "branchChanged": "Branch status changed. Review the refreshed list.",
     "actions": {
       "unsetIdentity": "Use Global Identity",
       "runGc": "Run git gc",
-      "cleanMerged": "Delete Merged ({{count}})",
-      "cleanGone": "Clean Gone ({{count}})",
+      "retryGc": "Retry git gc",
+      "clean": "Delete selected ({{count}})",
       "openRepo": "Open"
     },
-    "confirmCleanMerged": "Delete {{count}} merged local branch(es) in \"{{name}}\"? ({{branches}})",
-    "confirmCleanGone": "Force delete (git branch -D) {{count}} local branch(es) in \"{{name}}\" whose remote upstream is gone? Unmerged local commits on these branches will become dangling (recoverable via Reflog). ({{branches}})",
-    "toast": {
-      "scanFailed": "Health check failed: {{error}}",
-      "gcDone": "Ran git gc on {{name}}",
-      "gcDoneWithDiff": "git gc on {{name}}: {{before}} -> {{after}} (saved {{saved}})",
-      "gcDoneNoChange": "git gc on {{name}} completed ({{size}}, no reclaimable objects)",
-      "gcFailed": "git gc failed: {{error}}",
-      "identityReset": "Cleared local identity override on {{name}}",
-      "identityFailed": "Failed to reset local identity: {{error}}",
-      "cleanedBranches": "Deleted {{count}} merged branch(es) in {{name}}",
-      "cleanBranchesNoneDeleted": "No merged branches could be deleted in {{name}}"
+    "search": "Search repositories or paths",
+    "noMatch": "No matching repositories",
+    "scanFailed": "Health check failed. {{error}}",
+    "branchHeading": "Local branches · Base {{base}}",
+    "gone": "Upstream gone",
+    "branch": {
+      "merged": "Merged",
+      "unmerged": "Not merged",
+      "unknown": "Merge status unknown",
+      "checkedOut": "In use"
+    },
+    "openWorktree": "Open worktree",
+    "review": "Review commit",
+    "confirmClean": "Delete the following local branches in “{{name}}” merged into {{base}}?\n\n{{branches}}",
+    "running": {
+      "gc": "Running git gc…",
+      "branches": "Deleting branches…",
+      "identity": "Updating identity…",
+      "integrity": "Checking integrity…"
+    },
+    "failed": {
+      "gc": "git gc failed",
+      "branches": "Branch cleanup failed",
+      "identity": "Could not reset identity",
+      "integrity": "Integrity check failed"
+    },
+    "missingCommit": "Git cannot read commit {{sha}} from the object database. Check repository integrity before retrying.",
+    "previousMissingCommit": "The previous git gc could not read commit {{sha}}.",
+    "details": "Show Git output",
+    "deleted": "{{deleted}} deleted · {{skipped}} skipped",
+    "identityReset": "Global identity restored",
+    "gcDone": "git gc completed",
+    "gcSize": "git gc completed · {{before}} → {{after}}",
+    "saved": "({{saved}} saved)",
+    "integrity": {
+      "check": "Check integrity",
+      "cancelling": "Cancelling…",
+      "phase": {
+        "starting": "Checking local repository…",
+        "directories": "Checking object directories",
+        "objects": "Verifying objects",
+        "connectivity": "Checking connectivity",
+        "graph": "Verifying commit graph",
+        "packs": "Verifying pack indexes"
+      },
+      "status": {
+        "clean": "Integrity check passed",
+        "warnings": "Integrity check found warnings",
+        "issues": "Repository integrity issues found",
+        "failed": "Integrity check could not finish",
+        "cancelled": "Integrity check cancelled"
+      },
+      "commits": "Missing commits · {{count}}",
+      "objects": "Other missing objects · {{count}}",
+      "references": "Invalid references or reflog entries",
+      "packs": "Packs without indexes · {{count}}",
+      "partial": "Partial clone. Git allows promised objects to remain on the remote.",
+      "packsNote": "Unindexed packs may contain useful data. Keep them until you verify their contents.",
+      "truncated": "Showing the first 256 distinct messages.",
+      "details": "View report",
+      "copy": "Copy report",
+      "exit": "Exit code {{code}}"
     }
   },
   "toast": {

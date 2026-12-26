@@ -320,29 +320,61 @@ export interface WorkspaceActivitySummary {
   recentCommits: ProjectCommitEvent[];
 }
 
+export type HygieneBranch = {
+  name: string;
+  tip: string;
+  upstreamGone: boolean;
+} & (
+  | { state: 'merged' | 'unmerged' | 'unknown' }
+  | { state: 'checkedOut'; path: string }
+);
+
 export interface RepoHygieneReport {
   projectId: string;
   projectName: string;
   localPath: string;
+  trusted: boolean;
   localUserName: string | null;
   localUserEmail: string | null;
   identityMismatch: boolean;
   gitDirSizeBytes: number;
   largeGitDir: boolean;
-  mergedStaleBranches: string[];
-  goneUpstreamBranches: string[];
+  baseBranch: string;
+  branches: HygieneBranch[];
+  pathIssue?: 'missing' | 'inaccessible';
   error: string | null;
 }
 
 export interface WorkspaceHygieneSummary {
   globalName: string;
   globalEmail: string;
-  scannedRepos: number;
-  totalGitDirBytes: number;
-  identityMismatchCount: number;
-  largeRepoCount: number;
-  staleBranchRepoCount: number;
+  skippedFolders: number;
   reports: RepoHygieneReport[];
+}
+
+export type HygieneAction =
+  | { kind: 'gc' }
+  | { kind: 'identity' }
+  | { kind: 'branches'; base: string; branches: HygieneBranch[] };
+
+export interface HygieneOutcome {
+  report: RepoHygieneReport | null;
+  error: string | null;
+  deleted: string[];
+  failures: { name: string; reason: string }[];
+}
+
+export interface IntegrityReport {
+  status: 'clean' | 'warnings' | 'issues' | 'failed' | 'cancelled';
+  elapsedMs: number;
+  partialClone: boolean;
+  missingCommits: number;
+  missingOther: number;
+  referenceErrors: boolean;
+  packsWithoutIndex: string[];
+  diagnostics: string[];
+  truncated: boolean;
+  exitCode: number;
 }
 
 export interface WorktreeInfo {
