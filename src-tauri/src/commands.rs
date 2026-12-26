@@ -1084,6 +1084,21 @@ pub async fn git_push(
 }
 
 #[tauri::command]
+pub async fn git_card_sync(
+    progress: Progress,
+    state: State<'_, AppState>,
+    repo_path: String,
+    card_sync: crate::git::card_sync::Request,
+) -> Result<PushResult, String> {
+    let path = PathBuf::from(&repo_path);
+    let transfer = Transfer::reserve(&path, progress)?;
+    run_trusted_git(&state, &repo_path, move || {
+        card_sync.execute(&path, transfer)
+    })
+    .await?
+}
+
+#[tauri::command]
 pub async fn git_check_push(
     progress: Progress,
     state: State<'_, AppState>,

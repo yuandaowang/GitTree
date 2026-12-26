@@ -318,6 +318,16 @@ function resolveRemoteName(remotes: RemoteInfo[], explicit?: string): string {
   return remotes.find((r) => r.name === 'origin')?.name ?? remotes[0]?.name ?? 'origin';
 }
 
+export function refreshAfterCardSync(repoPath: string) {
+  const state = useRepoStore.getState();
+  if (state.currentRepoPath === repoPath) {
+    void state.loadRepoData({ silent: true });
+    syncDashboardCard(repoPath);
+  } else {
+    invalidateBackgroundRepo(repoPath);
+  }
+}
+
 function invalidateBackgroundRepo(repoPath: string) {
   syncDashboardCard(repoPath);
   useRepoStore.setState(s => {

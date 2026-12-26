@@ -1,3 +1,4 @@
+pub mod card_sync;
 pub mod cli;
 pub mod graph;
 mod image_diff;

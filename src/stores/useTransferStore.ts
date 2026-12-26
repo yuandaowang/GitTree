@@ -230,7 +230,8 @@ export async function runTransfer(operation: Operation, args: Args): Promise<Pro
     const progress = new Channel<string>();
     progress.onmessage = (line) => receive(id, line);
     patch(id, { status: 'running', channelId: progress.id, lastActivity: Date.now() });
-    const result = await invoke<Project | (GitExecResult & { target?: Target })>('git_' + operation, {
+    const command = args.cardSync ? 'git_card_sync' : 'git_' + operation;
+    const result = await invoke<Project | (GitExecResult & { target?: Target })>(command, {
       ...args,
       progress,
     });

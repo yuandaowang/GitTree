@@ -2,14 +2,13 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import type { Project } from '../../types';
-import { useRepoTransferring } from '../../stores/useTransferStore';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { confirmProjectRemoval } from '../../lib/projectRemoval';
 import { Tooltip } from '../common/Tooltip';
 import { labelCatalog, labelColorClass } from '../../lib/labels';
 import { canUseGit, resolveProjectStatusStyle } from '../../lib/projectStatus';
 import { formatRelativeTime } from '../../lib/format';
-import { resolveProjectRemote } from '../../lib/gitRemote';
+import { CardGitActions } from './CardGitActions';
 import { tauriApi } from '../../lib/tauri';
 import { copyText } from '../../lib/clipboard';
 import {
@@ -25,9 +24,6 @@ import {
   Terminal,
   Trash2,
   ExternalLink,
-  ArrowUp,
-  ArrowDown,
-  FileDiff,
   AlertCircle,
   Plus,
   X,
@@ -43,8 +39,6 @@ import {
   GitBranch,
   Tag,
   UserCheck,
-  Download,
-  Upload,
   Pencil,
   ChevronDown,
   ChevronRight,
@@ -64,7 +58,6 @@ export const ProjectCard = React.memo(function ProjectCard({
   const { t } = useTranslation(['dashboard', 'common', 'repo']);
   const {
     density,
-    defaultPullRebase,
     openRepoTab,
     openWorktreeTab,
     toggleSelectProject,
@@ -81,7 +74,6 @@ export const ProjectCard = React.memo(function ProjectCard({
   } = useWorkspaceStore(
     useShallow((s) => ({
       density: s.density,
-      defaultPullRebase: s.settings.defaultPullRebase,
       openRepoTab: s.openRepoTab,
       openWorktreeTab: s.openWorktreeTab,
       toggleSelectProject: s.toggleSelectProject,
@@ -107,8 +99,6 @@ export const ProjectCard = React.memo(function ProjectCard({
   );
 
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const transferring = useRepoTransferring(project.localPath);
-  const [syncAction, setSyncAction] = useState<'pull' | 'push' | null>(null);
   const [isEditingNote, setIsEditingNote] = useState(false);
   const [noteDraft, setNoteDraft] = useState(project.description ?? '');
   const [isAddingLabel, setIsAddingLabel] = useState(false);
@@ -142,10 +132,7 @@ export const ProjectCard = React.memo(function ProjectCard({
   const git = gitAvailable ? project.gitStatus : null;
 
   const currentBranch = git?.currentBranch || (git?.isRepo ? 'HEAD' : t('common:status.notConnected'));
-  const ahead = git?.unpushedCommits ?? 0;
-  const behind = git?.behindCommits ?? 0;
   const uncommitted = git?.uncommittedFiles ?? 0;
-  const hasRemote = Boolean(git?.hasRemote && git?.upstream);
 
   const catalogSuggestions = useMemo(() => {
     if (!isAddingLabel) return [];
@@ -195,71 +182,6 @@ export const ProjectCard = React.memo(function ProjectCard({
     tauriApi.openInEditor(project.localPath).catch((err) => {
       toast.error(t('dashboard:toast.editorFailed', { error: String(err) }));
     });
-  };
-
-  const handleQuickPull = async (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (syncAction) return;
-    if (!project.trusted) {
-      toast.error(t('repo:trust.blocked'));
-      return;
-    }
-    setSyncAction('pull');
-    try {
-      const remote = await resolveProjectRemote(project, (path) => tauriApi.getRemotes(path));
-      if (!remote) {
-        toast.error(t('dashboard:toast.noRemote'));
-        return;
-      }
-      const res = await tauriApi.gitPull(
-        project.localPath,
-        remote,
-        undefined,
-        defaultPullRebase
-      );
-      if (res.transferNotice && !res.success) {
-        toast(res.transferNotice);
-      } else if (res.success) {
-        toast.success(res.transferNotice ?? t('dashboard:toast.quickPullDone', { name: project.name }));
-        await refreshSingleProject(project.id, true);
-      } else {
-        toast.error(t('dashboard:toast.quickPullFailed', { error: res.stderr || res.stdout }));
-      }
-    } catch (err: unknown) {
-      toast.error(t('dashboard:toast.quickPullFailed', { error: String(err) }));
-    } finally {
-      setSyncAction(null);
-    }
-  };
-
-  const handleQuickPush = async (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (syncAction) return;
-    if (!project.trusted) {
-      toast.error(t('repo:trust.blocked'));
-      return;
-    }
-    setSyncAction('push');
-    try {
-      const remote = await resolveProjectRemote(project, (path) => tauriApi.getRemotes(path));
-      if (!remote) {
-        toast.error(t('dashboard:toast.noRemote'));
-        return;
-      }
-      const res = await tauriApi.gitPush(project.localPath, remote);
-      if (res.transferNotice && !res.success) {
-        toast(res.transferNotice);
-      } else if (res.success) {
-        toast.success(res.transferNotice ?? t('dashboard:toast.quickPushDone', { name: project.name }));
-        await refreshSingleProject(project.id, true);
-      } else {
-        toast.error(t('dashboard:toast.quickPushFailed', { error: res.stderr || res.stdout }));
-      }
-    } catch (err: unknown) {
-      toast.error(t('dashboard:toast.quickPushFailed', { error: String(err) }));
-    } finally {
-      setSyncAction(null);
-    }
   };
 
   const saveInlineNote = () => {
@@ -1124,78 +1046,10 @@ export const ProjectCard = React.memo(function ProjectCard({
             </span>
           </Tooltip>
 
-          {hasRemote ? (
-            <div className="flex items-center gap-0.5 text-gray-500 dark:text-gray-400 text-[11px]">
-              <Tooltip content={t('dashboard:card.aheadTooltip', { count: ahead })}>
-                <span
-                  className={`inline-flex items-center gap-0.5 font-mono px-1.5 py-0.5 rounded hover:bg-gray-100 dark:hover:bg-gray-800/70 transition-colors ${ahead > 0 ? 'text-amber-600 dark:text-amber-400 font-bold' : ''
-                    }`}
-                >
-                  <ArrowUp className="w-3 h-3" />
-                  <span>{ahead}</span>
-                </span>
-              </Tooltip>
-
-              <Tooltip content={t('dashboard:card.behindTooltip', { count: behind })}>
-                <span
-                  className={`inline-flex items-center gap-0.5 font-mono px-1.5 py-0.5 rounded hover:bg-gray-100 dark:hover:bg-gray-800/70 transition-colors ${behind > 0 ? 'text-amber-600 dark:text-amber-400 font-bold' : ''
-                    }`}
-                >
-                  <ArrowDown className="w-3 h-3" />
-                  <span>{behind}</span>
-                </span>
-              </Tooltip>
-            </div>
-          ) : (
-            <span className="text-[10px] text-gray-400 font-medium px-1">
-              {t('common:status.notConnected')}
-            </span>
-          )}
-
-          <Tooltip content={t('dashboard:card.uncommittedTooltip', { count: uncommitted })}>
-            <span
-              className={`inline-flex items-center gap-0.5 text-[11px] font-mono px-1.5 py-0.5 rounded hover:bg-gray-100 dark:hover:bg-gray-800/70 transition-colors ${uncommitted > 0
-                ? 'text-rose-600 dark:text-rose-400 font-bold'
-                : 'text-gray-500 dark:text-gray-400'
-                }`}
-            >
-              <FileDiff className="w-3 h-3" />
-              <span>{uncommitted}</span>
-            </span>
-          </Tooltip>
+          <CardGitActions project={project} inert={isFloatingClone || isRemoving} />
         </div>
 
         <div className="flex items-center gap-0.5 shrink-0">
-          {density === 'detail' && hasRemote && behind > 0 && (
-            <Tooltip content={t('dashboard:card.quickPullTooltip')}>
-              <button
-                type="button"
-                disabled={transferring || syncAction !== null}
-                onClick={(e) => void handleQuickPull(e)}
-                onDoubleClick={(e) => e.stopPropagation()}
-                className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 hover:bg-amber-500/25 text-[10px] font-semibold disabled:opacity-50 transition-colors"
-              >
-                <Download className={`w-3 h-3 ${syncAction === 'pull' ? 'animate-pulse' : ''}`} />
-                <span>{t('dashboard:card.quickPullBtn')}</span>
-              </button>
-            </Tooltip>
-          )}
-
-          {density === 'detail' && hasRemote && behind === 0 && ahead > 0 && uncommitted === 0 && (
-            <Tooltip content={t('dashboard:card.quickPushTooltip')}>
-              <button
-                type="button"
-                disabled={transferring || syncAction !== null}
-                onClick={(e) => void handleQuickPush(e)}
-                onDoubleClick={(e) => e.stopPropagation()}
-                className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-teal-500/15 text-teal-700 dark:text-teal-300 hover:bg-teal-500/25 text-[10px] font-semibold disabled:opacity-50 transition-colors"
-              >
-                <Upload className={`w-3 h-3 ${syncAction === 'push' ? 'animate-pulse' : ''}`} />
-                <span>{t('dashboard:card.quickPushBtn')}</span>
-              </button>
-            </Tooltip>
-          )}
-
           {density === 'detail' && (
             <Tooltip content={t('dashboard:card.menu.openEditor')}>
               <button

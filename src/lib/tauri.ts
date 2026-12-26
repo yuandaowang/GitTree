@@ -181,6 +181,12 @@ export const tauriApi = {
     }),
 
   // Git Write/Network Operations (via controlled git CLI)
+  syncFromCard: (
+    repoPath: string,
+    cardSync: { mode: 'push' | 'ffOnly' | 'rebase'; localBranch: string; upstream: string; head: string }
+  ) => runTransfer(cardSync.mode === 'push' ? 'push' : 'pull', {
+    repoPath, remote: cardSync.upstream, cardSync,
+  }),
   autoFetchProjects: () => invoke<Project[]>('auto_fetch_projects'),
   gitFetch: (repoPath: string, remote?: string, prune?: boolean) =>
     runTransfer('fetch_interactive', { repoPath, remote: remote ?? 'origin', prune }),

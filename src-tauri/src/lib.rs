@@ -265,6 +265,7 @@ pub fn run() {
             git::transfer::cancel_git_transfer,
             commands::git_pull,
             commands::git_push,
+            commands::git_card_sync,
             commands::get_file_history,
             commands::get_file_blame,
             commands::git_stage_file,
