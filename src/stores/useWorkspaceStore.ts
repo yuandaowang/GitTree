@@ -3,6 +3,7 @@ import type {
   AppSettings,
   LanguagePreference,
   Project,
+  ScanIssue,
   UpdateCheckResult,
   WorktreeInfo,
 } from '../types';
@@ -189,7 +190,7 @@ interface WorkspaceState {
     directories: string[],
     depth: number,
     silent?: boolean
-  ) => Promise<number>;
+  ) => Promise<{ added: number; issues: ScanIssue[] }>;
   toggleLanguage: () => void;
   isDark: boolean;
   toggleTheme: () => void;
@@ -1012,15 +1013,17 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   },
 
   scanConfiguredDirectories: async (directories: string[], depth: number, silent = false) => {
-    if (directories.length === 0) return 0;
+    const issues: ScanIssue[] = [];
+    if (directories.length === 0) return { added: 0, issues };
     const latestProjects = await tauriApi.listProjects();
     const existingPaths = new Set(latestProjects.map((p) => p.localPath));
     let added = 0;
     for (const dir of directories) {
       const trimmed = dir.trim();
       if (!trimmed) continue;
-      const found = await tauriApi.scanDirectory(trimmed, depth);
-      for (const p of found) {
+      const report = await tauriApi.scanDirectory(trimmed, depth);
+      issues.push(...report.issues);
+      for (const p of report.projects) {
         if (!existingPaths.has(p.localPath)) {
           await tauriApi.upsertProject(p);
           existingPaths.add(p.localPath);
@@ -1032,7 +1035,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       await get().loadProjects();
       void get().refreshAllProjects(true);
     }
-    return added;
+    return { added, issues };
   },
 
   toggleLanguage: () => {

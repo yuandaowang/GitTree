@@ -2,6 +2,7 @@ import { runTransfer } from '../stores/useTransferStore';
 import { Channel, invoke, Resource } from '@tauri-apps/api/core';
 import type {
   Project,
+  ScanReport,
   BranchInfo,
   RemoteInfo,
   ResetMode,
@@ -66,7 +67,7 @@ export const tauriApi = {
 
   // Scanner, Importer & Clone
   scanDirectory: (path: string, maxDepth?: number, includeWorktrees = false) =>
-    invoke<Project[]>('scan_directory', { path, maxDepth: maxDepth ?? 3, includeWorktrees }),
+    invoke<ScanReport>('scan_directory', { path, maxDepth: maxDepth ?? 3, includeWorktrees }),
   previewSourcetreeProjects: (customPath?: string) =>
     invoke<Project[]>('preview_sourcetree_projects', { customPath }),
   importSourcetreeProjects: (selectedPaths?: string[], customPath?: string) =>

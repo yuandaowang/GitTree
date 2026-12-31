@@ -15,7 +15,8 @@ import {
   ArrowUpCircle,
   RefreshCw,
 } from 'lucide-react';
-import type { AppSettings, DiagnosticsInfo, DiffViewMode, LanguagePreference } from '../../types';
+import type { AppSettings, DiagnosticsInfo, DiffViewMode, LanguagePreference, ScanIssue } from '../../types';
+import { ScanIssues } from '../common/ScanIssues';
 import { ACCENT_COLOR_PRESETS } from '../../lib/settings';
 import { parseProtectedBranches } from '../../lib/protectedBranch';
 import { tauriApi } from '../../lib/tauri';
@@ -418,7 +419,8 @@ interface ToolsDirsTabProps extends TabProps {
   setNewDir: (val: string) => void;
   isScanningAll: boolean;
   onAddDirectory: () => Promise<void>;
-  onScanAllDirs: () => Promise<void>;
+  scanIssues: ScanIssue[];
+  onScanAllDirs: (retry?: ScanIssue) => Promise<void>;
 }
 
 export function ToolsDirsTab({
@@ -427,6 +429,7 @@ export function ToolsDirsTab({
   newDir,
   setNewDir,
   isScanningAll,
+  scanIssues,
   onAddDirectory,
   onScanAllDirs,
 }: ToolsDirsTabProps) {
@@ -519,6 +522,7 @@ export function ToolsDirsTab({
         <SettingsField label={t('settings:scanDepth')}>
           <select
             value={draft.scanDepth}
+            disabled={isScanningAll}
             onChange={(e) => updateDraft('scanDepth', Number(e.target.value))}
             className={INPUT_CLASS}
           >
@@ -556,6 +560,8 @@ export function ToolsDirsTab({
           )}
         </div>
 
+        <ScanIssues issues={scanIssues} busy={isScanningAll} onRetry={onScanAllDirs} />
+
         <div className="flex gap-2">
           <input
             type="text"
@@ -567,6 +573,7 @@ export function ToolsDirsTab({
           <button
             type="button"
             onClick={() => void onAddDirectory()}
+            disabled={isScanningAll}
             className="px-3 py-1.5 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 border border-gray-200 dark:border-gray-700 rounded-lg font-medium flex items-center gap-1 shrink-0 text-gray-700 dark:text-gray-200"
           >
             <FolderPlus className="w-3.5 h-3.5" />
@@ -592,6 +599,7 @@ export function ToolsDirsTab({
                       draft.scanDirectories.filter((d) => d !== dir)
                     )
                   }
+                  disabled={isScanningAll}
                   className="text-gray-400 hover:text-rose-600 p-0.5 shrink-0"
                 >
                   <Trash2 className="w-3.5 h-3.5" />

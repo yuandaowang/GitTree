@@ -240,6 +240,24 @@
     "noRemote": "已跳过：没有可用的远程仓库",
     "skippedUntrusted": "已跳过：仓库尚未信任"
   },
+  "scanIssues": {
+    "repositories": "{{count}} 个仓库无法打开",
+    "folders": "{{count}} 个目录无法扫描",
+    "show": "查看详情",
+    "hide": "收起",
+    "retry": "重试",
+    "howToFix": "查看解决方法",
+    "copyCommand": "复制命令",
+    "ownership": "仓库或其 Git 目录的所有者与当前用户不一致，Git 已阻止访问。",
+    "ownershipHelp": "请先核对目录所有者。若所有者有误，请修正后重试。只有在信任仓库及其内容时，才将该路径加入 Git 的 safe.directory。此设置会影响当前用户的其他 Git 工具。",
+    "shellHint": "确认路径后，可在 PowerShell 或 Bash 中运行以下命令，然后重试。",
+    "invalidMetadata": "Git 无法识别此处的仓库。请检查 .git 目录或文件指向的路径。",
+    "openFailed": "Git 无法打开仓库。请检查 .git 的读取权限和仓库配置。",
+    "missing": "找不到目录。请确认路径是否仍然存在。",
+    "notDirectory": "此路径指向文件。请选择目录。",
+    "permissionDenied": "权限不足。请确认当前用户可以读取此目录。",
+    "readFailed": "无法读取此目录。请检查路径和磁盘连接。"
+  },
   "addModal": {
     "title": "添加仓库到 GitTree",
     "tabs": {

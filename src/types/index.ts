@@ -78,6 +78,18 @@ export interface Project {
   description?: string;
 }
 
+export interface ScanIssue {
+  path: string;
+  reason: 'ownership' | 'invalidMetadata' | 'openFailed' | 'missing' | 'notDirectory' | 'permissionDenied' | 'readFailed';
+  retryDepth: number;
+  safeDirectory?: string;
+}
+
+export interface ScanReport {
+  projects: Project[];
+  issues: ScanIssue[];
+}
+
 export interface BranchInfo {
   name: string;
   isCurrent: boolean;

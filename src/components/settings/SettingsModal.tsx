@@ -6,6 +6,7 @@ import { confirmDialog } from '../../stores/useConfirmStore';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { DEFAULT_APP_SETTINGS, applyAccentColor, normalizeAppSettings } from '../../lib/settings';
 import { tauriApi } from '../../lib/tauri';
+import { mergeScanIssues } from '../../lib/scanIssues';
 import toast from 'react-hot-toast';
 import {
   Settings,
@@ -17,7 +18,7 @@ import {
   Wrench,
   Layers,
 } from 'lucide-react';
-import type { AppSettings } from '../../types';
+import type { AppSettings, ScanIssue } from '../../types';
 import {
   GeneralTab,
   GitSyncTab,
@@ -50,11 +51,13 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
   const [draft, setDraft] = useState<AppSettings>(() => normalizeAppSettings(settings));
   const [newDir, setNewDir] = useState('');
   const [isScanningAll, setIsScanningAll] = useState(false);
+  const [scanIssues, setScanIssues] = useState<ScanIssue[]>([]);
 
   useEffect(() => {
     if (isOpen) {
       setDraft(normalizeAppSettings(settings));
       setNewDir('');
+      setScanIssues([]);
     }
   }, [isOpen, settings]);
 
@@ -78,6 +81,7 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
   if (!isOpen) return null;
 
   const updateDraft = <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => {
+    if (key === 'scanDirectories' || key === 'scanDepth') setScanIssues([]);
     setDraft((prev) => ({ ...prev, [key]: value }));
   };
 
@@ -90,14 +94,17 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
     setNewDir('');
   };
 
-  const handleScanAllDirs = async () => {
+  const handleScanAllDirs = async (retry?: ScanIssue) => {
     if (draft.scanDirectories.length === 0) return;
     setIsScanningAll(true);
     try {
-      const added = await scanConfiguredDirectories(draft.scanDirectories, draft.scanDepth);
+      const { added, issues } = await scanConfiguredDirectories(
+        retry ? [retry.path] : draft.scanDirectories, retry?.retryDepth ?? draft.scanDepth
+      );
+      setScanIssues(mergeScanIssues(issues, scanIssues, retry));
       if (added > 0) {
         toast.success(t('settings:toast.scannedSynced', { count: added }));
-      } else {
+      } else if (!issues.length) {
         toast(t('settings:toast.scanNoneNew'));
       }
     } catch (e: unknown) {
@@ -116,6 +123,7 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
     });
     if (ok) {
       setDraft({ ...DEFAULT_APP_SETTINGS });
+      setScanIssues([]);
     }
   };
 
@@ -199,6 +207,7 @@ export function SettingsModal({ isOpen, onClose }: SettingsModalProps) {
                   newDir={newDir}
                   setNewDir={setNewDir}
                   isScanningAll={isScanningAll}
+                  scanIssues={scanIssues}
                   onAddDirectory={handleAddDirectory}
                   onScanAllDirs={handleScanAllDirs}
                 />

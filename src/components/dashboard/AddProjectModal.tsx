@@ -4,6 +4,8 @@ import { useShallow } from 'zustand/react/shallow';
 import { CloneCancelled } from '../../stores/useTransferStore';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { tauriApi } from '../../lib/tauri';
+import { mergeScanIssues } from '../../lib/scanIssues';
+import { ScanIssueDetail, ScanIssues } from '../common/ScanIssues';
 import {
   labelCatalog,
   labelColorClass,
@@ -26,7 +28,7 @@ import {
   GitBranch,
   Loader2,
 } from 'lucide-react';
-import type { Project } from '../../types';
+import type { Project, ScanIssue } from '../../types';
 
 interface AddProjectModalProps {
   isOpen: boolean;
@@ -63,6 +65,7 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
 
   // Single Local
   const [localPath, setLocalPath] = useState('');
+  const [localError, setLocalError] = useState<ScanIssue | 'invalidRepo' | null>(null);
   const [localLabels, setLocalLabels] = useState<string[]>([]);
   const [localLabelInput, setLocalLabelInput] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -77,6 +80,7 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
   );
   const [isScanning, setIsScanning] = useState(false);
   const [scanResults, setScanResults] = useState<Project[]>([]);
+  const [scanIssues, setScanIssues] = useState<ScanIssue[]>([]);
   const [selectedScanIds, setSelectedScanIds] = useState<Set<string>>(new Set());
   const [scanLabels, setScanLabels] = useState<string[]>([]);
   const [scanLabelInput, setScanLabelInput] = useState('');
@@ -191,6 +195,11 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
     };
   };
 
+  const changeLocalPath = (path: string) => {
+    setLocalPath(path);
+    setLocalError(null);
+  };
+
   const handleAddSingleLocal = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!localPath.trim()) return;
@@ -204,13 +213,13 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
 
     setIsSubmitting(true);
     try {
-      const scanned = await tauriApi.scanDirectory(localPath.trim(), 1, true);
-      if (scanned.length === 0) {
-        toast.error(t('dashboard:addModal.local.invalidRepo'));
-        setIsSubmitting(false);
+      const { projects: [project], issues } = await tauriApi.scanDirectory(localPath.trim(), 0, true);
+      if (!project) {
+        setLocalError(issues[0] ?? 'invalidRepo');
         return;
       }
-      const p = prepareProjectForUpsert(scanned[0], labelsToBind);
+      setLocalError(null);
+      const p = prepareProjectForUpsert(project, labelsToBind);
       await tauriApi.upsertProject(p);
       await loadProjects();
       void refreshAllProjects(true);
@@ -223,17 +232,39 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
     }
   };
 
-  const handleRunScan = async () => {
+  const clearScan = () => {
+    setScanResults([]);
+    setScanIssues([]);
+    setSelectedScanIds(new Set());
+  };
+
+  const changeScanDir = (path: string) => {
+    setScanDir(path);
+    clearScan();
+  };
+
+  const handleRunScan = async (retry?: ScanIssue) => {
     if (!scanDir.trim()) return;
     setIsScanning(true);
     try {
-      const results = await tauriApi.scanDirectory(scanDir.trim(), maxDepth, includeWorktrees);
-      setScanResults(results);
-      setSelectedScanIds(new Set(results.map((r) => r.id)));
-      if (results.length === 0) {
+      const report = await tauriApi.scanDirectory(
+        retry?.path ?? scanDir.trim(), retry?.retryDepth ?? maxDepth, includeWorktrees
+      );
+      setScanIssues(mergeScanIssues(report.issues, scanIssues, retry));
+      if (retry) {
+        const existing = new Set(scanResults.map((p) => p.id));
+        const recovered = report.projects.filter((p) => !existing.has(p.id));
+        setScanResults([...recovered, ...scanResults]);
+        setSelectedScanIds((prev) => new Set([...prev, ...recovered.map((p) => p.id)]));
+      } else {
+        setScanResults(report.projects);
+        setSelectedScanIds(new Set(report.projects.map((p) => p.id)));
+      }
+      if (report.issues.length > 0) return;
+      if (report.projects.length === 0) {
         toast(t('dashboard:addModal.scan.noneFound'));
       } else {
-        toast.success(t('dashboard:addModal.scan.foundToast', { count: results.length }));
+        toast.success(t('dashboard:addModal.scan.foundToast', { count: report.projects.length }));
       }
     } catch (err: unknown) {
       toast.error(t('dashboard:toast.scanFailed', { error: String(err) }));
@@ -329,7 +360,7 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
 
   return (
     <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col">
+      <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl shadow-2xl w-full max-w-2xl max-h-full overflow-hidden flex flex-col">
         {/* Modal Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-800">
           <h2 className="text-base font-bold text-gray-900 dark:text-gray-100 flex items-center gap-2">
@@ -410,13 +441,15 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
                   <input
                     type="text"
                     value={scanDir}
-                    onChange={(e) => setScanDir(e.target.value)}
+                    disabled={isScanning || isSubmitting}
+                    onChange={(e) => changeScanDir(e.target.value)}
                     placeholder={t('dashboard:addModal.scan.folderPlaceholder')}
                     className="flex-1 h-9 px-3 text-xs bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg outline-none focus:border-teal-500"
                   />
                   <button
                     type="button"
-                    onClick={() => void handleBrowse(setScanDir)}
+                    disabled={isScanning || isSubmitting}
+                    onClick={() => void handleBrowse(changeScanDir)}
                     className="px-2.5 py-2 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 border border-gray-200 dark:border-gray-700 rounded-lg text-xs"
                     title={t('dashboard:addModal.scan.browseTooltip')}
                   >
@@ -424,8 +457,8 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
                   </button>
                   <button
                     type="button"
-                    onClick={handleRunScan}
-                    disabled={isScanning}
+                    onClick={() => void handleRunScan()}
+                    disabled={isScanning || isSubmitting}
                     className="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
                   >
                     {isScanning ? (
@@ -444,9 +477,11 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
                   <input
                     type="checkbox"
                     checked={includeWorktrees}
+                    disabled={isScanning || isSubmitting}
                     onChange={(e) => {
                       const next = e.target.checked;
                       setIncludeWorktrees(next);
+                      clearScan();
                       try {
                         window.localStorage.setItem(SCAN_INCLUDE_WORKTREES_KEY, String(next));
                       } catch {
@@ -466,6 +501,13 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
                 onChange={setScanLabels}
                 suggestions={existingLabelSuggestions}
                 disabled={isSubmitting}
+              />
+
+              <ScanIssues
+                issues={scanIssues}
+                busy={isScanning || isSubmitting}
+                onRetry={handleRunScan}
+                expanded={scanResults.length === 0}
               />
 
               {scanResults.length > 0 && (
@@ -497,10 +539,11 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
                       return (
                         <label
                           key={r.id}
-                          className="flex items-center gap-2 p-2 rounded-lg bg-gray-50 dark:bg-gray-800/60 border border-gray-100 dark:border-gray-800 text-xs cursor-pointer hover:bg-gray-100"
+                          className="flex items-center gap-2 p-2 rounded-lg bg-gray-50 dark:bg-gray-800/60 border border-gray-100 dark:border-gray-800 text-xs cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-800"
                         >
                           <input
                             type="checkbox"
+                            aria-label={`${r.name} ${r.localPath}`}
                             checked={isChecked}
                             onChange={() => {
                               const next = new Set(selectedScanIds);
@@ -517,22 +560,6 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
                         </label>
                       );
                     })}
-                  </div>
-
-                  <div className="pt-2 flex justify-end">
-                    <button
-                      type="button"
-                      onClick={handleSaveScanned}
-                      disabled={isSubmitting || selectedScanIds.size === 0}
-                      className="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
-                    >
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>
-                        {t('dashboard:addModal.scan.addSelected', {
-                          count: selectedScanIds.size,
-                        })}
-                      </span>
-                    </button>
                   </div>
                 </div>
               )}
@@ -551,13 +578,17 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
                   <input
                     type="text"
                     value={localPath}
-                    onChange={(e) => setLocalPath(e.target.value)}
+                    disabled={isSubmitting}
+                    aria-invalid={!!localError}
+                    aria-describedby={localError ? 'local-repo-error' : undefined}
+                    onChange={(e) => changeLocalPath(e.target.value)}
                     placeholder={t('dashboard:addModal.local.pathPlaceholder')}
                     className="flex-1 h-9 px-3 text-xs bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg outline-none focus:border-teal-500"
                   />
                   <button
                     type="button"
-                    onClick={() => void handleBrowse(setLocalPath)}
+                    disabled={isSubmitting}
+                    onClick={() => void handleBrowse(changeLocalPath)}
                     className="px-2.5 py-2 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 border border-gray-200 dark:border-gray-700 rounded-lg text-xs"
                     title={t('dashboard:addModal.local.browseTooltip')}
                   >
@@ -565,6 +596,18 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
                   </button>
                 </div>
               </div>
+
+              {localError && (
+                <div id="local-repo-error" role="alert" className="rounded-lg border border-amber-200 bg-amber-50/60 dark:border-amber-900 dark:bg-amber-950/30">
+                  {localError === 'invalidRepo' ? (
+                    <p className="px-3 py-2 text-xs text-amber-900 dark:text-amber-200">
+                      {t('dashboard:addModal.local.invalidRepo')}
+                    </p>
+                  ) : (
+                    <ScanIssueDetail issue={localError} />
+                  )}
+                </div>
+              )}
 
               <ImportLabelsField
                 labels={localLabels}
@@ -581,7 +624,7 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
                   disabled={isSubmitting || !localPath.trim()}
                   className="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
                 >
-                  <span>{t('dashboard:addModal.local.submit')}</span>
+                  <span>{localError ? t('dashboard:scanIssues.retry') : t('dashboard:addModal.local.submit')}</span>
                 </button>
               </div>
             </form>
@@ -815,6 +858,20 @@ export function AddProjectModal({ isOpen, onClose }: AddProjectModalProps) {
             </div>
           )}
         </div>
+
+        {mode === 'scan' && scanResults.length > 0 && (
+          <div className="flex shrink-0 justify-end border-t border-gray-100 px-5 py-3 dark:border-gray-800">
+            <button
+              type="button"
+              onClick={handleSaveScanned}
+              disabled={isSubmitting || isScanning || selectedScanIds.size === 0}
+              className="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              <span>{t('dashboard:addModal.scan.addSelected', { count: selectedScanIds.size })}</span>
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

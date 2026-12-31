@@ -13,7 +13,7 @@ use crate::models::{
     UpdateCheckResult, WorkspaceActivitySummary, WorkspaceHygieneSummary, WorkspaceImportResult,
     WorktreeInfo,
 };
-use crate::scanner::RepositoryScanner;
+use crate::scanner::{RepositoryScanner, ScanReport};
 use crate::store::ProjectStore;
 use crate::updater::check_github_latest_release;
 use crate::watcher::RepoWatcher;
@@ -316,11 +316,11 @@ pub async fn scan_directory(
     path: String,
     max_depth: usize,
     include_worktrees: Option<bool>,
-) -> Result<Vec<Project>, String> {
+) -> Result<ScanReport, String> {
     let p = PathBuf::from(path);
     let scanner = RepositoryScanner::new(max_depth)
         .with_include_worktrees(include_worktrees.unwrap_or(false));
-    tokio::task::spawn_blocking(move || scanner.scan_path(&p))
+    tokio::task::spawn_blocking(move || scanner.scan_with_issues(&p))
         .await
         .map_err(|e| e.to_string())
 }

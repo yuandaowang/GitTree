@@ -242,6 +242,26 @@
     "noRemote": "Skipped: no remote is configured",
     "skippedUntrusted": "Skipped: repository is not trusted"
   },
+  "scanIssues": {
+    "repositories_one": "{{count}} repository could not be opened",
+    "repositories_other": "{{count}} repositories could not be opened",
+    "folders_one": "{{count}} folder could not be scanned",
+    "folders_other": "{{count}} folders could not be scanned",
+    "show": "Show details",
+    "hide": "Hide details",
+    "retry": "Retry",
+    "howToFix": "How to fix this",
+    "copyCommand": "Copy command",
+    "ownership": "Git blocked access because another user owns the repository or its Git directory.",
+    "ownershipHelp": "Check the folder owner and correct it if needed. Only add this path to Git’s safe.directory if you trust the repository and its contents. This affects other Git tools that use your account.",
+    "shellHint": "Verify the path, then run this command in PowerShell or Bash and retry.",
+    "invalidMetadata": "Git could not identify the repository. Check the .git directory or the path in the .git file.",
+    "openFailed": "Git could not open the repository. Check read access to .git and the repository configuration.",
+    "missing": "Folder not found. Check that the path still exists.",
+    "notDirectory": "This path points to a file. Select a folder.",
+    "permissionDenied": "Permission denied. Check that your account can read this folder.",
+    "readFailed": "Could not read this folder. Check the path and drive connection."
+  },
   "addModal": {
     "title": "Add Repositories to GitTree",
     "tabs": {
