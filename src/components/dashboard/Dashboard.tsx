@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { filterProjects, groupProjects, sortProjects } from '../../lib/dashboardView';
-import { onForegroundRestore } from '../../lib/foregroundRepaint';
 import { playCardFlipAnimation, registerFloatingDragEl } from '../../lib/cardDragFlip';
 import { FilterToolbar } from './FilterToolbar';
 import { ProjectCard } from './ProjectCard';
@@ -184,19 +183,15 @@ export function Dashboard({
   });
 
   useEffect(() => {
-    if (useVirtual) {
-      rowVirtualizer.measure();
+    if (!useVirtual) return;
+    rowVirtualizer.measure();
+    // Rebuild measurement slots from the new estimateSize before re-measuring
+    // mounted rows so resizeItem does not compare against pre-measure sizes.
+    rowVirtualizer.getTotalSize();
+    for (const el of rowVirtualizer.elementsCache.values()) {
+      rowVirtualizer.measureElement(el);
     }
   }, [useVirtual, cols, density, layout, rowVirtualizer]);
-
-  useEffect(() => {
-    return onForegroundRestore(() => {
-      const el = scrollContainerRef.current;
-      if (useVirtual && el && el.clientWidth > 0 && el.clientHeight > 0) {
-        rowVirtualizer.measure();
-      }
-    });
-  }, [useVirtual, rowVirtualizer]);
 
   const containerClass =
     layout === 'grid'
