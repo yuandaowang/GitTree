@@ -7,6 +7,7 @@ import { confirmDialog } from '../../stores/useConfirmStore';
 import { FileRow } from './FileStatusView';
 import { FileContextMenu, type FileContextTarget } from './FileContextMenu';
 import { FileHistoryModal } from './dialogs/FileHistoryModal';
+import { FlaggedFiles } from './FlaggedFiles';
 import { Tooltip } from '../common/Tooltip';
 import { Archive, GitCommit, Minus, Plus, RotateCcw } from 'lucide-react';
 
@@ -48,6 +49,7 @@ export function UncommittedGraphPanel() {
 
   const [contextTarget, setContextTarget] = useState<FileContextTarget | null>(null);
   const [historyFilePath, setHistoryFilePath] = useState<string | null>(null);
+  const [flagsPath, setFlagsPath] = useState<string | null>(null);
 
   const stagedFiles = files.filter((f) => f.isStaged);
   const unstagedFiles = files.filter((f) => !f.isStaged);
@@ -268,11 +270,20 @@ export function UncommittedGraphPanel() {
             </div>
           ) : (
             <div className="px-3 py-2 text-[11px] text-gray-400">
-              {t('fileStatus.workingTreeClean')}
+              {t('fileStatus.noUnstaged')}
             </div>
           )}
         </div>
       </div>
+
+      {currentRepoPath && (
+        <FlaggedFiles
+          key={currentRepoPath}
+          repoPath={currentRepoPath}
+          open={flagsPath === currentRepoPath}
+          onToggle={() => setFlagsPath(flagsPath === currentRepoPath ? null : currentRepoPath)}
+        />
+      )}
 
       {currentRepoPath && (
         <FileContextMenu
@@ -283,6 +294,7 @@ export function UncommittedGraphPanel() {
           stagedCount={stagedFiles.length}
           unstagedCount={unstagedFiles.length}
           onClearChecked={() => {}}
+          onFlagged={() => setFlagsPath(currentRepoPath)}
           onOpenFileHistory={(path) => setHistoryFilePath(path)}
           onClose={() => setContextTarget(null)}
         />

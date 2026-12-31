@@ -6,6 +6,7 @@ import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
 import { confirmDialog } from '../../stores/useConfirmStore';
 import { DiffViewer } from './DiffViewer';
 import { FileContextMenu, type FileContextTarget } from './FileContextMenu';
+import { FlaggedFiles } from './FlaggedFiles';
 import { SplitResizer, usePersistentSplit } from './SplitResizer';
 import { FileHistoryModal } from './dialogs/FileHistoryModal';
 import { Plus, Minus, RotateCcw, GitCommit, EyeOff, CheckSquare, FolderGit2 } from 'lucide-react';
@@ -64,6 +65,7 @@ export function FileStatusView() {
   );
 
   const [checkedPaths, setCheckedPaths] = useState<Set<string>>(new Set());
+  const [flagsPath, setFlagsPath] = useState<string | null>(null);
   const [contextTarget, setContextTarget] = useState<FileContextTarget | null>(null);
   const [historyFilePath, setHistoryFilePath] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -286,7 +288,7 @@ export function FileStatusView() {
           >
             {unstagedFiles.length === 0 ? (
               <div className="py-6 text-center text-xs text-gray-400">
-                {t('fileStatus.workingTreeClean')}
+                {t('fileStatus.noUnstaged')}
               </div>
             ) : (
               unstagedFiles.map((file) => (
@@ -308,6 +310,15 @@ export function FileStatusView() {
           </div>
           </div>
         </div>
+
+        {currentRepoPath && (
+          <FlaggedFiles
+            key={currentRepoPath}
+            repoPath={currentRepoPath}
+            open={flagsPath === currentRepoPath}
+            onToggle={() => setFlagsPath(flagsPath === currentRepoPath ? null : currentRepoPath)}
+          />
+        )}
 
         {/* Bottom Commit Box */}
         <div className="border-t border-gray-200 dark:border-gray-800 p-3 bg-gray-50/50 dark:bg-gray-950/40 space-y-2">
@@ -387,6 +398,14 @@ export function FileStatusView() {
           stagedCount={stagedFiles.length}
           unstagedCount={unstagedFiles.length}
           onClearChecked={() => setCheckedPaths(new Set())}
+          onFlagged={path => {
+            setCheckedPaths(prev => {
+              const next = new Set(prev);
+              next.delete(path);
+              return next;
+            });
+            setFlagsPath(currentRepoPath);
+          }}
           onOpenFileHistory={(path) => setHistoryFilePath(path)}
           onClose={() => setContextTarget(null)}
         />

@@ -202,6 +202,20 @@
     "failed": "Could not update the index flag. {{error}}",
     "sparse": "Sparse checkout manages which files appear here. Manage those paths with Git sparse-checkout."
   },
+  "flaggedFiles": {
+    "title": "Files with index flags",
+    "hint": "Show skip-worktree and assume-unchanged files",
+    "menu": "Set index flag",
+    "set": "Set {{flag}}",
+    "skipWorktree": "Git uses skip-worktree for sparse checkouts. Your changes may disappear from Git status and still block a pull. Back up important edits first.\n\n{{path}}",
+    "assumeUnchanged": "With assume-unchanged, Git expects this file to stay unchanged. Status checks and stashes may miss local edits. Back up important edits first.\n\n{{path}}",
+    "search": "Filter paths",
+    "filter": "Filter by flag",
+    "all": "All flags",
+    "empty": "No files with index flags",
+    "noMatch": "No matching files",
+    "failed": "Could not read index flags. {{error}}"
+  },
   "fileStatus": {
     "submodule": "Submodule",
     "stagedChanges": "Staged Changes",
@@ -210,7 +224,7 @@
     "stageSelected": "Stage ({{count}})",
     "stageAll": "Stage All",
     "noStaged": "No staged files",
-    "workingTreeClean": "Working tree clean",
+    "noUnstaged": "No unstaged changes",
     "summaryPlaceholder": "Commit summary (required)...",
     "descriptionPlaceholder": "Extended description (optional)...",
     "amend": "Amend",

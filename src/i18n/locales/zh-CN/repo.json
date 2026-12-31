@@ -202,6 +202,20 @@
     "failed": "无法更新索引标记。{{error}}",
     "sparse": "此仓库已启用稀疏检出。请用 git sparse-checkout 管理工作区包含的路径。"
   },
+  "flaggedFiles": {
+    "title": "带索引标记的文件",
+    "hint": "查看 skip-worktree 和 assume-unchanged 文件",
+    "menu": "设置索引标记",
+    "set": "设置 {{flag}}",
+    "skipWorktree": "skip-worktree 用于稀疏检出。设置后，Git 可能跳过此文件的本地修改，拉取时仍可能发生冲突。请先备份重要内容。\n\n{{path}}",
+    "assumeUnchanged": "assume-unchanged 告诉 Git 此文件通常不会修改。设置后，状态检查和贮藏可能漏掉本地修改。请先备份重要内容。\n\n{{path}}",
+    "search": "筛选路径",
+    "filter": "按标记筛选",
+    "all": "全部标记",
+    "empty": "没有带索引标记的文件",
+    "noMatch": "没有匹配的文件",
+    "failed": "无法读取索引标记。{{error}}"
+  },
   "fileStatus": {
     "submodule": "子模块",
     "stagedChanges": "已暂存变更",
@@ -210,7 +224,7 @@
     "stageSelected": "暂存所选 ({{count}})",
     "stageAll": "全部暂存",
     "noStaged": "暂无已暂存文件",
-    "workingTreeClean": "工作区干净",
+    "noUnstaged": "没有待暂存的变更",
     "summaryPlaceholder": "提交摘要（必填）...",
     "descriptionPlaceholder": "详细说明（可选）...",
     "amend": "修补提交",

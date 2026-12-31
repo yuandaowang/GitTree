@@ -197,6 +197,38 @@ mod tests {
     }
 
     #[test]
+    fn staging_all_preserves_flagged_content_and_excludes_it_from_staged_files() {
+        for flag in [IndexFlag::SkipWorktree, IndexFlag::AssumeUnchanged] {
+            let root = tempdir().unwrap();
+            let path = root.path();
+            tracked(path, "local");
+            change(path, "local", flag, true, None).unwrap();
+            fs::write(path.join("other"), "ordinary file").unwrap();
+            let result = GitCli::stage_file(path, ".");
+            assert!(result.success, "{}", result.stderr);
+            let files = GitReader::get_status_files(path).unwrap();
+            assert_eq!(files.len(), 1, "{files:?}");
+            assert!(files[0].is_staged && files[0].path == "other");
+            assert_eq!(list(path).unwrap().files[0].path, "local");
+            assert_eq!(
+                fs::read_to_string(path.join("local")).unwrap(),
+                "ordinary local copy\n"
+            );
+        }
+    }
+
+    #[test]
+    fn partially_staged_files_cannot_be_hidden() {
+        let root = tempdir().unwrap();
+        let path = root.path();
+        tracked(path, "local");
+        assert!(GitCli::stage_file(path, "local").success);
+        fs::write(path.join("local"), "another edit").unwrap();
+        assert!(change(path, "local", IndexFlag::AssumeUnchanged, true, None).is_err());
+        assert!(list(path).unwrap().files.is_empty());
+    }
+
+    #[test]
     fn clearing_skip_exposes_a_symlink_replaced_by_a_regular_file() {
         let root = tempdir().unwrap();
         let path = root.path();

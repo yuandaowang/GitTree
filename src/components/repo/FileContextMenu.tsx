@@ -19,7 +19,8 @@ import {
   CheckSquare,
   CheckCheck,
 } from 'lucide-react';
-import type { FileChange } from '../../types';
+import type { FileChange, IndexFlag } from '../../types';
+import { flagNames, updateIndexFlag } from './IndexFlagActions';
 import { tauriApi } from '../../lib/tauri';
 import { useRepoStore } from '../../stores/useRepoStore';
 import { useWorkspaceStore } from '../../stores/useWorkspaceStore';
@@ -49,11 +50,12 @@ interface FileContextMenuProps {
   stagedCount: number;
   unstagedCount: number;
   onClearChecked: () => void;
+  onFlagged: (path: string) => void;
   onOpenFileHistory: (filePath: string) => void;
   onClose: () => void;
 }
 
-type SubmenuKey = 'ignore' | 'conflict' | 'copy' | null;
+type SubmenuKey = 'ignore' | 'conflict' | 'copy' | 'flags' | null;
 
 function parsePathMeta(filePath: string) {
   const parts = filePath.split('/');
@@ -72,6 +74,7 @@ export function FileContextMenu({
   stagedCount,
   unstagedCount,
   onClearChecked,
+  onFlagged,
   onOpenFileHistory,
   onClose,
 }: FileContextMenuProps) {
@@ -247,6 +250,20 @@ export function FileContextMenu({
     };
 
     const submenuAnchorClass = flipSubmenuLeft ? 'right-full mr-1' : 'left-full ml-1';
+
+    const canFlag = !staged && file.status === 'modified' && !file.isSubmodule
+      && !useRepoStore.getState().files.some(item => item.path === file.path && item.isStaged);
+    const mark = async (flag: IndexFlag) => {
+      onClose();
+      const title = t('flaggedFiles.set', { flag: flagNames[flag] });
+      const ok = await confirmDialog({
+        title, confirmText: title,
+        message: t(`flaggedFiles.${flag}` as const, { path: file.path }),
+      });
+      if (ok && await updateIndexFlag(repoPath, file.path, flag, true)) {
+        onFlagged(file.path);
+      }
+    };
 
     return (
       <>
@@ -430,6 +447,25 @@ export function FileContextMenu({
               )}
             </div>
           </>
+        )}
+
+        {canFlag && (
+          <div className="relative" onMouseEnter={() => setOpenSubmenu('flags')}
+            onMouseLeave={() => setOpenSubmenu(null)}>
+            <SubmenuTrigger
+              icon={<EyeOff size={14} className="text-gray-500" />}
+              label={t('flaggedFiles.menu')}
+              onClick={() => setOpenSubmenu('flags')}
+            />
+            {openSubmenu === 'flags' && (
+              <div role="menu" className={`absolute top-0 ${flipSubmenuLeft ? 'right-full' : 'left-full'} min-w-48 py-1 rounded-lg bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 shadow-xl z-50`}>
+                {(['skipWorktree', 'assumeUnchanged'] as const).map(flag => (
+                  <MenuItem key={flag} icon={<EyeOff size={14} className="text-gray-500" />}
+                    label={flagNames[flag]} onClick={() => void mark(flag)} />
+                ))}
+              </div>
+            )}
+          </div>
         )}
 
         {/* 4. Ignore Submenu (exact file / extension / folder) */}
