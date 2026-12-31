@@ -194,6 +194,14 @@
       "renameSubmit": "确认重命名"
     }
   },
+  "indexFlags": {
+    "clear": "取消 {{flag}}",
+    "confirmClear": "确认取消此文件的 {{flag}} 标记？所有标记取消后，Git 将重新检测本地修改。磁盘上的文件保持原样。\n\n{{path}}",
+    "changed": "索引或仓库状态已变化，请刷新后重新检查该文件。",
+    "unavailable": "传输期间或启用稀疏检出时无法修改索引标记。",
+    "failed": "无法更新索引标记。{{error}}",
+    "sparse": "此仓库已启用稀疏检出。请用 git sparse-checkout 管理工作区包含的路径。"
+  },
   "fileStatus": {
     "submodule": "子模块",
     "stagedChanges": "已暂存变更",
@@ -430,6 +438,23 @@
     "completed": "已完成",
     "dismissTooltip": "关闭日志",
     "exitCode": "退出码: {{code}}"
+  },
+  "pullRecovery": {
+    "blocked": "{{count}} 个文件阻止了拉取",
+    "hidden": "索引标记可能使 Git 跳过这些文件的本地修改，贮藏也可能漏掉它们。取消标记后可重新检查。",
+    "replacesLink": "Git 记录的是符号链接，本地为普通文件。",
+    "deleted": "远端提交将删除此路径。",
+    "untracked": "未跟踪文件",
+    "diff": "查看差异",
+    "open": "打开文件",
+    "review": "前往工作区",
+    "retry": "重试",
+    "stash": "贮藏并拉取",
+    "confirmTracked": "将贮藏所有已跟踪文件的修改，包括已暂存和未暂存的内容，然后重新拉取。贮藏会保留，之后可手动恢复。",
+    "confirmAll": "将贮藏所有已跟踪文件的修改和全部未跟踪文件，然后重新拉取。忽略的文件不包含在内。贮藏会保留，之后可手动恢复。",
+    "saved": "已创建贮藏 {{id}}，可在贮藏列表中手动恢复。",
+    "noStash": "没有创建新的贮藏，已停止拉取。",
+    "changed": "仓库状态已变化，请核对分支和文件后重试。"
   },
   "dialogs": {
     "pull": {

@@ -839,6 +839,40 @@ pub async fn get_commit_file_diff(
 }
 
 #[tauri::command]
+pub async fn get_index_flags(
+    state: State<'_, AppState>,
+    repo_path: String,
+) -> Result<crate::git::index_flags::IndexFlags, String> {
+    ensure_registered_repo(&state, &repo_path)?;
+    tokio::task::spawn_blocking(move || crate::git::index_flags::list(Path::new(&repo_path)))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn set_index_flag(
+    state: State<'_, AppState>,
+    repo_path: String,
+    file_path: String,
+    flag: crate::git::index_flags::IndexFlag,
+    enabled: bool,
+    expected_oid: Option<String>,
+) -> Result<(), String> {
+    ensure_registered_repo(&state, &repo_path)?;
+    tokio::task::spawn_blocking(move || {
+        crate::git::index_flags::change(
+            Path::new(&repo_path),
+            &file_path,
+            flag,
+            enabled,
+            expected_oid.as_deref(),
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 pub async fn get_status_files(
     state: State<'_, AppState>,
     repo_path: String,
@@ -924,7 +958,8 @@ pub async fn git_pull(
     rebase: bool,
     ff_only: Option<bool>,
     expected_branch: Option<String>,
-) -> Result<GitExecResult, String> {
+    stash_before_pull: Option<crate::git::pull::StashRequest>,
+) -> Result<crate::git::pull::PullResult, String> {
     let path = PathBuf::from(&repo_path);
     let ff = ff_only.unwrap_or(false);
     let transfer = Transfer::reserve(Path::new(&repo_path), progress)?;
@@ -932,7 +967,9 @@ pub async fn git_pull(
         return Err("The current branch changed. Reopen Pull to review its destination.".into());
     }
     run_trusted_git(&state, &repo_path, move || {
-        GitCli::pull_with_timeout(&path, &remote, branch.as_deref(), rebase, ff, transfer)
+        crate::git::pull::run(&path, expected_branch.as_deref(), stash_before_pull, || {
+            GitCli::pull_with_timeout(&path, &remote, branch.as_deref(), rebase, ff, transfer)
+        })
     })
     .await
 }

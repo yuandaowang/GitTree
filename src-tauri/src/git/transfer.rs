@@ -215,6 +215,9 @@ fn drain(mut pipe: impl Read, channel: Option<Progress>, filter: Option<LineFilt
                 }
             } else if too_long {
                 "[…]".to_string()
+            } else if line.first() == Some(&b'\t') {
+                // Git indents paths in overwrite errors. Keep the boundary and filename spaces.
+                sanitize_recorded_text(&String::from_utf8_lossy(&line))
             } else {
                 sanitize_recorded_text(String::from_utf8_lossy(&line).trim())
             };

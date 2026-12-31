@@ -99,6 +99,8 @@ While SourceTree pioneered visual single-repo Git workflows, juggling dozens of 
 ### 2. Multi-Tab Single-Repository Workspace
 
 - **Multiple remotes**. Manual and bulk fetch update all remotes. Right-click a remote in the sidebar to fetch just that remote. Background fetch prefers the tracked remote. Pull defaults to the tracked branch and offers a searchable branch field and fast-forward only, merge, and rebase strategies.
+  - When local changes block a pull, review the affected files in the dialog. You can inspect a diff or confirm the stash scope and retry. Restore the saved changes manually from Stashes when ready.
+  - Git may skip files marked `skip-worktree` or `assume-unchanged` when stashing. Open the local file, then confirm clearing its flag to review changes in File Status. Clearing a flag preserves the file and leaves the retry up to you.
 - **Persistent Browser-Style Tabs**: Fixed Home tab + independent repository, worktree, or submodule tabs (`⌘1~9` to switch, `⌘W` to close, right-click context menu to pin or bulk-close) preserving each workspace's view mode, commit draft, and diff selection.
 - **Workspace, Diff, Hunk / Line Staging & Interactive Conflict Editor**:
   - Split **Unstaged** (including untracked) & **Staged** file lists with batch Stage/Unstage/Discard, `.gitignore` rules, and disk deletion.

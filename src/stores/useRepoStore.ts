@@ -7,6 +7,8 @@ import type {
   DiffHunk,
   FileChange,
   GitExecResult,
+  PullBlockage,
+  StashBeforePull,
   GraphNode,
   ReflogEntry,
   RemoteInfo,
@@ -264,7 +266,9 @@ interface RepoState {
   clearCmdResult: () => void;
 
   doFetch: (remote?: string) => Promise<void>;
-  doPull: (remote: string, branch: string, rebase: boolean, ffOnly?: boolean) => Promise<boolean>;
+  doPull: (
+    remote: string, branch: string, rebase: boolean, ffOnly?: boolean, stash?: StashBeforePull
+  ) => Promise<boolean | PullBlockage>;
   doPush: (
     remote?: string,
     branch?: string,
@@ -1916,13 +1920,16 @@ export const useRepoStore = create<RepoState>((set, get) => ({
     }
   },
 
-  doPull: async (remote, branch, rebase, ffOnly = false) => {
+  doPull: async (remote, branch, rebase, ffOnly = false, stash) => {
     const { currentRepoPath } = get();
     if (!currentRepoPath) return false;
 
     try {
       const expectedBranch = get().branches.find((item) => item.isCurrent && !item.isRemote)?.name;
-      const res = await tauriApi.gitPull(currentRepoPath, remote, branch, rebase, ffOnly, expectedBranch);
+      const res = await tauriApi.gitPull(currentRepoPath, remote, branch, rebase, ffOnly, expectedBranch, stash);
+      if (res.savedStash) {
+        toast(i18n.t('repo:pullRecovery.saved', { id: res.savedStash.slice(0, 8) }), { duration: 6500 });
+      }
       if (get().currentRepoPath !== currentRepoPath) {
         invalidateBackgroundRepo(currentRepoPath);
         return res.success;
@@ -1944,6 +1951,13 @@ export const useRepoStore = create<RepoState>((set, get) => ({
       if (res.success) {
         toast.success(i18n.t('repo:toast.pullDone'));
         return true;
+      }
+      if (res.blockage && get().activeModal === 'pull' && get().currentRepoPath === currentRepoPath) {
+        return res.blockage;
+      }
+      if (res.stderr === 'PULL_NO_STASH' || res.stderr === 'PULL_STATE_CHANGED') {
+        toast.error(i18n.t(res.stderr === 'PULL_NO_STASH' ? 'repo:pullRecovery.noStash' : 'repo:pullRecovery.changed'));
+        return false;
       }
       toast.error(i18n.t('repo:toast.pullFailed', { error: res.stderr }));
       return false;

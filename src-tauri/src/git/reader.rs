@@ -992,11 +992,19 @@ impl GitReader {
             }
             let checks = [
                 (s.is_wt_new(), FileStatusKind::Untracked, false),
-                (s.is_wt_modified(), FileStatusKind::Modified, false),
+                (
+                    s.intersects(Status::WT_MODIFIED | Status::WT_TYPECHANGE),
+                    FileStatusKind::Modified,
+                    false,
+                ),
                 (s.is_wt_deleted(), FileStatusKind::Deleted, false),
                 (s.is_wt_renamed(), FileStatusKind::Renamed, false),
                 (s.is_index_new(), FileStatusKind::Added, true),
-                (s.is_index_modified(), FileStatusKind::Modified, true),
+                (
+                    s.intersects(Status::INDEX_MODIFIED | Status::INDEX_TYPECHANGE),
+                    FileStatusKind::Modified,
+                    true,
+                ),
                 (s.is_index_deleted(), FileStatusKind::Deleted, true),
                 (s.is_index_renamed(), FileStatusKind::Renamed, true),
             ];

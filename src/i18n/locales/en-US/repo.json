@@ -194,6 +194,14 @@
       "renameSubmit": "Rename"
     }
   },
+  "indexFlags": {
+    "clear": "Clear {{flag}}",
+    "confirmClear": "Clear {{flag}} on this file? Git will check it for local changes again once all flags are cleared. The file will stay on disk.\n\n{{path}}",
+    "changed": "The index or repository state changed. Refresh and review the file again.",
+    "unavailable": "Index flags cannot be changed during a transfer or in sparse checkout mode.",
+    "failed": "Could not update the index flag. {{error}}",
+    "sparse": "Sparse checkout manages which files appear here. Manage those paths with Git sparse-checkout."
+  },
   "fileStatus": {
     "submodule": "Submodule",
     "stagedChanges": "Staged Changes",
@@ -430,6 +438,24 @@
     "completed": "Completed",
     "dismissTooltip": "Dismiss log",
     "exitCode": "Exit code: {{code}}"
+  },
+  "pullRecovery": {
+    "blocked_one": "{{count}} file is blocking the pull",
+    "blocked_other": "{{count}} files are blocking the pull",
+    "hidden": "Index flags can hide local edits from Git status and stash. Clear the flags to review those edits.",
+    "replacesLink": "Git tracks a symbolic link. The local copy is a regular file.",
+    "deleted": "The incoming commit removes this path.",
+    "untracked": "Untracked file",
+    "diff": "View diff",
+    "open": "Open file",
+    "review": "View changes",
+    "retry": "Retry",
+    "stash": "Stash and pull",
+    "confirmTracked": "Stash all staged and unstaged changes to tracked files, then retry this pull? The stash will be kept for you to restore manually.",
+    "confirmAll": "Stash all tracked changes and all untracked files, then retry this pull? Ignored files are excluded. The stash will be kept for you to restore manually.",
+    "saved": "Saved changes in stash {{id}}. Restore them from Stashes when ready.",
+    "noStash": "No new stash was created. Pull was not retried.",
+    "changed": "The checkout changed. Review the branch and files before retrying."
   },
   "dialogs": {
     "pull": {

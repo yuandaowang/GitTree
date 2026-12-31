@@ -299,6 +299,8 @@ pub fn run() {
             commands::get_commit_files,
             commands::get_commit_file_diff,
             commands::get_commit_graph,
+            commands::get_index_flags,
+            commands::set_index_flag,
             commands::get_status_files,
             commands::get_file_diff,
             commands::git_fetch,

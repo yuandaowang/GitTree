@@ -7,6 +7,9 @@ import { useRepoStore } from '../../../stores/useRepoStore';
 import { useWorkspaceStore } from '../../../stores/useWorkspaceStore';
 import { useEscapeKey } from '../../../hooks/useEscapeKey';
 import { pullSource, splitRemoteBranch } from '../../../lib/gitRemote';
+import { confirmDialog } from '../../../stores/useConfirmStore';
+import type { PullBlockage, StashBeforePull } from '../../../types';
+import { PullBlockers } from './PullBlockers';
 
 const field = 'w-full h-9 px-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-teal-500';
 
@@ -109,12 +112,11 @@ function BranchPicker({ value, options, onChange }: {
 export function PullModal() {
   const path = useRepoStore((s) => s.currentRepoPath);
   const active = useRepoStore((s) => s.activeModal === 'pull');
-  const task = useTransferStore((s) => s.tasks.find((item) => item.operation === 'pull' && item.path === path && !item.finished));
+  const localBranch = useRepoStore((s) => s.branches.find((b) => b.isCurrent && !b.isRemote)?.name);
   const close = () => useRepoStore.getState().setActiveModal(null);
   useEscapeKey(active, close);
   if (!active || !path) return null;
-  if (task) return <TransferDialog task={task} onClose={close} />;
-  return <PullForm key={path} path={path} close={close} />;
+  return <PullForm key={JSON.stringify([path, localBranch])} path={path} close={close} />;
 }
 
 function PullForm({ path, close }: { path: string; close: () => void }) {
@@ -123,6 +125,15 @@ function PullForm({ path, close }: { path: string; close: () => void }) {
   const remotes = useRepoStore((s) => s.remotes);
   const executing = useRepoStore((s) => s.executingCmd);
   const transferring = useRepoTransferring(path);
+  const task = useTransferStore((s) => s.tasks.find((item) => item.operation === 'pull' && item.path === path && !item.finished));
+  const [blocked, setBlocked] = useState<PullBlockage | null>(null);
+  const [pending, setPending] = useState(false);
+  const recovery = blocked?.stash;
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const current = branches.find((b) => b.isCurrent && !b.isRemote);
   const source = pullSource(current, remotes);
   const [selection, setSelection] = useState<typeof source | null>(null);
@@ -138,20 +149,47 @@ function PullForm({ path, close }: { path: string; close: () => void }) {
     return tracked && status?.upstreamRewrite && status.currentBranch === current?.name &&
       status.upstream === current?.upstream;
   });
-  const disabled = executing || transferring || !current || !remotes.some((r) => r.name === remote) || !branch.trim();
+  const disabled = pending || executing || transferring || !current || !remotes.some((r) => r.name === remote) || !branch.trim();
 
-  const handleSubmit = async (event: React.FormEvent) => {
-    event.preventDefault();
+  // Keep the form mounted while the transfer dialog is visible so a failed
+  // pull keeps its source and strategy, including a manually typed ref.
+  if (task) return <TransferDialog task={task} onClose={close} />;
+
+  const submit = async (stash?: StashBeforePull) => {
     if (disabled) return;
-    const ok = await useRepoStore.getState().doPull(remote, branch.trim(), strategy === 'rebase', strategy === 'ff');
+    if (stash && !await confirmDialog({
+      title: t('repo:pullRecovery.stash'),
+      message: t(stash.includeUntracked ? 'repo:pullRecovery.confirmAll' : 'repo:pullRecovery.confirmTracked'),
+      confirmText: t('repo:pullRecovery.stash'),
+    })) return;
     const state = useRepoStore.getState();
-    if (ok && state.currentRepoPath === path && state.activeModal === 'pull') close();
+    if (!mounted.current || state.currentRepoPath !== path || state.activeModal !== 'pull') return;
+    setPending(true);
+    setSelection({ remote, branch: branch.trim() });
+    try {
+      const args = [remote, branch.trim(), strategy === 'rebase', strategy === 'ff'] as const;
+      const result = await (stash ? state.doPull(...args, stash) : state.doPull(...args));
+      if (!mounted.current) return;
+      if (result === true) close();
+      else setBlocked(result || null);
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const review = (filePath?: string) => {
+    const state = useRepoStore.getState();
+    if (state.currentRepoPath !== path) return;
+    close();
+    state.setViewMode('status');
+    const file = state.files.find(f => f.path === filePath);
+    if (file) void state.selectFile(file.path, file.isStaged);
   };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
       <div role="dialog" aria-modal="true" aria-label={t('repo:dialogs.pull.title')}
-        className="w-full max-w-md rounded-2xl border border-gray-200 bg-white text-gray-700 shadow-2xl dark:border-gray-800 dark:bg-gray-900 dark:text-gray-200">
+        className="w-full max-w-md max-h-full flex flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white text-gray-700 shadow-2xl dark:border-gray-800 dark:bg-gray-900 dark:text-gray-200">
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-800">
           <h2 className="flex items-center gap-2 text-sm font-bold">
             <Download className="w-4 h-4 text-teal-600" />
@@ -161,7 +199,8 @@ function PullForm({ path, close }: { path: string; close: () => void }) {
             <X className="w-4 h-4" />
           </button>
         </div>
-        <form onSubmit={handleSubmit} className="p-5 space-y-4 text-xs">
+        <form onSubmit={event => { event.preventDefault(); void submit(); }} className="flex flex-col min-h-0 text-xs">
+          <fieldset disabled={pending} className="min-w-0 min-h-0 overflow-y-auto p-5 space-y-4">
           <div className="flex items-center justify-between gap-4">
             <span className="shrink-0">{t('repo:dialogs.pull.current')}</span>
             <strong className="font-mono break-all text-teal-700 dark:text-teal-300">{current?.name ?? 'HEAD'}</strong>
@@ -170,6 +209,7 @@ function PullForm({ path, close }: { path: string; close: () => void }) {
             <span className="font-medium">{t('repo:dialogs.pull.remote')}</span>
             <select className={field} value={remote} disabled={!remotes.length} onChange={(event) => {
               const name = event.target.value;
+              setBlocked(null);
               setSelection({ remote: name, branch: name === source.remote ? source.branch : current?.name ?? '' });
             }}>
               {!remotes.length && <option value="">{t('dashboard:toast.noRemote')}</option>}
@@ -181,7 +221,10 @@ function PullForm({ path, close }: { path: string; close: () => void }) {
               {t('repo:dialogs.pull.branch')}
               {tracked && <span className="text-teal-600 dark:text-teal-400">{t('repo:dialogs.pull.tracked')}</span>}
             </div>
-            <BranchPicker key={remote} value={branch} options={options} onChange={(value) => setSelection({ remote, branch: value })} />
+            <BranchPicker key={remote} value={branch} options={options} onChange={(value) => {
+              setBlocked(null);
+              setSelection({ remote, branch: value });
+            }} />
           </div>
           {rewritten && (
             <div className="flex justify-between gap-2 rounded-lg bg-amber-50 p-3 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200">
@@ -194,15 +237,35 @@ function PullForm({ path, close }: { path: string; close: () => void }) {
           )}
           <label className="block space-y-1.5">
             <span className="font-medium">{t('repo:dialogs.pull.strategy')}</span>
-            <select className={field} value={strategy} onChange={(event) => setStrategy(event.target.value)}>
+            <select className={field} value={strategy} onChange={(event) => {
+              setBlocked(null);
+              setStrategy(event.target.value);
+            }}>
               <option value="ff">{t('repo:dialogs.pull.ffOnly')}</option>
               <option value="merge">{t('repo:dialogs.pull.merge')}</option>
               <option value="rebase">{t('repo:dialogs.pull.rebase')}</option>
             </select>
           </label>
-          <div className="flex justify-end gap-2 pt-3 border-t border-gray-100 dark:border-gray-800">
-            <button type="button" onClick={close} className="rounded-lg border border-gray-200 px-4 py-2 dark:border-gray-700">{t('common:actions.cancel')}</button>
-            <button type="submit" disabled={disabled} className="rounded-lg bg-teal-600 px-4 py-2 text-white font-semibold hover:bg-teal-700 disabled:opacity-50">{t('repo:dialogs.pull.submit')}</button>
+          {blocked && <PullBlockers repoPath={path} blockage={blocked} onChange={setBlocked} review={review} />}
+          </fieldset>
+          <div className="flex flex-wrap items-center justify-end gap-2 px-5 py-3 border-t border-gray-100 dark:border-gray-800">
+            {blocked ? (
+              <button type="button" onClick={() => review()} className="mr-auto text-teal-700 dark:text-teal-400 font-medium">
+                {t('repo:pullRecovery.review')}
+              </button>
+            ) : (
+              <button type="button" onClick={close} className="rounded-lg border border-gray-200 px-4 py-2 dark:border-gray-700">{t('common:actions.cancel')}</button>
+            )}
+            <button type="submit" disabled={disabled}
+              className={`rounded-lg px-4 py-2 font-semibold disabled:opacity-50 ${recovery ? 'border border-gray-200 dark:border-gray-700' : 'bg-teal-600 text-white hover:bg-teal-700'}`}>
+              {blocked ? t('repo:pullRecovery.retry') : t('repo:dialogs.pull.submit')}
+            </button>
+            {recovery && (
+              <button type="button" disabled={disabled} onClick={() => void submit(recovery)}
+                className="rounded-lg bg-teal-600 px-4 py-2 text-white font-semibold hover:bg-teal-700 disabled:opacity-50">
+                {t('repo:pullRecovery.stash')}
+              </button>
+            )}
           </div>
         </form>
       </div>
