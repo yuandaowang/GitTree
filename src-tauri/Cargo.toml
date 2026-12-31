@@ -1,6 +1,6 @@
 [package]
 name = "app_lib"
-version = "1.2.0"
+version = "1.2.1"
 description = "GitTree desktop application"
 edition = "2021"
 
